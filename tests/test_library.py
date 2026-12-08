@@ -1,0 +1,102 @@
+"""宠物库扫描、导入与配置读写的测试。"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from PySide6.QtGui import QColor, QImage
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from pet.animations import CELL_HEIGHT, CELL_WIDTH, COLUMNS  # noqa: E402
+from pet.config import AppSettings, config_path, pets_dir  # noqa: E402
+from pet.library import PetLibrary  # noqa: E402
+from pet.package import PetError  # noqa: E402
+
+
+def _make_pet(folder: Path, pet_id: str, name: str, rows: int = 9) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    image = QImage(CELL_WIDTH * COLUMNS, CELL_HEIGHT * rows, QImage.Format.Format_ARGB32)
+    image.fill(QColor(0, 0, 0, 0))
+    assert image.save(str(folder / "spritesheet.png"))
+    (folder / "pet.json").write_text(
+        json.dumps({"id": pet_id, "displayName": name}), encoding="utf-8"
+    )
+    return folder
+
+
+def test_scan_and_resolve(tmp_path: Path):
+    root = tmp_path / "lib"
+    _make_pet(root / "b-pet", "b-pet", "Beta")
+    _make_pet(root / "a-pet", "a-pet", "Alpha", rows=11)
+    (root / "not-a-pet").mkdir()
+
+    library = PetLibrary((root,))
+    entries = library.scan()
+    assert [entry.id for entry in entries] == ["a-pet", "b-pet"]
+    assert library.resolve("b-pet").name == "Beta"
+    # 未知 id 回退到第一只可用宠物，而不是内置宠物
+    assert library.resolve("missing").id == "a-pet"
+    assert library.resolve("").id == "a-pet"
+    assert library.get("__builtin__") is not None
+
+
+def test_empty_library_falls_back_to_builtin(tmp_path: Path):
+    library = PetLibrary((tmp_path / "nothing",))
+    assert library.scan() == []
+    assert library.resolve("whatever").id == "__builtin__"
+    package = library.resolve("whatever").package()
+    assert package is not None and not package.frames("idle")[0].isNull()
+
+
+def test_import_folder(tmp_path: Path):
+    source = _make_pet(tmp_path / "src" / "mypet", "mypet", "我的宠物")
+    library = PetLibrary((tmp_path / "lib",))
+    library.scan()
+    dest_root = tmp_path / "imported"
+
+    entry = library.import_folder(source, dest_root)
+    assert entry.id == "mypet"
+    assert (dest_root / "mypet" / "spritesheet.png").is_file()
+
+    with pytest.raises(PetError):
+        library.import_folder(source, dest_root)  # 同名目录已存在
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(PetError):
+        library.import_folder(empty, dest_root)
+
+
+def test_settings_roundtrip(tmp_path: Path):
+    settings = AppSettings(pet_id="mochi", pet_height=222, wander=True, pos_x=10, pos_y=20)
+    settings.save()
+    assert config_path().is_file()
+
+    loaded = AppSettings.load()
+    assert loaded.pet_id == "mochi"
+    assert loaded.pet_height == 222
+    assert loaded.wander is True
+    assert (loaded.pos_x, loaded.pos_y) == (10, 20)
+
+
+def test_settings_clamps_and_ignores_unknown(tmp_path: Path):
+    config_path().write_text(
+        json.dumps({"pet_height": 9999, "unknown": 1, "wander": "yes"}), encoding="utf-8"
+    )
+    loaded = AppSettings.load()
+    assert loaded.pet_height == 420
+    assert loaded.wander is True
+    assert not hasattr(loaded, "unknown")
+
+
+def test_settings_broken_file(tmp_path: Path):
+    config_path().write_text("{oops", encoding="utf-8")
+    assert AppSettings.load().pet_height == 168
+
+
+def test_pets_dir_created(tmp_path: Path):
+    assert pets_dir().is_dir()

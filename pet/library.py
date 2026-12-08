@@ -1,0 +1,136 @@
+"""扫描本机的 Codex Pet 资源目录。"""
+
+from __future__ import annotations
+
+import os
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+from .config import pets_dir
+from .package import (
+    MANIFEST_NAME,
+    PetEntry,
+    PetError,
+    build_meta,
+    builtin_meta,
+    find_sheet,
+)
+
+
+def codex_home() -> Path:
+    env = os.environ.get("CODEX_HOME")
+    if env:
+        return Path(env).expanduser()
+    return Path.home() / ".codex"
+
+
+@dataclass(frozen=True)
+class SearchRoot:
+    path: Path
+    label: str
+
+
+def default_roots(extra_dirs: tuple[Path, ...] = ()) -> list[SearchRoot]:
+    """按优先级返回宠物搜索目录。"""
+    roots = [
+        SearchRoot(pets_dir(), "已导入"),
+        SearchRoot(codex_home() / "pets", "Codex"),
+        SearchRoot(Path.home() / ".petdex" / "pets", "Petdex"),
+        SearchRoot(Path(__file__).resolve().parent.parent / "pets", "随程序附带"),
+    ]
+    roots.extend(SearchRoot(Path(p), "自定义目录") for p in extra_dirs)
+    return roots
+
+
+class PetLibrary:
+    """收集所有可用宠物，按目录去重。"""
+
+    def __init__(self, extra_dirs: tuple[Path, ...] = ()):
+        self.extra_dirs = tuple(Path(p).expanduser() for p in extra_dirs)
+        self._entries: list[PetEntry] = []
+        self.builtin = PetEntry(builtin_meta())
+
+    # -- 扫描 ---------------------------------------------------------
+    def scan(self) -> list[PetEntry]:
+        seen: set[Path] = set()
+        entries: list[PetEntry] = []
+        for root in default_roots(self.extra_dirs):
+            if not root.path.is_dir():
+                continue
+            for child in sorted(root.path.iterdir(), key=lambda p: p.name.lower()):
+                if not child.is_dir():
+                    continue
+                try:
+                    key = child.resolve()
+                except OSError:
+                    key = child
+                if key in seen:
+                    continue
+                if not (child / MANIFEST_NAME).is_file() and find_sheet(child, {}) is None:
+                    continue
+                seen.add(key)
+                try:
+                    meta = build_meta(child)
+                except PetError:
+                    continue
+                entries.append(PetEntry(meta))
+        entries.sort(key=lambda e: e.name.lower())
+        self._entries = entries
+        return entries
+
+    def refresh(self) -> list[PetEntry]:
+        """重新扫描（设置页刷新按钮）。"""
+        return self.scan()
+
+    @property
+    def entries(self) -> list[PetEntry]:
+        return self._entries
+
+    def all_entries(self) -> list[PetEntry]:
+        """内置宠物 + 已安装宠物。"""
+        return [self.builtin] + self._entries
+
+    def get(self, pet_id: str) -> PetEntry | None:
+        for entry in self.all_entries():
+            if entry.id == pet_id:
+                return entry
+        return None
+
+    def resolve(self, pet_id: str) -> PetEntry:
+        """找不到指定宠物时回退到第一只可用宠物。"""
+        entry = self.get(pet_id)
+        if entry is not None:
+            return entry
+        for candidate in self.all_entries():
+            if candidate is self.builtin:
+                continue
+            return candidate
+        return self.builtin
+
+    # -- 导入 ---------------------------------------------------------
+    def import_folder(self, source: Path, dest_root: Path) -> PetEntry:
+        """把外部宠物目录复制进本地宠物库。"""
+        source = Path(source)
+        if not source.is_dir():
+            raise PetError("请选择一个宠物目录")
+        if find_sheet(source, {}) is None:
+            raise PetError("该目录下没有 spritesheet.webp / spritesheet.png")
+        dest_root = Path(dest_root).expanduser()
+        dest_root.mkdir(parents=True, exist_ok=True)
+        dest = dest_root / source.name
+        if dest.exists():
+            raise PetError(f"“{source.name}” 已经存在")
+        shutil.copytree(source, dest)
+        self.add_search_root(dest_root)
+        self.scan()
+        entry = self.get(build_meta(dest).id)
+        if entry is None:
+            raise PetError("导入后未能识别该宠物")
+        return entry
+
+    def add_search_root(self, path: Path) -> None:
+        """把目录加入本次会话的扫描范围（导入到自定义目录后仍然可见）。"""
+        path = Path(path).expanduser()
+        if path not in self.extra_dirs:
+            self.extra_dirs = self.extra_dirs + (path,)

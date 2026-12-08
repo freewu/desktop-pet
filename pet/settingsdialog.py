@@ -1,0 +1,390 @@
+"""设置窗口：浏览宠物、切换宠物、调整显示参数。"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QPushButton,
+    QSizePolicy,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .animations import DEFAULT_STATE
+from .config import (
+    MAX_PET_HEIGHT,
+    MIN_PET_HEIGHT,
+    AppSettings,
+    is_autostart_enabled,
+    pets_dir,
+    set_autostart,
+)
+from .library import PetLibrary
+from .package import PetError, PetPackage
+
+PET_ROLE = Qt.ItemDataRole.UserRole
+
+STYLE = """
+QDialog { background: #1e2228; }
+QWidget { color: #e6e9ef; font-size: 13px; }
+QListWidget {
+    background: #262b33; border: 1px solid #333a44; border-radius: 10px; padding: 6px;
+}
+QListWidget::item { padding: 6px 4px; border-radius: 8px; }
+QListWidget::item:selected { background: #3a4453; }
+QListWidget::item:hover { background: #2f3742; }
+QFrame#previewCard {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2c333c, stop:1 #222831);
+    border: 1px solid #333a44; border-radius: 12px;
+}
+QLabel#petName { font-size: 20px; font-weight: 600; }
+QLabel#petMeta { color: #8b95a5; }
+QLabel#petDesc { color: #b9c2d0; }
+QPushButton {
+    background: #2f3742; border: 1px solid #3d4653; border-radius: 8px;
+    padding: 6px 14px; color: #e6e9ef;
+}
+QPushButton:hover { background: #3a4453; }
+QPushButton:disabled { color: #6b7280; }
+QPushButton#primary { background: #3d7cf4; border-color: #3d7cf4; color: #ffffff; font-weight: 600; }
+QPushButton#primary:hover { background: #4b88ff; }
+QCheckBox { spacing: 8px; }
+QSlider::groove:horizontal { height: 4px; background: #3a4453; border-radius: 2px; }
+QSlider::handle:horizontal {
+    width: 14px; margin: -6px 0; border-radius: 7px; background: #6aa2ff;
+}
+QSlider::sub-page:horizontal { background: #3d7cf4; border-radius: 2px; }
+"""
+
+
+class PetPreview(QWidget):
+    """在设置窗口里播放宠物 idle 动画。"""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setMinimumSize(QSize(220, 150))
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._package: PetPackage | None = None
+        self._state = DEFAULT_STATE
+        self._index = 0
+        self._pixmap: QPixmap | None = None
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._advance)
+
+    def set_package(self, package: PetPackage | None) -> None:
+        self._package = package
+        self._index = 0
+        self._state = DEFAULT_STATE
+        self._timer.stop()
+        if package is None:
+            self._pixmap = None
+            self.update()
+            return
+        self._render()
+        self._timer.start(max(60, package.spec(self._state).duration(0)))
+
+    def _render(self) -> None:
+        if self._package is None:
+            return
+        self._pixmap = self._package.frame(self._state, self._index)
+        self.update()
+
+    def _advance(self) -> None:
+        if self._package is None:
+            return
+        spec = self._package.spec(self._state)
+        self._index = (self._index + 1) % spec.frames
+        self._render()
+        self._timer.start(max(60, spec.duration(self._index)))
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        if self._pixmap is None or self._pixmap.isNull():
+            return
+        target_h = min(self.height() - 20, 320)
+        target_w = int(target_h * self._pixmap.width() / self._pixmap.height())
+        if target_w > self.width() - 20:
+            target_w = self.width() - 20
+            target_h = int(target_w * self._pixmap.height() / self._pixmap.width())
+        x = (self.width() - target_w) // 2
+        y = (self.height() - target_h) // 2
+        painter.drawPixmap(x, y, target_w, target_h, self._pixmap)
+
+
+class SettingsDialog(QDialog):
+    """托盘菜单弹出的设置页面。"""
+
+    petChanged = Signal(str)
+
+    def __init__(self, library: PetLibrary, settings: AppSettings, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("桌面宠物 · 设置")
+        self.setModal(False)
+        self.setMinimumSize(QSize(900, 660))
+        self.setStyleSheet(STYLE)
+
+        self._library = library
+        self._settings = settings.copy()
+        self._current_package: PetPackage | None = None
+        self._previous_entry = None
+        self._icon_queue: list[QListWidgetItem] = []
+        self._icon_timer = QTimer(self)
+        self._icon_timer.setInterval(1)
+        self._icon_timer.timeout.connect(self._load_next_icon)
+
+        self._build_ui()
+        self._reload_pets(select_id=self._settings.pet_id)
+
+    # -- UI -----------------------------------------------------------
+    def _build_ui(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 18, 18, 14)
+        root.setSpacing(14)
+
+        body = QHBoxLayout()
+        body.setSpacing(16)
+        root.addLayout(body, 1)
+
+        # 左：宠物列表
+        left = QVBoxLayout()
+        left.setSpacing(8)
+        title = QLabel("宠物")
+        title.setStyleSheet("font-size: 15px; font-weight: 600;")
+        left.addWidget(title)
+
+        self.list_widget = QListWidget()
+        self.list_widget.setIconSize(QSize(40, 44))
+        self.list_widget.currentItemChanged.connect(self._on_item_changed)
+        self.list_widget.itemDoubleClicked.connect(lambda _item: self.accept())
+        left.addWidget(self.list_widget, 1)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        self.refresh_button = QPushButton("刷新")
+        self.refresh_button.clicked.connect(self._on_refresh)
+        self.import_button = QPushButton("导入宠物…")
+        self.import_button.clicked.connect(self._on_import)
+        buttons.addWidget(self.refresh_button)
+        buttons.addWidget(self.import_button)
+        left.addLayout(buttons)
+        body.addLayout(left, 3)
+
+        # 右：详情与选项
+        right = QVBoxLayout()
+        right.setSpacing(12)
+        body.addLayout(right, 4)
+
+        card = QFrame()
+        card.setObjectName("previewCard")
+        card.setMinimumHeight(230)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(10, 10, 10, 10)
+        self.preview = PetPreview()
+        card_layout.addWidget(self.preview)
+        right.addWidget(card, 1)
+
+        self.name_label = QLabel("—")
+        self.name_label.setObjectName("petName")
+        right.addWidget(self.name_label)
+
+        self.meta_label = QLabel("")
+        self.meta_label.setObjectName("petMeta")
+        self.meta_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.meta_label.setWordWrap(True)
+        right.addWidget(self.meta_label)
+
+        self.desc_label = QLabel("")
+        self.desc_label.setObjectName("petDesc")
+        self.desc_label.setWordWrap(True)
+        self.desc_label.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+        )
+        self.desc_label.setMinimumHeight(self.fontMetrics().lineSpacing() * 3)
+        right.addWidget(self.desc_label)
+
+        right.addSpacing(4)
+
+        size_row = QHBoxLayout()
+        size_row.addWidget(QLabel("大小"))
+        self.size_slider = QSlider(Qt.Orientation.Horizontal)
+        self.size_slider.setRange(MIN_PET_HEIGHT, MAX_PET_HEIGHT)
+        self.size_slider.setValue(self._settings.pet_height)
+        self.size_slider.valueChanged.connect(self._on_size_changed)
+        size_row.addWidget(self.size_slider, 1)
+        self.size_value = QLabel(f"{self._settings.pet_height} px")
+        self.size_value.setMinimumWidth(58)
+        size_row.addWidget(self.size_value)
+        right.addLayout(size_row)
+
+        self.top_check = QCheckBox("始终显示在最前面")
+        self.top_check.setChecked(self._settings.always_on_top)
+        right.addWidget(self.top_check)
+
+        self.wander_check = QCheckBox("空闲时在桌面上散步")
+        self.wander_check.setChecked(self._settings.wander)
+        right.addWidget(self.wander_check)
+
+        self.through_check = QCheckBox("鼠标穿透（开启后只能通过托盘操作）")
+        self.through_check.setChecked(self._settings.click_through)
+        right.addWidget(self.through_check)
+
+        self.autostart_check = QCheckBox("开机自动启动")
+        self.autostart_check.setChecked(is_autostart_enabled())
+        self.autostart_check.setEnabled(os.name == "nt")
+        if os.name != "nt":
+            self.autostart_check.setText("开机自动启动（仅 Windows）")
+        right.addWidget(self.autostart_check)
+
+        extra_row = QHBoxLayout()
+        open_button = QPushButton("打开宠物目录")
+        open_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(pets_dir())))
+        )
+        extra_row.addWidget(open_button)
+        extra_row.addStretch(1)
+        right.addLayout(extra_row)
+
+        # 底部按钮
+        self.button_box = QDialogButtonBox()
+        self.ok_button = self.button_box.addButton(
+            "确定", QDialogButtonBox.ButtonRole.AcceptRole
+        )
+        self.ok_button.setObjectName("primary")
+        self.cancel_button = self.button_box.addButton(
+            "取消", QDialogButtonBox.ButtonRole.RejectRole
+        )
+        self.button_box.accepted.connect(self.accept)
+        self.button_box.rejected.connect(self.reject)
+        root.addWidget(self.button_box)
+
+    # -- 列表 ---------------------------------------------------------
+    def _reload_pets(self, select_id: str = "") -> None:
+        self._library.scan()
+        self.list_widget.blockSignals(True)
+        self.list_widget.clear()
+        self._icon_queue = []
+        target: QListWidgetItem | None = None
+        for entry in self._library.all_entries():
+            label = entry.name
+            if entry.id == select_id:
+                label = f"{label}（当前）"
+            item = QListWidgetItem(label)
+            item.setData(PET_ROLE, entry.id)
+            item.setToolTip(str(entry.meta.folder or "内置宠物"))
+            self.list_widget.addItem(item)
+            self._icon_queue.append(item)
+            if entry.id == select_id:
+                target = item
+        if target is None:
+            fallback_id = self._library.resolve(select_id).id
+            for row in range(self.list_widget.count()):
+                if self.list_widget.item(row).data(PET_ROLE) == fallback_id:
+                    target = self.list_widget.item(row)
+                    break
+        self.list_widget.setCurrentItem(target or self.list_widget.item(0))
+        self.list_widget.blockSignals(False)
+        if self.list_widget.currentItem() is not None:
+            self._on_item_changed(self.list_widget.currentItem(), None)
+        if self._icon_queue:
+            self._icon_timer.start()
+
+    def _load_next_icon(self) -> None:
+        """逐个补齐缩略图，避免一次性解码几百张精灵图卡住界面。"""
+        if not self._icon_queue:
+            self._icon_timer.stop()
+            return
+        item = self._icon_queue.pop(0)
+        entry = self._library.get(item.data(PET_ROLE))
+        if entry is not None:
+            thumb = entry.thumbnail(44)
+            if thumb is not None:
+                item.setIcon(QIcon(thumb))
+        if not self._icon_queue:
+            self._icon_timer.stop()
+
+    def _selected_id(self) -> str:
+        item = self.list_widget.currentItem()
+        return item.data(PET_ROLE) if item else ""
+
+    def _on_item_changed(self, current: QListWidgetItem, _previous) -> None:
+        if current is None:
+            return
+        entry = self._library.get(current.data(PET_ROLE))
+        if entry is None:
+            return
+        package = entry.package()
+        self._current_package = package
+        self.preview.set_package(package)
+        self.name_label.setText(entry.name)
+        # 列表里其他宠物的精灵图不再占用内存
+        if self._previous_entry is not None and self._previous_entry is not entry:
+            self._previous_entry.dispose()
+        self._previous_entry = entry
+        if package is None:
+            self.meta_label.setText(f"⚠️ {entry.error}")
+            self.desc_label.setText("这只宠物无法加载，请检查 spritesheet 文件。")
+            return
+        meta = package.meta
+        version = meta.version_label
+        location = "内置（无需安装）" if meta.builtin else str(meta.folder)
+        states = "、".join(package.state_names)
+        self.meta_label.setText(f"{version} · {len(package.state_names)} 段动画\n{location}")
+        self.meta_label.setToolTip(f"动画状态：{states}")
+        self.desc_label.setText(meta.short_description)
+
+    # -- 交互 ---------------------------------------------------------
+    def _on_size_changed(self, value: int) -> None:
+        self.size_value.setText(f"{value} px")
+
+    def _on_refresh(self) -> None:
+        self._reload_pets(self._selected_id())
+
+    def _on_import(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "选择宠物目录（包含 pet.json 与 spritesheet）")
+        if not folder:
+            return
+        try:
+            entry = self._library.import_folder(Path(folder), pets_dir())
+        except PetError as exc:
+            QMessageBox.warning(self, "导入失败", str(exc))
+            return
+        self._reload_pets(entry.id)
+        QMessageBox.information(self, "导入成功", f"已导入「{entry.name}」")
+
+    # -- 结果 ---------------------------------------------------------
+    def result_settings(self) -> AppSettings:
+        settings = self._settings.copy()
+        settings.pet_id = self._selected_id()
+        settings.pet_height = self.size_slider.value()
+        settings.always_on_top = self.top_check.isChecked()
+        settings.wander = self.wander_check.isChecked()
+        settings.click_through = self.through_check.isChecked()
+        settings.autostart = self.autostart_check.isChecked()
+        return settings
+
+    def accept(self) -> None:
+        if self._current_package is None and self.list_widget.count() > 1:
+            QMessageBox.warning(self, "无法切换", "当前选中的宠物加载失败，请换一只。")
+            return
+        target = self.result_settings()
+        if target.autostart != is_autostart_enabled():
+            set_autostart(target.autostart)
+        self._settings = target
+        super().accept()

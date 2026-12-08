@@ -1,0 +1,152 @@
+"""配置读写与开机自启。"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from PySide6.QtCore import QStandardPaths
+
+DEFAULT_PET_HEIGHT = 168
+MIN_PET_HEIGHT = 80
+MAX_PET_HEIGHT = 420
+
+
+def app_data_dir() -> Path:
+    """配置与导入宠物所在目录。
+
+    默认使用系统配置目录（Windows: ``%LOCALAPPDATA%\\DesktopPet\\DesktopPet``），
+    可用环境变量 ``DESKTOP_PET_HOME`` 覆盖（方便测试或多份配置）。
+    """
+    override = os.environ.get("DESKTOP_PET_HOME")
+    if override:
+        path = Path(override).expanduser()
+    else:
+        base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppConfigLocation)
+        path = Path(base) if base else Path.home() / ".desktop-pet"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def config_path() -> Path:
+    return app_data_dir() / "config.json"
+
+
+def pets_dir() -> Path:
+    path = app_data_dir() / "pets"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+@dataclass
+class AppSettings:
+    pet_id: str = ""
+    pet_height: int = DEFAULT_PET_HEIGHT
+    always_on_top: bool = True
+    wander: bool = False
+    click_through: bool = False
+    autostart: bool = False
+    pos_x: int = -1
+    pos_y: int = -1
+    extra_dirs: list[str] = field(default_factory=list)
+
+    # -- 读写 ---------------------------------------------------------
+    @classmethod
+    def load(cls) -> "AppSettings":
+        path = config_path()
+        if not path.is_file():
+            return cls()
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return cls()
+        settings = cls()
+        for key, value in (data or {}).items():
+            if not hasattr(settings, key):
+                continue
+            current = getattr(settings, key)
+            if isinstance(current, bool):
+                setattr(settings, key, bool(value))
+            elif isinstance(current, int):
+                try:
+                    setattr(settings, key, int(value))
+                except (TypeError, ValueError):
+                    continue
+            elif isinstance(current, list):
+                if isinstance(value, list):
+                    setattr(settings, key, [str(v) for v in value])
+            else:
+                setattr(settings, key, str(value))
+        settings.pet_height = max(MIN_PET_HEIGHT, min(MAX_PET_HEIGHT, settings.pet_height))
+        return settings
+
+    def save(self) -> None:
+        path = config_path()
+        tmp = path.with_suffix(".json.tmp")
+        try:
+            tmp.write_text(
+                json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            tmp.replace(path)
+        except OSError:
+            pass
+
+    def copy(self) -> "AppSettings":
+        return AppSettings(**asdict(self))
+
+
+# -- 开机自启（目前仅 Windows） -----------------------------------------
+_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_RUN_VALUE = "DesktopPet"
+
+
+def _launch_command() -> str:
+    project_root = Path(__file__).resolve().parent.parent
+    entry = project_root / "main.py"
+    if getattr(sys, "frozen", False):  # PyInstaller 打包
+        exe = Path(sys.executable)
+        return f'"{exe}"'
+    python = Path(sys.executable)
+    pythonw = python.with_name("pythonw.exe")
+    if pythonw.is_file():
+        python = pythonw
+    return f'"{python}" "{entry}"'
+
+
+def set_autostart(enabled: bool) -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+    except ImportError:
+        return False
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_ALL_ACCESS) as key:
+            if enabled:
+                winreg.SetValueEx(key, _RUN_VALUE, 0, winreg.REG_SZ, _launch_command())
+            else:
+                try:
+                    winreg.DeleteValue(key, _RUN_VALUE)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
+
+
+def is_autostart_enabled() -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+    except ImportError:
+        return False
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
+            winreg.QueryValueEx(key, _RUN_VALUE)
+        return True
+    except OSError:
+        return False

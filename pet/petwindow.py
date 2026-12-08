@@ -1,0 +1,381 @@
+"""桌面宠物窗口：无边框、透明、置顶，负责播放动画和交互。"""
+
+from __future__ import annotations
+
+import random
+
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication, QPainter, QPixmap
+from PySide6.QtWidgets import QWidget
+
+from .animations import (
+    AMBIENT_STATES,
+    CELL_HEIGHT,
+    CELL_WIDTH,
+    DEFAULT_STATE,
+    AnimSpec,
+)
+from .config import MAX_PET_HEIGHT, MIN_PET_HEIGHT
+from .package import PetPackage
+
+class PetWindow(QWidget):
+    """把宠物精灵画在屏幕上的一层透明窗口。"""
+
+    contextMenuRequested = Signal(QPoint)
+    settingsRequested = Signal()
+    petResized = Signal(int)
+    positionChanged = Signal()
+    hiddenByUser = Signal()
+
+    def __init__(self, pet_height: int, always_on_top: bool = True, parent: QWidget | None = None):
+        flags = (
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.NoDropShadowWindowHint
+        )
+        if always_on_top:
+            flags |= Qt.WindowType.WindowStaysOnTopHint
+        super().__init__(parent, flags)
+
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips, True)
+        self.setMouseTracking(True)
+        self.setWindowTitle("Desktop Pet")
+
+        self._package: PetPackage | None = None
+        self._height = pet_height
+        self._state = DEFAULT_STATE
+        self._index = 0
+        self._loop = True
+        self._on_finish = None
+        self._pixmap: QPixmap | None = None
+        self._always_on_top = always_on_top
+        self._click_through = False
+        self._wander = False
+
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._advance)
+
+        self._ambient_timer = QTimer(self)
+        self._ambient_timer.setSingleShot(True)
+        self._ambient_timer.timeout.connect(self._trigger_ambient)
+
+        self._walk_timer = QTimer(self)
+        self._walk_timer.setInterval(16)
+        self._walk_timer.timeout.connect(self._walk_step)
+        self._walk_direction = 1
+        self._walk_remaining = 0
+
+        self._drag_offset: QPoint | None = None
+        self._dragging = False
+        self._press_pos = QPoint()
+        self._quit_on_close = False
+
+        self._apply_size()
+
+    # -- 外部接口 -----------------------------------------------------
+    @property
+    def package(self) -> PetPackage | None:
+        return self._package
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    def set_package(self, package: PetPackage) -> None:
+        self._package = package
+        self.setToolTip(
+            f"{package.meta.name}\n{package.meta.description or 'Codex Pet'}\n拖动可以移动，单击会招手"
+        )
+        self.play(DEFAULT_STATE, loop=True)
+        self._schedule_ambient()
+
+    def set_pet_height(self, height: int) -> None:
+        if height == self._height:
+            return
+        self._height = height
+        self._apply_size()
+
+    def pet_height(self) -> int:
+        return self._height
+
+    def set_always_on_top(self, enabled: bool) -> None:
+        if enabled == self._always_on_top:
+            return
+        self._always_on_top = enabled
+        visible = self.isVisible()
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, enabled)
+        if visible:
+            self.show()
+
+    def set_click_through(self, enabled: bool) -> None:
+        self._click_through = enabled
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, enabled)
+
+    def set_wander(self, enabled: bool) -> None:
+        self._wander = enabled
+        if not enabled:
+            self._stop_walk()
+
+    def set_quit_on_close(self, enabled: bool) -> None:
+        """没有系统托盘时，关闭窗口就意味着退出程序。"""
+        self._quit_on_close = enabled
+
+    # -- 尺寸与位置 ---------------------------------------------------
+    def sprite_size(self) -> QSize:
+        width = max(1, round(self._height * CELL_WIDTH / CELL_HEIGHT))
+        return QSize(width, self._height)
+
+    def _apply_size(self) -> None:
+        old = self.geometry()
+        size = self.sprite_size()
+        if old.width() == 0:
+            self.resize(size)
+            return
+        # 保持底边中心不动，缩放时宠物不会跳走
+        center_x = old.center().x()
+        bottom = old.bottom()
+        self.resize(size)
+        self.move(center_x - size.width() // 2, bottom - size.height() + 1)
+        self.update()
+
+    def move_to_default_position(self) -> None:
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        area = screen.availableGeometry() if screen else QRect(0, 0, 1280, 800)
+        size = self.size()
+        self.move(
+            area.right() - size.width() - 60,
+            area.bottom() - size.height() - 40,
+        )
+
+    def ensure_on_screen(self) -> None:
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        area = screen.availableGeometry()
+        size = self.size()
+        x = min(max(self.x(), area.left()), area.right() - size.width())
+        y = min(max(self.y(), area.top()), area.bottom() - size.height())
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
+
+    # -- 动画 ---------------------------------------------------------
+    def play(self, state: str, loop: bool = True, on_finish=None) -> None:
+        if self._package is None:
+            return
+        if not self._package.has_state(state):
+            state = DEFAULT_STATE
+        spec = self._package.spec(state)
+        if spec.name != self._state or not loop:
+            self._index = 0
+        self._state = spec.name
+        self._loop = loop
+        self._on_finish = on_finish
+        self._render_frame()
+        self._timer.start(max(16, spec.duration(self._index)))
+
+    def _current_spec(self) -> AnimSpec | None:
+        if self._package is None:
+            return None
+        return self._package.spec(self._state)
+
+    def _render_frame(self) -> None:
+        if self._package is None:
+            return
+        self._pixmap = self._package.frame(self._state, self._index)
+        self.update()
+
+    def _advance(self) -> None:
+        spec = self._current_spec()
+        if spec is None:
+            return
+        self._index += 1
+        if self._index >= spec.frames:
+            if self._loop:
+                self._index = 0
+            else:
+                self._index = spec.frames - 1
+                self._finish_action()
+                return
+        self._render_frame()
+        self._timer.start(max(16, spec.duration(self._index)))
+
+    def _finish_action(self) -> None:
+        callback, self._on_finish = self._on_finish, None
+        if callback is not None:
+            callback()
+        self.play(DEFAULT_STATE, loop=True)
+        self._schedule_ambient()
+
+    # -- 随机小动作 ---------------------------------------------------
+    def _schedule_ambient(self) -> None:
+        if self._dragging:
+            return
+        self._ambient_timer.start(random.randint(5000, 14000))
+
+    def _trigger_ambient(self) -> None:
+        if self._package is None:
+            return
+        if self._dragging or self._state != DEFAULT_STATE:
+            self._schedule_ambient()
+            return
+        if self._wander and random.random() < 0.45:
+            self._start_walk()
+            return
+        if random.random() < 0.25:
+            self._play_look()
+            return
+        candidates = [s for s in AMBIENT_STATES if self._package.has_state(s)]
+        if not candidates:
+            self._schedule_ambient()
+            return
+        state = random.choice(candidates)
+        self.play(state, loop=False)
+
+    def _play_look(self) -> None:
+        """v2 宠物会朝不同方向看一眼。"""
+        if self._package is None:
+            return
+        rows = [s for s in ("look-a", "look-b") if self._package.has_state(s)]
+        if not rows:
+            self._schedule_ambient()
+            return
+        self.play(random.choice(rows), loop=False)
+
+    def react(self) -> None:
+        """单击时的反馈动作。"""
+        if self._package is None:
+            return
+        if self._package.has_state("waving"):
+            self.play("waving", loop=False)
+        else:
+            self.play(DEFAULT_STATE, loop=True)
+
+    # -- 桌面漫游 -----------------------------------------------------
+    def _start_walk(self) -> None:
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is None or self._package is None:
+            return
+        area = screen.availableGeometry()
+        left_space = self.x() - area.left()
+        right_space = area.right() - (self.x() + self.width())
+        if left_space < 40 and right_space < 40:
+            self._schedule_ambient()
+            return
+        if left_space < 40:
+            self._walk_direction = 1
+        elif right_space < 40:
+            self._walk_direction = -1
+        else:
+            self._walk_direction = random.choice((-1, 1))
+        self._walk_remaining = random.randint(60, min(320, max(left_space, right_space)))
+        state = "running-right" if self._walk_direction > 0 else "running-left"
+        if not self._package.has_state(state):
+            state = "running" if self._package.has_state("running") else DEFAULT_STATE
+        self.play(state, loop=True)
+        self._walk_timer.start()
+
+    def _walk_step(self) -> None:
+        if self._walk_remaining <= 0:
+            self._stop_walk()
+            return
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is None:
+            self._stop_walk()
+            return
+        area = screen.availableGeometry()
+        step = 2 * self._walk_direction
+        new_x = self.x() + step
+        if new_x <= area.left() or new_x + self.width() >= area.right():
+            self._stop_walk()
+            return
+        self.move(new_x, self.y())
+        self._walk_remaining -= abs(step)
+
+    def _stop_walk(self) -> None:
+        if self._walk_timer.isActive():
+            self._walk_timer.stop()
+        if self._state in ("running-left", "running-right"):
+            self.play(DEFAULT_STATE, loop=True)
+        self.positionChanged.emit()
+        self._schedule_ambient()
+
+    # -- 绘制 ---------------------------------------------------------
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt 命名
+        if self._pixmap is None or self._pixmap.isNull():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.drawPixmap(self.rect(), self._pixmap)
+
+    # -- 鼠标交互 -----------------------------------------------------
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_pos = event.globalPosition().toPoint()
+            self._drag_offset = self._press_pos - self.frameGeometry().topLeft()
+            self._dragging = False
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.RightButton:
+            self.contextMenuRequested.emit(event.globalPosition().toPoint())
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self._drag_offset is None:
+            return
+        current = event.globalPosition().toPoint()
+        if not self._dragging:
+            if (current - self._press_pos).manhattanLength() < 6:
+                return
+            self._dragging = True
+            self._ambient_timer.stop()
+            if self._package and self._package.has_state("waiting"):
+                self.play("waiting", loop=True)
+        self.move(current - self._drag_offset)
+        event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() != Qt.MouseButton.LeftButton:
+            super().mouseReleaseEvent(event)
+            return
+        was_dragging = self._dragging
+        self._drag_offset = None
+        self._dragging = False
+        self.ensure_on_screen()
+        self.positionChanged.emit()
+        if was_dragging:
+            self.play(DEFAULT_STATE, loop=True)
+            self._schedule_ambient()
+        else:
+            self.react()
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self._package is not None:
+            if self._package.has_state("jumping"):
+                self.play("jumping", loop=False)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def wheelEvent(self, event) -> None:  # noqa: N802
+        delta = 12 if event.angleDelta().y() > 0 else -12
+        new_height = max(MIN_PET_HEIGHT, min(MAX_PET_HEIGHT, self._height + delta))
+        if new_height != self._height:
+            self.set_pet_height(new_height)
+            self.petResized.emit(new_height)
+        event.accept()
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        if self._quit_on_close:
+            event.accept()
+            QGuiApplication.quit()
+            return
+        event.ignore()
+        self.hide()
+        self.hiddenByUser.emit()
