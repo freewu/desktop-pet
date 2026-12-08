@@ -131,3 +131,17 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 - justfile 跨平台任务：`doctor/env/dev/test/clean/release`。
 - 修复：`pets_dir()`（已导入目录）此前不在扫描根里，导致导入的宠物无法被识别。
 - 修复：测试未隔离 `~/.codex/pets` 与 `Path.home()`，断言随本机资源变化。
+
+### 0.1.1（修复“切换宠物后宠物消失”）
+
+- `PetPackage.is_blank()` / `first_visible_state()`：检测空行 / 空图集（全透明精灵图、裁切位置不对）。
+- `switch_pet()` 现在先校验宠物包：加载失败或图集无可见画面时保留当前宠物并提示，
+  不再把桌面换成「一片空气」；启动阶段无可用宠物才回退内置宠物。
+- 切换后调用 `_refresh_window()`：`ensure_on_screen()` + `refresh_native_window()`，
+  重新确认窗口可见、在屏幕内并保持置顶（`setWindowFlag` 会隐藏原生窗口，必须紧接 `show()`）。
+- 新增 `_hidden_by_user` 状态：用户主动隐藏宠物后，切换宠物不会把窗口强行弹出来。
+- `play()` 遇到空状态时自动换成第一个有画面的状态。
+- 配置目录健壮性：无应用名的入口（脚本 / 未命名的 QApplication）拿到的只是基础目录，
+  现在会自己补上 `DesktopPet` 一级，避免把 `config.json` 倒到公共目录。
+- 测试新增 7 项：全透明 / 无法解码的宠物不会顶掉当前宠物、切换后窗口仍在屏幕内、
+  隐藏状态不被切换破坏、空图集与空行的包级检测、配置目录名补全。

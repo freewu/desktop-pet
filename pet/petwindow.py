@@ -84,13 +84,23 @@ class PetWindow(QWidget):
     def state(self) -> str:
         return self._state
 
-    def set_package(self, package: PetPackage) -> None:
+    def pixmap_valid(self) -> bool:
+        """当前帧是否真的画出来了（用于避免“宠物消失”这类问题）。"""
+        return self._pixmap is not None and not self._pixmap.isNull()
+
+    def set_package(self, package: PetPackage) -> bool:
+        """换上新的宠物包。返回 False 表示这个包里没有可显示的画面。"""
+        if package.first_visible_state() is None:
+            # 不舍卒换上一张全透明的图集，否则桌面上「宠物就消失了」
+            return False
         self._package = package
+        self._pixmap = None
         self.setToolTip(
             f"{package.meta.name}\n{package.meta.description or 'Codex Pet'}\n拖动可以移动，单击会招手"
         )
         self.play(DEFAULT_STATE, loop=True)
         self._schedule_ambient()
+        return self._pixmap is not None and not self._pixmap.isNull()
 
     def set_pet_height(self, height: int) -> None:
         if height == self._height:
@@ -161,12 +171,24 @@ class PetWindow(QWidget):
         if (x, y) != (self.x(), self.y()):
             self.move(x, y)
 
+    def refresh_native_window(self) -> None:
+        """重新确认窗口可见并保持置顶。
+
+        ``setWindowFlag`` 会隐藏原生窗口，必须紧接着 ``show()``；
+        切换宠物后调用一次，可以兼容个别桌面环境丢失置顶 / 可见性的情况。
+        """
+        if self.isVisible():
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self._always_on_top)
+        self.show()
+        self.raise_()
+
     # -- 动画 ---------------------------------------------------------
     def play(self, state: str, loop: bool = True, on_finish=None) -> None:
         if self._package is None:
             return
-        if not self._package.has_state(state):
-            state = DEFAULT_STATE
+        if not self._package.has_state(state) or self._package.is_blank(state):
+            # 空行 / 空图集：换成第一个有画面的状态，避免屏幕上什么都不剩
+            state = self._package.first_visible_state() or DEFAULT_STATE
         spec = self._package.spec(state)
         if spec.name != self._state or not loop:
             self._index = 0

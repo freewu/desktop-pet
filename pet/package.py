@@ -24,6 +24,23 @@ MANIFEST_NAME = "pet.json"
 
 BUILTIN_PET_ID = "__builtin__"
 
+ALPHA_THRESHOLD = 8
+
+
+def frame_is_blank(pixmap: QPixmap) -> bool:
+    """像素里是否一个可见点都没有（用于检测空行 / 空图集）。"""
+    if pixmap is None or pixmap.isNull():
+        return True
+    image = pixmap.toImage()
+    if image.isNull():
+        return True
+    step = max(1, min(image.width(), image.height()) // 24)
+    for y in range(0, image.height(), step):
+        for x in range(0, image.width(), step):
+            if image.pixelColor(x, y).alpha() > ALPHA_THRESHOLD:
+                return False
+    return True
+
 
 class PetError(Exception):
     """宠物包无法加载。"""
@@ -124,11 +141,11 @@ def builtin_meta() -> PetMeta:
 
 class PetPackage:
     """一只可播放的宠物。``frame()`` 返回未缩放的 192x208 像素帧。"""
-
     def __init__(self, meta: PetMeta, specs: dict[str, AnimSpec]):
         self.meta = meta
         self.specs = specs
         self._cache: dict[str, list[QPixmap]] = {}
+        self._blank_cache: dict[str, bool] = {}
 
     # -- 查询 ---------------------------------------------------------
     @property
@@ -151,6 +168,26 @@ class PetPackage:
     def frame(self, state: str, index: int) -> QPixmap:
         frames = self.frames(state)
         return frames[index % len(frames)]
+
+    # -- 可见性检查 ---------------------------------------------------
+    def is_blank(self, state: str) -> bool:
+        """该状态的首帧是否完全没有可见像素。
+
+        有些图集的某些行是空的（或者精灵图裁切位置不对），直接播放会让
+        桌面上「什么也看不见」，所以切换宠物前先检查一下。
+        """
+        if state not in self._blank_cache:
+            self._blank_cache[state] = frame_is_blank(self.frame(state, 0))
+        return self._blank_cache[state]
+
+    def first_visible_state(self) -> str | None:
+        """第一个有可见画面的状态；整张图都是空的则返回 None。"""
+        if DEFAULT_STATE in self.specs and not self.is_blank(DEFAULT_STATE):
+            return DEFAULT_STATE
+        for state in self.specs:
+            if not self.is_blank(state):
+                return state
+        return None
 
     def thumbnail(self, height: int = 48) -> QPixmap:
         """取 idle 首帧作为缩略图/托盘图标。"""

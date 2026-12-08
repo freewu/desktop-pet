@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 
 from .config import AppSettings
 from .library import PetLibrary
-from .package import PetEntry
+from .package import PetEntry, PetPackage
 from .petwindow import PetWindow
 from .settingsdialog import SettingsDialog
 from .tray import PetTray
@@ -34,7 +34,7 @@ class PetApplication(QObject):
         self.window.settingsRequested.connect(self.open_settings)
         self.window.petResized.connect(self._on_pet_resized)
         self.window.positionChanged.connect(self._remember_position)
-        self.window.hiddenByUser.connect(lambda: self.tray.set_pet_visible(False))
+        self.window.hiddenByUser.connect(self._on_window_hidden)
 
         self.tray = PetTray(self.library)
         self.tray.toggleRequested.connect(self.toggle_pet_visibility)
@@ -45,6 +45,8 @@ class PetApplication(QObject):
 
         self._dialog: SettingsDialog | None = None
         self._current_entry: PetEntry | None = None
+        self._started = False
+        self._hidden_by_user = False
 
     # -- 启动 ---------------------------------------------------------
     def start(self) -> None:
@@ -64,42 +66,77 @@ class PetApplication(QObject):
             # 没有托盘时，关闭宠物窗口等于退出，否则用户无法结束程序
             self.tray.hide()
             self.window.set_quit_on_close(True)
+        self._started = True
 
     # -- 宠物切换 -----------------------------------------------------
     @property
     def current_pet_id(self) -> str:
         return self._current_entry.id if self._current_entry else ""
 
-    def switch_pet(self, pet_id: str, notify_errors: bool = False) -> None:
+    def switch_pet(self, pet_id: str, notify_errors: bool = False) -> bool:
+        """切换宠物。返回是否切换成功。
+
+        新宠物加载失败（或图集里没有可见画面）时保留当前宠物，
+        避免桌面上突然空空如也。
+        """
         entry = self.library.resolve(pet_id)
-        package = entry.package()
+        package, problem = self._loadable_package(entry)
         if package is None:
-            if notify_errors:
-                QMessageBox.warning(
-                    None, "无法加载宠物", f"「{entry.name}」加载失败：\n{entry.error}"
-                )
             if self._current_entry is not None:
-                return
-            package = self.library.builtin.package()
-            if package is None:
-                return
+                if notify_errors:
+                    QMessageBox.warning(None, "无法切换宠物", problem)
+                self._refresh_window()
+                return False
+            # 启动阶段一只可用宠物都没有：回退到内置宠物
             entry = self.library.builtin
+            package = entry.package()
+            if package is None:  # 理论上不会发生
+                self._refresh_window()
+                return False
 
         self._current_entry = entry
-        self.window.set_package(package)
+        applied = self.window.set_package(package)
+        if not applied:
+            # 理论上已被 _loadable_package 拦住，这里再兜一层
+            fallback = self.library.builtin.package()
+            if fallback is not None:
+                entry = self.library.builtin
+                package = fallback
+                self._current_entry = entry
+                self.window.set_package(package)
+
         self.settings.pet_id = entry.id
         self.settings.save()
 
         self.tray.set_icon_from_package(package)
         self.tray.set_tooltip(f"桌面宠物 · {entry.name}")
         self.tray.sync_pets(entry.id)
+        self._refresh_window()
+        return True
+
+    def _loadable_package(self, entry: PetEntry) -> tuple[PetPackage | None, str]:
+        """加载宠物包并确认里面有可显示的画面。"""
+        package = entry.package()
+        if package is None:
+            reason = entry.error or "未知错误"
+            return None, f"「{entry.name}」加载失败：\n{reason}"
+        if package.first_visible_state() is None:
+            return None, f"「{entry.name}」的精灵图里没有可见画面，请检查 spritesheet"
+        return package, ""
+
+    def _refresh_window(self) -> None:
+        """切换宠物后确保宠物窗口仍在桌面上（可见 + 置顶 + 在屏幕内）。"""
+        if self._started and not self._hidden_by_user:
+            self.window.ensure_on_screen()
+            self.window.refresh_native_window()
+        self.tray.set_pet_visible(self.window.isVisible() and not self._hidden_by_user)
 
     # -- 设置页 -------------------------------------------------------
     def show_settings_and_pet(self) -> None:
         """重复启动时：把宠物显示出来并弹出设置页。"""
         if not self.window.isVisible():
-            self.window.show()
-            self.tray.set_pet_visible(True)
+            self._show_pet()
+        self._hidden_by_user = False
         self.window.raise_()
         self.open_settings()
 
@@ -143,17 +180,28 @@ class PetApplication(QObject):
     def toggle_pet_visibility(self) -> None:
         if self.window.isVisible():
             self.window.hide()
+            self._hidden_by_user = True
         else:
-            self.window.show()
-            self.window.raise_()
+            self._hidden_by_user = False
+            self._show_pet()
         self.tray.set_pet_visible(self.window.isVisible())
+
+    def _show_pet(self) -> None:
+        """把宠物显示出来并保持置顶（不会因为标志变更而留在隐藏状态）。"""
+        self.window.ensure_on_screen()
+        self.window.refresh_native_window()
+        self.tray.set_pet_visible(True)
+
+    def _on_window_hidden(self) -> None:
+        self._hidden_by_user = True
+        self.tray.set_pet_visible(False)
 
     def reset_position(self) -> None:
         self.window.move_to_default_position()
         self._remember_position()
         if not self.window.isVisible():
-            self.window.show()
-            self.tray.set_pet_visible(True)
+            self._hidden_by_user = False
+            self._show_pet()
 
     def quit(self) -> None:
         self._remember_position()
@@ -199,7 +247,6 @@ class PetApplication(QObject):
         menu.popup(global_pos)
 
     def _switch_from_menu(self, pet_id: str) -> None:
-        self.switch_pet(pet_id, notify_errors=True)
-        if not self.window.isVisible():
-            self.window.show()
-            self.tray.set_pet_visible(True)
+        switched = self.switch_pet(pet_id, notify_errors=True)
+        if switched and not self.window.isVisible() and not self._hidden_by_user:
+            self._show_pet()

@@ -13,6 +13,7 @@ from PySide6.QtCore import QStandardPaths
 DEFAULT_PET_HEIGHT = 168
 MIN_PET_HEIGHT = 80
 MAX_PET_HEIGHT = 420
+APP_DIR_NAME = "DesktopPet"
 
 
 def app_data_dir() -> Path:
@@ -27,6 +28,10 @@ def app_data_dir() -> Path:
     else:
         base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppConfigLocation)
         path = Path(base) if base else Path.home() / ".desktop-pet"
+        # 有些入口（脚本、无名字的 QApplication）拿到的只是基础目录，
+        # 这时自己补一级应用名，避免把所有东西倒到公共目录里。
+        if path.name.lower() != APP_DIR_NAME.lower():
+            path = path / APP_DIR_NAME
     path.mkdir(parents=True, exist_ok=True)
     return path
 

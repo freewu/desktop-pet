@@ -109,3 +109,74 @@ def test_settings_dialog_imports_pet(controller, tmp_path, monkeypatch):
     assert (pets_dir() / "newpet" / "pet.json").is_file()
     assert any(entry.id == "newpet" for entry in controller.library.entries)
     dialog.close()
+
+
+def _make_pet_dir(folder: Path, pet_id: str, blank: bool = False) -> Path:
+    """造一只宠物目录；blank=True 时精灵图全透明。"""
+    import json
+
+    from PySide6.QtGui import QColor, QImage
+
+    from pet.animations import CELL_HEIGHT, CELL_WIDTH, COLUMNS
+
+    folder.mkdir(parents=True, exist_ok=True)
+    image = QImage(CELL_WIDTH * COLUMNS, CELL_HEIGHT * 9, QImage.Format.Format_ARGB32)
+    image.fill(QColor(0, 0, 0, 0) if blank else QColor("#ff8800"))
+    assert image.save(str(folder / "spritesheet.png"))
+    (folder / "pet.json").write_text(
+        json.dumps({"id": pet_id, "displayName": pet_id}), encoding="utf-8"
+    )
+    return folder
+
+
+def test_switch_pet_keeps_window_on_screen(controller, tmp_path):
+    """切换宠物后，宠物窗口必须仍然可见、在屏幕内并画着新宠物。"""
+    entry = controller.library.import_folder(_make_pet_dir(tmp_path / "other", "other-pet"), pets_dir())
+
+    assert controller.switch_pet(entry.id) is True
+    assert controller.current_pet_id == entry.id
+    assert controller.window.isVisible()
+    assert controller.window.pixmap_valid()
+    screen = controller.window.screen()
+    if screen is not None:
+        assert screen.availableGeometry().intersects(controller.window.frameGeometry())
+
+
+def test_switch_to_blank_pet_keeps_current(controller, tmp_path):
+    """图集全透明的宠物不能把桌面上的宠物“换没了”。"""
+    source = _make_pet_dir(tmp_path / "ghost", "ghost", blank=True)
+    controller.library.import_folder(source, pets_dir())
+    before = controller.current_pet_id
+
+    assert controller.switch_pet("ghost") is False
+    assert controller.current_pet_id == before
+    assert controller.window.isVisible()
+    assert controller.window.pixmap_valid()
+
+
+def test_switch_to_broken_pet_keeps_current(controller, tmp_path):
+    """精灵图无法解码时同样保留当前宠物。"""
+    folder = tmp_path / "broken"
+    folder.mkdir()
+    (folder / "spritesheet.png").write_text("not an image", encoding="utf-8")
+    (folder / "pet.json").write_text('{"id": "broken"}', encoding="utf-8")
+    controller.library.import_folder(folder, pets_dir())
+    before = controller.current_pet_id
+
+    assert controller.switch_pet("broken") is False
+    assert controller.current_pet_id == before
+    assert controller.window.isVisible()
+    assert controller.window.pixmap_valid()
+
+
+def test_switch_pet_keeps_user_hidden_state(controller, tmp_path):
+    """用户主动隐藏宠物后切换宠物，不应该把窗口强行弹出来。"""
+    entry = controller.library.import_folder(_make_pet_dir(tmp_path / "other", "other-pet"), pets_dir())
+    controller.toggle_pet_visibility()
+    assert not controller.window.isVisible()
+
+    assert controller.switch_pet(entry.id) is True
+    assert not controller.window.isVisible()
+
+    controller.toggle_pet_visibility()
+    assert controller.window.isVisible()

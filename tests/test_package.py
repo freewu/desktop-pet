@@ -162,3 +162,31 @@ def test_builtin_package_is_playable():
         assert not frames[0].isNull()
     thumb = package.thumbnail(64)
     assert thumb.height() == 64
+
+
+def test_package_flags_blank_sheet(tmp_path: Path):
+    """全透明的图集不能当作可显示的宠物。"""
+    folder = tmp_path / "blank"
+    folder.mkdir()
+    image = QImage(CELL_WIDTH * COLUMNS, CELL_HEIGHT * 9, QImage.Format.Format_ARGB32)
+    image.fill(QColor(0, 0, 0, 0))
+    assert image.save(str(folder / "spritesheet.png"))
+    (folder / "pet.json").write_text(json.dumps({"id": "blank"}), encoding="utf-8")
+
+    package = load_package(build_meta(folder))
+    assert package.first_visible_state() is None
+    assert package.is_blank(DEFAULT_STATE)
+
+
+def test_package_skips_blank_rows(tmp_path: Path):
+    """idle 行为空时，选第一个有画面的状态，而不是显示一片空气。"""
+    folder = tmp_path / "partial"
+    folder.mkdir()
+    _write_sheet(folder / "spritesheet.png", rows=9)  # 只有第一行有像素
+    (folder / "pet.json").write_text(json.dumps({"id": "partial"}), encoding="utf-8")
+
+    package = load_package(build_meta(folder))
+    assert package.is_blank(DEFAULT_STATE) is False
+    assert package.first_visible_state() == DEFAULT_STATE
+    # 其余行为空
+    assert package.is_blank("waving")

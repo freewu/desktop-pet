@@ -100,3 +100,16 @@ def test_settings_broken_file(tmp_path: Path):
 
 def test_pets_dir_created(tmp_path: Path):
     assert pets_dir().is_dir()
+
+
+def test_app_data_dir_keeps_app_name(monkeypatch, tmp_path):
+    """没有应用名的入口拿到的是基础目录，这里要自己补上应用名。"""
+    from pet import config as config_module
+
+    monkeypatch.delenv("DESKTOP_PET_HOME", raising=False)
+    monkeypatch.setattr(
+        config_module.QStandardPaths,
+        "writableLocation",
+        staticmethod(lambda *_args: str(tmp_path)),
+    )
+    assert config_module.app_data_dir().name == "DesktopPet"
