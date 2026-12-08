@@ -1,41 +1,122 @@
 # desktop-pet
 
-桌面宠物应用：加载 Codex Pet 精灵图集（8 列 × 9/11 行，单元格 192×208），
-在桌面上显示一只可拖拽、会呼吸、能挥手的小宠物，并通过系统托盘 / 设置页切换宠物与调整行为。
+桌面上养一只小宠物：加载 **Codex Pet** 精灵图集，显示一只透明、无边框、可拖拽的小家伙，
+会呼吸、会挥手、会蹦跶，还能通过托盘和设置页切换宠物、调整大小与行为。
 
-实现基于 **Python 3.10+ / PySide6（Qt 6）**，Electron/Tauri 的方案对比与取舍记录在
-[AGENTS.md](AGENTS.md)。开发约定、目录结构与踩坑记录同样见 AGENTS.md。
-
-## 快速开始
-
-```bash
-just env      # 创建 .venv 并安装依赖（需要 uv）
-just doctor   # 检查项目需求与环境
-just dev      # 开发运行
-just test     # 离屏跑测试
-just release  # 打包单个可执行文件（当前平台，产物在 dist/）
-```
-
-Windows 上也可以直接双击 `run.bat` / 运行 `run.ps1`（无控制台窗口）。
+- 当前实现：**Python 3.10+ / PySide6（Qt 6）**，PyInstaller 打包成单个可执行文件
+- 原始需求：`使用 tauri 2 + react 开发, 桌面宠物应用，使用 Codex Pet` —— 选型经过与理由见
+  [AGENTS.md](AGENTS.md) 的「决策 1」（若要回到 Tauri 方案，需要重写 `pet/petwindow.py`、
+  `pet/tray.py`、`pet/settingsdialog.py`）
 
 ## 功能
 
-- Codex Pet 图集解析：v1（9 行动画）/ v2（11 行，多两行注视动画），自动按行播放
-- 宠物库：扫描 `~/.codex/pets`、`~/.petdex/pets`、已导入目录与自定义目录，支持文件夹导入
-- 窗口：无边框透明、可置顶、可鼠标穿透、拖拽移动、空闲漫游、点击挥手反应
-- 托盘菜单：显示/隐藏、切换宠物、设置、重置位置、退出
-- 设置页：宠物列表 + 预览、大小滑块、置顶/漫游/穿透/开机自启
-- 单实例保护、配置持久化（位置、大小、当前宠物、开关），内置兜底宠物离线可用
+- **Codex Pet 图集**：v1（8×9，1536×1872）/ v2（8×11，1536×2288），单元格 192×208，按行播放动画
+- **宠物库**：扫描已导入目录、`~/.codex/pets`、`~/.petdex/pets`、随程序附带的 `pets/` 以及自定义目录，支持文件夹导入
+- **桌宠窗口**：无边框透明、可置顶、可鼠标穿透、拖拽移动、空闲漫游、点击 / 双击反应、滚轮缩放
+- **托盘菜单**：显示 / 隐藏、切换宠物、设置、重置位置、退出
+- **设置页**：宠物列表 + 实时预览、大小滑块、置顶 / 漫游 / 穿透 / 开机自启（Windows）
+- **稳健性**：单实例保护、配置持久化（位置、大小、当前宠物、开关）、内置兜底宠物（无资源也能跑）
+
+## 交互
+
+| 操作 | 效果 |
+| --- | --- |
+| 左键拖动 | 移动宠物（拖动时播放 `waiting`，松手回到 `idle`） |
+| 左键单击 | 挥手 `waving` |
+| 左键双击 | 蹦一下 `jumping` |
+| 滚轮 | 缩放宠物（80–420 px 高） |
+| 右键 | 弹出菜单（切换宠物 / 设置 / 隐藏 / 退出） |
+| 托盘单击 | 显示或隐藏宠物 |
+
+## 快速开始
+
+需要 [uv](https://github.com/astral-sh/uv) 和 [just](https://github.com/casey/just)（`just env` 会用 uv 创建 `.venv`）：
+
+```bash
+just doctor   # 自检：just/uv/git、Python 版本、依赖、Qt 离屏加载、配置目录可写
+just env      # 创建 .venv 并安装运行 + 开发依赖
+just dev      # 开发运行（前台，保留日志）
+just test     # pytest（离屏，无窗口）
+just release  # 打包单文件可执行程序到 dist/
+just clean    # 清理 build/ dist/ *.spec 与各类缓存
+```
+
+Windows 也可以直接双击 `run.bat` 或执行 `run.ps1`（用 `pythonw` 启动，不弹控制台）。
+
+## 命令一览（justfile）
+
+| 命令 | 说明 |
+| --- | --- |
+| `just` | 列出所有命令 |
+| `just doctor` | 检查项目需求与环境（缺什么、怎么补都会打印出来） |
+| `just env` | 用 uv 创建 `.venv` 并安装 `requirements.txt` + `requirements-dev.txt` |
+| `just dev` | 前台运行 `main.py` |
+| `just test [args]` | 运行 pytest，参数原样透传（如 `just test -k library`） |
+| `just clean` | 删除构建产物与缓存 |
+| `just release` | PyInstaller 打包当前平台的单文件，并打印产物大小 |
+
+justfile 在 Windows 上用 PowerShell、macOS / Linux 上用 bash 执行，命令只调用跨平台工具，
+因此三个平台的行为一致。
+
+## 目录结构
+
+```
+main.py                启动入口（QApplication + 单实例 + 控制器）
+pet/
+  animations.py        图集规范与每行动画定义
+  package.py           pet.json / spritesheet 解析、帧缓存
+  builtin.py           内置宠物「小团子」的程序化绘制
+  library.py           宠物库：扫描、去重、导入
+  config.py            配置读写与开机自启
+  petwindow.py         宠物窗口（透明、置顶、穿透、拖拽、动画）
+  settingsdialog.py    设置页
+  tray.py              托盘图标与菜单
+  app.py               控制器：把窗口 / 托盘 / 设置页 / 配置串起来
+  singleinstance.py    单实例保护
+scripts/tasks.py       just doctor / clean / release 报告的实现（仅标准库）
+tests/                 pytest，offscreen 后端
+```
+
+结构细节与开发约定见 [AGENTS.md](AGENTS.md)。
+
+## 宠物资源格式
+
+一只宠物 = 一个目录，包含精灵图（必需）与清单（可选）：
+
+```
+mypet/
+  spritesheet.webp    # 或 spritesheet.png / sheet.png / *.webp 等
+  pet.json            # 可选：{"id","displayName","name","description","author","spriteVersionNumber"}
+```
+
+- 图集为 8 列网格，单元格 192×208；9 行 = v1，11 行 = v2（多两行注视动画）
+- 没有 `pet.json` 时用目录名作为 id、作为显示名
+- 导入方式：设置页「导入…」选择宠物目录，会复制到 `<配置目录>/pets/<目录名>`
 
 ## 环境变量
 
 | 变量 | 作用 |
 | --- | --- |
-| `DESKTOP_PET_HOME` | 覆盖配置目录（默认系统配置目录下的 `DesktopPet`），测试也用它隔离 |
-| `CODEX_HOME` | 覆盖 Codex 目录（默认 `~/.codex`），宠物从这里找 |
-| `QT_QPA_PLATFORM` | 设为 `offscreen` 时可无窗口运行（测试用） |
+| `DESKTOP_PET_HOME` | 覆盖配置目录（默认系统配置目录下的 `DesktopPet`；测试也用它隔离） |
+| `CODEX_HOME` | 覆盖 Codex 目录（默认 `~/.codex`），宠物从 `$CODEX_HOME/pets` 读取 |
+| `QT_QPA_PLATFORM` | 设为 `offscreen` 可无窗口运行（测试 / CI 用） |
 
 ## 打包
 
-`just release` 用 PyInstaller 生成单文件可执行程序（Windows：`dist/DesktopPet.exe`，约 32 MB）。
-PyInstaller 不能交叉编译，Windows / macOS / Linux 需分别在对应系统上构建。
+`just release` 执行
+`python -m PyInstaller --onefile --windowed --name DesktopPet main.py`，
+Windows 实测产物 `dist/DesktopPet.exe` 约 32 MB，双击即可运行。
+
+PyInstaller **不能交叉编译**：Windows / macOS / Linux 的产物必须分别在对应系统上构建。
+macOS 若要分发为 `.app`，还需额外的 bundle 配置。
+
+## 常见问题
+
+- **找不到宠物**：先确认 `~/.codex/pets/<名字>/` 里有精灵图；也可以在设置页点「导入…」。
+- **设置了开机自启但没生效**：目前仅 Windows 实现（写 `HKCU\...\Run`），其他平台返回 False。
+- **Linux 上不显示**：需要图形环境（`DISPLAY` / `WAYLAND_DISPLAY`），`just doctor` 会提示。
+- **鼠标穿透后点不到**：托盘菜单里关掉「鼠标穿透」，或从设置页取消勾选。
+
+## 许可
+
+[MIT](LICENSE)
