@@ -33,3 +33,17 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
     return home
+
+
+@pytest.fixture
+def controller(qapp):
+    """真实控制器（窗口 / 托盘 / 设置页），测试结束负责收干净。"""
+    from pet.app import PetApplication
+
+    controller = PetApplication(qapp)
+    controller.start()
+    yield controller
+    controller.window.hide()
+    if controller._dialog is not None:
+        controller._dialog.close()
+    controller.tray.hide()

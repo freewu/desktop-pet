@@ -33,6 +33,7 @@ pet/
   library.py            宠物库：扫描 Codex 目录 / 已导入目录 / 自定义目录，导入文件夹
   config.py             配置读写（AppSettings）、开机自启
   resources.py          静态资源定位（_MEIPASS / 仓库根目录）与 app_icon()
+  importers.py          Pets Codex 链接导入：详情页解析、图集下载、生成 pet.json
   petwindow.py          宠物窗口：无边框透明、置顶、穿透、拖拽、漫游、右键菜单
   settingsdialog.py     设置页：宠物列表、预览、大小、行为开关
   tray.py               系统托盘图标与菜单
@@ -74,6 +75,15 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 - **v1 / v2 图集**：按 `rows >= 11` 或文件名含 `v2` 判定为 v2，v2 多两行注视动画。
 - **开机自启**：仅 Windows（注册表 `HKCU\...\Run`），其他平台 `set_autostart` 返回 False。
 - **无托盘环境**：关闭宠物窗口即退出程序（否则用户无法结束进程）。
+- **链接导入**（`pet/importers.py`）：只接受 `petscodex.com` / `www.petscodex.com`
+  的 `/pets/<slug>`（含 `/zh/`，也允许裸 slug）；先抓详情页取名字 / 介绍 /
+  `Uploaded by` 作者，再从 `/pet-image.php?pet=<slug>&image=spritesheet.webp`
+  下载图集；按尺寸推断版本（行数 ≥ 11 即 v2），写 `<配置目录>/pets/<slug>/`
+  （`spritesheet.webp|png|gif` + 生成的 `pet.json`）。
+  - 下载在 `QThread`（`PetLibrary.download_pet`）里跑：那边**不能**创建 `QPixmap`；
+    「能不能播放」的校验由主线程 `register_folder()` 完成。
+  - 站点自带的 `/download.php` zip 需要 CSRF ticket + IP 限流，程序不调用它。
+  - 图片不准入：非 webp/png/gif、尺寸异常、超过 32 MB、超时 20 秒均报错并保留旧宠物。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -92,7 +102,12 @@ just release    # PyInstaller 单文件打包，并打印产物大小
    测试会挂死（曾因导入失败弹出 `QMessageBox.warning` 导致 pytest 超时）。
    需要提示时 mock 掉 `QMessageBox.*`。
 4. `test_ui.py` 的 `controller` 夹具必须在 teardown 里 `hide()` 窗口 / 托盘 / 设置页，
-   否则 Qt 定时器会让进程不退出。
+   否则 Qt 定时器会让进程不退出。夹具现在在 `conftest.py`（`test_import.py` 也用它）。
+5. **测试里禁止真联网**：`pet.importers.import_from_url(fetch=...)` 或
+   `monkeypatch.setattr(pet.importers, "fetch_bytes", fake)` 换成假的 fetch；
+   测试图集用 `QImage` 现造（1536×1872 / 1536×2288），不要提交二进制 fixture。
+6. 后台下载线程的测试：`worker.wait()` 后还要 `processEvents()` 让 queued 信号送达；
+   同时 mock 掉 `QMessageBox.*`（offscreen 下模态框不会自动关闭）。
 
 ---
 
@@ -139,6 +154,20 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 ---
 
 ## 8. 变更记录
+
+### 0.2.0（Pets Codex 链接导入）
+
+- 新增 `pet/importers.py`：`petscodex_slug()`（只认 petscodex.com 的 `/pets/<slug>`，
+  含 `/zh/` 与裸 slug）、`parse_page()`（h1 / description / Uploaded by / og:image）、
+  `fetch_bytes()`（UA、20 秒超时、32 MB 上限）、`image_suffix()` / `sheet_rows()`
+  （`QImageReader` 读尺寸，不建 QPixmap）、`import_from_url()` 写盘并生成 `pet.json`。
+- `PetLibrary.download_pet()`（后台线程可用）+ `register_folder()`（主线程校验，
+  避免跨线程建 `QPixmap`）+ `import_from_url()` 便捷入口。
+- 设置页新增「从链接导入…」：`QInputDialog` 收链接 → `_UrlImportWorker`(`QThread`)
+  下载 → 回主线程校验并刷新列表；关闭设置页会 `wait()` 线程，避免 QThread 被销毁。
+- 测试新增 `tests/test_import.py` 15 项（链接解析、页面解析、v1/v2 推断、重导入覆盖、
+  非图片 / 网络错误、库集成、设置页后台导入），`controller` 夹具提到 `conftest.py`。
+- 版本 → 0.2.0。
 
 ### 0.1.2（应用图标 + 大小实时预览）
 

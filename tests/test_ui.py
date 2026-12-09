@@ -17,17 +17,6 @@ from pet.petwindow import PetWindow  # noqa: E402
 from pet.settingsdialog import SettingsDialog  # noqa: E402
 
 
-@pytest.fixture
-def controller(qapp):
-    controller = PetApplication(qapp)
-    controller.start()
-    yield controller
-    controller.window.hide()
-    if controller._dialog is not None:
-        controller._dialog.close()
-    controller.tray.hide()
-
-
 def test_window_plays_states(qapp):
     window = PetWindow(200)
     window.set_package(BuiltinPackage(builtin_meta()))

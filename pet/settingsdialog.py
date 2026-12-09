@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -14,10 +14,12 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
+    QProgressDialog,
     QPushButton,
     QSizePolicy,
     QSlider,
@@ -34,6 +36,7 @@ from .config import (
     pets_dir,
     set_autostart,
 )
+from .importers import petscodex_slug
 from .library import PetLibrary
 from .package import PetError, PetPackage
 from .resources import app_icon
@@ -129,6 +132,29 @@ class PetPreview(QWidget):
         painter.drawPixmap(x, y, target_w, target_h, self._pixmap)
 
 
+class _UrlImportWorker(QThread):
+    """后台下载 Pets Codex 宠物（不碰 QPixmap，可以在子线程里跑）。"""
+
+    downloaded = Signal(object)  # Path：已写盘但还没注册的宠物目录
+    failed = Signal(str)
+
+    def __init__(self, library: PetLibrary, url: str, dest_root: Path, parent=None):
+        super().__init__(parent)
+        self._library = library
+        self._url = url
+        self._dest_root = dest_root
+
+    def run(self) -> None:  # noqa: D102 - QThread 入口
+        try:
+            folder = self._library.download_pet(self._url, self._dest_root)
+        except PetError as exc:
+            self.failed.emit(str(exc))
+        except Exception as exc:  # noqa: BLE001 - 线程里必须兜住，否则没人处理异常
+            self.failed.emit(f"导入失败：{exc}")
+        else:
+            self.downloaded.emit(folder)
+
+
 class SettingsDialog(QDialog):
     """托盘菜单弹出的设置页面。"""
 
@@ -152,6 +178,9 @@ class SettingsDialog(QDialog):
         self._icon_timer = QTimer(self)
         self._icon_timer.setInterval(1)
         self._icon_timer.timeout.connect(self._load_next_icon)
+        # 从链接导入时在后台线程里下载，避免卡住界面
+        self._import_worker: _UrlImportWorker | None = None
+        self._import_progress: QProgressDialog | None = None
 
         self._build_ui()
         self._reload_pets(select_id=self._settings.pet_id)
@@ -187,6 +216,12 @@ class SettingsDialog(QDialog):
         self.import_button.clicked.connect(self._on_import)
         buttons.addWidget(self.refresh_button)
         buttons.addWidget(self.import_button)
+        self.link_button = QPushButton("从链接导入…")
+        self.link_button.setToolTip(
+            "粘贴 petscodex.com 的宠物链接，例如\nhttps://petscodex.com/pets/cozy-roco-abu"
+        )
+        self.link_button.clicked.connect(self._on_import_url)
+        buttons.addWidget(self.link_button)
         left.addLayout(buttons)
         body.addLayout(left, 3)
 
@@ -373,6 +408,89 @@ class SettingsDialog(QDialog):
             return
         self._reload_pets(entry.id)
         QMessageBox.information(self, "导入成功", f"已导入「{entry.name}」")
+
+    # -- 从链接导入 ---------------------------------------------------
+    def _on_import_url(self) -> None:
+        url, ok = QInputDialog.getText(
+            self,
+            "从链接导入",
+            "粘贴 Pets Codex 宠物链接（例如 https://petscodex.com/pets/cozy-roco-abu）：",
+            text="https://petscodex.com/pets/",
+        )
+        if not ok:
+            return
+        url = (url or "").strip()
+        if not url:
+            return
+        if petscodex_slug(url) is None:
+            QMessageBox.warning(
+                self,
+                "链接无法识别",
+                "只支持 petscodex.com 的宠物链接，例如：\n"
+                "https://petscodex.com/pets/cozy-roco-abu",
+            )
+            return
+        self.start_link_import(url)
+
+    def start_link_import(self, url: str) -> None:
+        """在后台线程下载，下载完回到主线程校验并刷新列表。"""
+        if self._import_worker is not None:
+            return
+        progress = QProgressDialog("正在下载宠物…", "", 0, 0, self)
+        progress.setWindowTitle("从链接导入")
+        progress.setCancelButton(None)
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setMinimumWidth(280)
+
+        worker = _UrlImportWorker(self._library, url, pets_dir(), self)
+        worker.downloaded.connect(self._on_link_downloaded)
+        worker.failed.connect(self._on_link_failed)
+        worker.finished.connect(self._on_link_finished)
+        self._import_worker = worker
+        self._import_progress = progress
+        progress.show()
+        worker.start()
+
+    def _on_link_downloaded(self, folder: Path) -> None:
+        self._close_progress()
+        if not self.isVisible():
+            return
+        try:
+            entry = self._library.register_folder(folder)
+        except PetError as exc:
+            QMessageBox.warning(self, "导入失败", str(exc))
+            return
+        self._reload_pets(entry.id)
+        QMessageBox.information(self, "导入成功", f"已从链接导入「{entry.name}」")
+
+    def _on_link_failed(self, message: str) -> None:
+        self._close_progress()
+        if not self.isVisible():
+            return
+        QMessageBox.warning(self, "导入失败", message)
+
+    def _on_link_finished(self) -> None:
+        worker, self._import_worker = self._import_worker, None
+        if worker is not None:
+            worker.deleteLater()
+        self._close_progress()
+
+    def _close_progress(self) -> None:
+        progress, self._import_progress = self._import_progress, None
+        if progress is not None:
+            progress.close()
+            progress.deleteLater()
+
+    def _wait_for_import(self) -> None:
+        """关闭设置页前等下载线程结束，避免 QThread 被销毁时还在跑。"""
+        worker = self._import_worker
+        if worker is not None and worker.isRunning():
+            worker.wait(15_000)
+
+    def done(self, result: int) -> None:
+        self._wait_for_import()
+        super().done(result)
 
     # -- 结果 ---------------------------------------------------------
     def result_settings(self) -> AppSettings:
