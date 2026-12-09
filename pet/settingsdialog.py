@@ -9,6 +9,7 @@ from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -27,7 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .animations import DEFAULT_STATE
+from .animations import DEFAULT_STATE, state_label
 from .config import (
     MAX_PET_HEIGHT,
     MIN_PET_HEIGHT,
@@ -36,7 +37,7 @@ from .config import (
     pets_dir,
     set_autostart,
 )
-from .importers import petscodex_slug
+from .importers import can_import, example_links, sites_hint
 from .library import PetLibrary
 from .package import PetError, PetPackage
 from .resources import app_icon
@@ -49,9 +50,23 @@ QWidget { color: #e6e9ef; font-size: 13px; }
 QListWidget {
     background: #262b33; border: 1px solid #333a44; border-radius: 10px; padding: 6px;
 }
-QListWidget::item { padding: 6px 4px; border-radius: 8px; }
-QListWidget::item:selected { background: #3a4453; }
+/* 选中行只用淡底色标出，不画边框 / 焦点虚线框，名字本身不高亮 */
+QListWidget { outline: 0; }
+QListWidget::item { padding: 6px 4px; border-radius: 8px; border: none; outline: 0; }
+QListWidget::item:selected {
+    background: #333c48; color: #e6e9ef; border: none; outline: 0;
+}
+QListWidget::item:selected:active { border: none; outline: 0; }
 QListWidget::item:hover { background: #2f3742; }
+QComboBox {
+    background: #2f3742; border: 1px solid #3d4653; border-radius: 8px;
+    padding: 3px 10px; color: #e6e9ef; min-width: 132px;
+}
+QComboBox:hover { background: #3a4453; }
+QComboBox QAbstractItemView {
+    background: #262b33; border: 1px solid #333a44; color: #e6e9ef;
+    selection-background-color: #3a4453; outline: 0;
+}
 QFrame#previewCard {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2c333c, stop:1 #222831);
     border: 1px solid #333a44; border-radius: 12px;
@@ -77,7 +92,7 @@ QSlider::sub-page:horizontal { background: #3d7cf4; border-radius: 2px; }
 
 
 class PetPreview(QWidget):
-    """在设置窗口里播放宠物 idle 动画。"""
+    """在设置窗口里循环播放宠物动画（可切换要预览的状态）。"""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -102,6 +117,23 @@ class PetPreview(QWidget):
             return
         self._render()
         self._timer.start(max(60, package.spec(self._state).duration(0)))
+
+    @property
+    def state(self) -> str:
+        """当前正在预览的动画状态。"""
+        return self._state
+
+    def set_state(self, state: str) -> None:
+        """切换预览的状态；图集里没有这个状态就保持原样。"""
+        if self._package is None or state == self._state:
+            return
+        if not self._package.has_state(state):
+            return
+        self._state = state
+        self._index = 0
+        self._timer.stop()
+        self._render()
+        self._timer.start(max(60, self._package.spec(state).duration(0)))
 
     def _render(self) -> None:
         if self._package is None:
@@ -133,7 +165,7 @@ class PetPreview(QWidget):
 
 
 class _UrlImportWorker(QThread):
-    """后台下载 Pets Codex 宠物（不碰 QPixmap，可以在子线程里跑）。"""
+    """后台下载链接里的宠物（不碰 QPixmap，可以在子线程里跑）。"""
 
     downloaded = Signal(object)  # Path：已写盘但还没注册的宠物目录
     failed = Signal(str)
@@ -218,7 +250,7 @@ class SettingsDialog(QDialog):
         buttons.addWidget(self.import_button)
         self.link_button = QPushButton("从链接导入…")
         self.link_button.setToolTip(
-            "粘贴 petscodex.com 的宠物链接，例如\nhttps://petscodex.com/pets/cozy-roco-abu"
+            "粘贴宠物站点上的链接，例如\n" + "\n".join(example_links())
         )
         self.link_button.clicked.connect(self._on_import_url)
         buttons.addWidget(self.link_button)
@@ -237,6 +269,16 @@ class SettingsDialog(QDialog):
         card_layout.setContentsMargins(10, 10, 10, 10)
         self.preview = PetPreview()
         card_layout.addWidget(self.preview)
+        state_row = QHBoxLayout()
+        state_row.setSpacing(8)
+        state_hint = QLabel("预览状态")
+        state_hint.setStyleSheet("color: #8b95a5;")
+        state_row.addWidget(state_hint)
+        self.state_combo = QComboBox()
+        self.state_combo.setToolTip("切换右侧预览播放的动画状态（不改变桌面上的宠物）")
+        self.state_combo.currentIndexChanged.connect(self._on_preview_state_changed)
+        state_row.addWidget(self.state_combo, 1)
+        card_layout.addLayout(state_row)
         right.addWidget(card, 1)
 
         self.name_label = QLabel("—")
@@ -372,6 +414,7 @@ class SettingsDialog(QDialog):
         package = entry.package()
         self._current_package = package
         self.preview.set_package(package)
+        self._fill_state_combo(package)
         self.name_label.setText(entry.name)
         # 列表里其他宠物的精灵图不再占用内存
         if self._previous_entry is not None and self._previous_entry is not entry:
@@ -390,6 +433,31 @@ class SettingsDialog(QDialog):
         self.desc_label.setText(meta.short_description)
 
     # -- 交互 ---------------------------------------------------------
+    def _fill_state_combo(self, package: PetPackage | None) -> None:
+        """用当前宠物的动画状态填「预览状态」下拉框。"""
+        self.state_combo.blockSignals(True)
+        self.state_combo.clear()
+        if package is None:
+            self.state_combo.setEnabled(False)
+        else:
+            for name in package.state_names:
+                self.state_combo.addItem(state_label(name), name)
+            index = self.state_combo.findData(self.preview.state)
+            if index < 0 and self.state_combo.count() > 0:
+                # 图集里没有 idle（例如首行全透明）：预览直接看第一个状态
+                index = 0
+                first = self.state_combo.itemData(0)
+                if isinstance(first, str):
+                    self.preview.set_state(first)
+            self.state_combo.setCurrentIndex(max(index, 0))
+            self.state_combo.setEnabled(self.state_combo.count() > 0)
+        self.state_combo.blockSignals(False)
+
+    def _on_preview_state_changed(self, _index: int) -> None:
+        state = self.state_combo.currentData()
+        if isinstance(state, str) and state:
+            self.preview.set_state(state)
+
     def _on_size_changed(self, value: int) -> None:
         self.size_value.setText(f"{value} px")
         self.heightPreviewed.emit(value)
@@ -411,23 +479,25 @@ class SettingsDialog(QDialog):
 
     # -- 从链接导入 ---------------------------------------------------
     def _on_import_url(self) -> None:
+        links = example_links()
         url, ok = QInputDialog.getText(
             self,
             "从链接导入",
-            "粘贴 Pets Codex 宠物链接（例如 https://petscodex.com/pets/cozy-roco-abu）：",
-            text="https://petscodex.com/pets/",
+            "粘贴宠物链接，例如：\n" + "\n".join(links) + "\n",
+            text=links[0] if links else "",
         )
         if not ok:
             return
         url = (url or "").strip()
         if not url:
             return
-        if petscodex_slug(url) is None:
+        if not can_import(url):
             QMessageBox.warning(
                 self,
                 "链接无法识别",
-                "只支持 petscodex.com 的宠物链接，例如：\n"
-                "https://petscodex.com/pets/cozy-roco-abu",
+                "只支持这些站点的宠物链接：\n"
+                + "\n".join(links)
+                + f"\n\n（{sites_hint()}）",
             )
             return
         self.start_link_import(url)

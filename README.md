@@ -12,11 +12,12 @@
 
 - **Codex Pet 图集**：v1（8×9，1536×1872）/ v2（8×11，1536×2288），单元格 192×208，按行播放动画
 - **宠物库**：扫描已导入目录、`~/.codex/pets`、`~/.petdex/pets`、随程序附带的 `pets/` 以及自定义目录，支持文件夹导入
-- **链接导入**：粘贴 `petscodex.com/pets/<slug>` 链接（含 `/zh/` 中文链接）自动下载精灵图并生成 `pet.json`
+- **链接导入（插件式）**：粘贴宠物站点链接自动下载精灵图并生成 `pet.json`；目前支持
+  `petscodex.com`、`codex-pets.net`（`#/pets/<slug>`）、`codexpets.org`，新增站点只需加一个插件
 - **桌宠窗口**：无边框透明、可置顶、可鼠标穿透、拖拽移动、空闲漫游、点击 / 双击反应、滚轮缩放
 - **托盘菜单**：显示 / 隐藏、切换宠物、设置、重置位置、退出
-- **设置页**：宠物列表 + 实时预览、大小滑块（拖动即时缩放桌面宠物，取消回滚）、
-  置顶 / 漫游 / 穿透 / 开机自启（Windows）
+- **设置页**：宠物列表 + 实时预览（可切换预览任意动画状态）、大小滑块（拖动即时缩放桌面宠物，
+  取消回滚）、置顶 / 漫游 / 穿透 / 开机自启（Windows）
 - **应用图标**：`logo.png` 作为窗口 / 托盘默认图标，打包时也嵌入可执行文件（`logo.ico`）
 - **稳健性**：单实例保护、配置持久化（位置、大小、当前宠物、开关）、内置兜底宠物（无资源也能跑）
 
@@ -29,6 +30,7 @@
 | 左键双击 | 蹦一下 `jumping` |
 | 滚轮 | 缩放宠物（80–420 px 高） |
 | 设置页拖动「大小」 | 桌面宠物实时跟着缩放，点「确定」才保存；取消 / 关闭会回滚 |
+| 设置页「预览状态」 | 切换右侧预览播放的动画状态（待机 / 挥手 / 跳跃…），不影响桌面上的宠物 |
 | 右键 | 弹出菜单（切换宠物 / 设置 / 隐藏 / 退出） |
 | 托盘单击 | 显示或隐藏宠物 |
 
@@ -80,6 +82,11 @@ pet/
   tray.py              托盘图标与菜单
   app.py               控制器：把窗口 / 托盘 / 设置页 / 配置串起来
   singleinstance.py    单实例保护
+  importers/           链接导入插件（按域名匹配，一站一个模块）
+    base.py            插件基类、下载 / 校验 / 生成 pet.json / 写盘
+    petscodex.py       petscodex.com（详情页 HTML + 固定图集接口）
+    codexpets_net.py   codex-pets.net（hash 路由 SPA + /api/pets/<slug>）
+    codexpets_org.py   codexpets.org（/pets/<slug>/pet.json 标准包）
 scripts/tasks.py       just doctor / clean / report / version 的实现（仅标准库）
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
 .github/workflows/release.yml  改版本号后三平台自动打包发版
@@ -102,19 +109,29 @@ mypet/
 - 没有 `pet.json` 时用目录名作为 id、作为显示名
 - 导入方式：设置页「导入…」选择宠物目录，会复制到 `<配置目录>/pets/<目录名>`
 
-### 从 Pets Codex 链接导入
+### 从链接导入（插件式）
 
-设置页「从链接导入…」支持粘贴 `https://petscodex.com/pets/<slug>`
-（也接受 `https://petscodex.com/zh/pets/<slug>` 中文链接，或直接粘贴裸 slug）。流程：
+设置页「从链接导入…」会按域名挑选对应的站点插件，把宠物下载到
+`<配置目录>/pets/<slug>/` 并立即加入列表。目前支持：
 
-1. 抓取详情页，取宠物名字 / 介绍 / 作者；
-2. 从 `/pet-image.php?pet=<slug>&image=spritesheet.webp` 下载图集；
-3. 按图集尺寸推断版本（9 行 = v1，≥ 11 行 = v2），生成兼容 Codex Pet 的 `pet.json`；
-4. 写入 `<配置目录>/pets/<slug>/` 并立即加入列表。
+| 站点 | 链接示例 | 数据来源 |
+| --- | --- | --- |
+| Pets Codex | `https://petscodex.com/pets/cozy-roco-abu` | 详情页 HTML + `/pet-image.php` 图集接口 |
+| Codex Pets | `https://codex-pets.net/#/pets/shockwave-tfp-04-worn-metal` | `/api/pets/<slug>` JSON（取 `spritesheetUrl`） |
+| Codex Pets | `https://codexpets.org/pets/otterumells` | `/pets/<slug>/pet.json` + `/pets/<slug>/spritesheet.webp` |
 
-需要联网访问 petscodex.com。下载在后台线程进行（单文件上限 32 MB、超时 20 秒），
-失败时保留原有宠物并提示原因。站点自带的 `/download.php` zip 需要 CSRF ticket 且有 IP 限流，
-程序不调用它。
+`petscodex.com/zh/pets/<slug>` 中文链接和直接粘贴裸 slug 也照旧可用。流程：
+
+1. 按域名找插件，解析出宠物 slug（纯函数，不联网）；
+2. 抓站点数据，拿名字 / 介绍 / 作者 / 图集地址；
+3. 下载图集并校验格式与尺寸，按实测行数推断版本（9 行 = v1，≥ 11 行 = v2）；
+4. 写入 `<配置目录>/pets/<slug>/`，生成兼容 Codex Pet 的 `pet.json`
+   （站点自带的额外字段，例如 `author` / `kind`，会原样保留）。
+
+需要联网访问对应站点。下载在后台线程进行（单文件上限 32 MB、超时 20 秒），
+失败时保留原有宠物并提示原因。新增站点：写一个 `PetSource` 子类（`pet/importers/`），
+实现 `parse()` 与 `fetch_remote()`，加进 `importers.SOURCES` 即可，
+下载 / 校验 / 写盘由 `base.write_pet_folder()` 统一处理。
 
 ## 环境变量
 

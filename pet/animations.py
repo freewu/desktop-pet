@@ -79,3 +79,23 @@ def specs_for_version(version: int, available_rows: int | None = None) -> dict[s
 
 
 DEFAULT_STATE = "idle"
+
+#: 状态的中文说明（设置页预览的状态下拉里显示），图集规范以英文名为准。
+STATE_LABELS: dict[str, str] = {
+    "idle": "待机",
+    "running-right": "向右跑",
+    "running-left": "向左跑",
+    "waving": "挥手",
+    "jumping": "跳跃",
+    "failed": "失败",
+    "waiting": "等待",
+    "running": "忙碌",
+    "review": "审阅",
+    "look-a": "注视（左半圈）",
+    "look-b": "注视（右半圈）",
+}
+
+
+def state_label(state: str) -> str:
+    """状态的展示名：``idle`` → ``待机``，未知状态原样返回。"""
+    return STATE_LABELS.get(state, state)

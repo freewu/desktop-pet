@@ -131,10 +131,12 @@ class PetLibrary:
         return entry
 
     def download_pet(self, url: str, dest_root: Path | None = None) -> Path:
-        """把 Pets Codex 链接里的宠物下载到本地宠物库，返回宠物目录。
+        """把链接里的宠物下载到本地宠物库，返回宠物目录。
 
-        只做网络 + 文件操作（不创建 ``QPixmap``），所以可以在后台线程里调用；
-        下载完成后需要在主线程调用 :meth:`register_folder` 才会真正生效。
+        支持的站点由 :mod:`pet.importers` 的插件注册表决定（petscodex.com /
+        codex-pets.net / codexpets.org）。只做网络 + 文件操作（不创建
+        ``QPixmap``），所以可以在后台线程里调用；下载完成后需要在主线程调用
+        :meth:`register_folder` 才会真正生效。
         """
         target = Path(dest_root or pets_dir()).expanduser()
         target.mkdir(parents=True, exist_ok=True)
@@ -155,7 +157,7 @@ class PetLibrary:
         return entry
 
     def import_from_url(self, url: str, dest_root: Path | None = None) -> PetEntry:
-        """从 Pets Codex 链接导入宠物并返回条目（同步，会阻塞主线程）。"""
+        """从链接导入宠物并返回条目（同步，会阻塞主线程）。"""
         return self.register_folder(self.download_pet(url, dest_root))
 
     def add_search_root(self, path: Path) -> None:

@@ -14,7 +14,7 @@ from pet.app import PetApplication  # noqa: E402
 from pet.config import AppSettings, pets_dir  # noqa: E402
 from pet.package import BuiltinPackage, builtin_meta  # noqa: E402
 from pet.petwindow import PetWindow  # noqa: E402
-from pet.settingsdialog import SettingsDialog  # noqa: E402
+from pet.settingsdialog import PET_ROLE, SettingsDialog  # noqa: E402
 
 
 def test_window_plays_states(qapp):
@@ -189,3 +189,70 @@ def test_size_slider_accept_keeps_size(controller):
     dialog.accept()
     assert controller.window.pet_height() == 220
     assert AppSettings.load().pet_height == 220
+
+
+def test_state_label_maps_known_states():
+    from pet.animations import state_label
+
+    assert state_label("waving") == "挥手"
+    assert state_label("look-b") == "注视（右半圈）"
+    assert state_label("some-new-state") == "some-new-state"
+
+
+def test_settings_preview_switches_states(controller):
+    """右侧预览可以切换查看不同的动画状态。"""
+    from pet.animations import state_label
+
+    controller.open_settings()
+    dialog = controller._dialog
+    package = dialog._current_package
+    assert package is not None
+
+    states = [dialog.state_combo.itemData(i) for i in range(dialog.state_combo.count())]
+    assert states == package.state_names
+    assert dialog.state_combo.isEnabled()
+    assert dialog.state_combo.currentData() == DEFAULT_STATE
+    assert dialog.preview.state == DEFAULT_STATE
+
+    other = states[3] if len(states) > 3 else states[-1]
+    dialog.state_combo.setCurrentIndex(dialog.state_combo.findData(other))
+    assert dialog.preview.state == other
+    # 下拉里显示中文，但状态 id 仍是图集里的名字
+    assert dialog.state_combo.currentText() == state_label(other)
+
+
+def test_settings_preview_resets_state_when_switching_pet(controller, tmp_path):
+    from pet.animations import DEFAULT_STATE as idle
+
+    entry = controller.library.import_folder(_make_pet_dir(tmp_path / "other", "other-pet"), pets_dir())
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.state_combo.setCurrentIndex(dialog.state_combo.count() - 1)
+    assert dialog.preview.state != idle
+
+    for row in range(dialog.list_widget.count()):
+        if dialog.list_widget.item(row).data(PET_ROLE) == entry.id:
+            dialog.list_widget.setCurrentRow(row)
+            break
+
+    assert dialog.preview.state == idle
+    assert dialog.state_combo.currentData() == idle
+
+
+def test_settings_preview_state_combo_disabled_for_broken_pet(controller, tmp_path):
+    folder = tmp_path / "broken-combo"
+    folder.mkdir()
+    (folder / "spritesheet.png").write_text("not an image", encoding="utf-8")
+    (folder / "pet.json").write_text('{"id": "broken-combo"}', encoding="utf-8")
+    controller.library.import_folder(folder, pets_dir())
+
+    controller.open_settings()
+    dialog = controller._dialog
+    for row in range(dialog.list_widget.count()):
+        if dialog.list_widget.item(row).data(PET_ROLE) == "broken-combo":
+            dialog.list_widget.setCurrentRow(row)
+            break
+
+    assert dialog._current_package is None
+    assert dialog.state_combo.count() == 0
+    assert not dialog.state_combo.isEnabled()

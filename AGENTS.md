@@ -33,7 +33,11 @@ pet/
   library.py            宠物库：扫描 Codex 目录 / 已导入目录 / 自定义目录，导入文件夹
   config.py             配置读写（AppSettings）、开机自启
   resources.py          静态资源定位（_MEIPASS / 仓库根目录）与 app_icon()
-  importers.py          Pets Codex 链接导入：详情页解析、图集下载、生成 pet.json
+  importers/            链接导入插件（按域名匹配，一个站点一个模块）
+    base.py             插件基类 PetSource、RemotePet、下载 / 校验 / 写盘
+    petscodex.py        petscodex.com 插件（详情页 HTML + 固定图集接口）
+    codexpets_net.py    codex-pets.net 插件（hash 路由 SPA + /api/pets/<slug>）
+    codexpets_org.py    codexpets.org 插件（/pets/<slug>/pet.json 标准包）
   petwindow.py          宠物窗口：无边框透明、置顶、穿透、拖拽、漫游、右键菜单
   settingsdialog.py     设置页：宠物列表、预览、大小、行为开关
   tray.py               系统托盘图标与菜单
@@ -78,15 +82,33 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 - **v1 / v2 图集**：按 `rows >= 11` 或文件名含 `v2` 判定为 v2，v2 多两行注视动画。
 - **开机自启**：仅 Windows（注册表 `HKCU\...\Run`），其他平台 `set_autostart` 返回 False。
 - **无托盘环境**：关闭宠物窗口即退出程序（否则用户无法结束进程）。
-- **链接导入**（`pet/importers.py`）：只接受 `petscodex.com` / `www.petscodex.com`
-  的 `/pets/<slug>`（含 `/zh/`，也允许裸 slug）；先抓详情页取名字 / 介绍 /
-  `Uploaded by` 作者，再从 `/pet-image.php?pet=<slug>&image=spritesheet.webp`
-  下载图集；按尺寸推断版本（行数 ≥ 11 即 v2），写 `<配置目录>/pets/<slug>/`
-  （`spritesheet.webp|png|gif` + 生成的 `pet.json`）。
+- **链接导入（插件式）**（`pet/importers/`）：`SOURCES` 是插件注册表，按**域名**挑插件
+  （`find_source()`），`can_import()` 再加一层 slug 校验；设置页只用这两个函数，
+  不再关心具体站点。每个插件只实现 `parse()`（链接 → `Target`，**纯函数不联网**）
+  与 `fetch_remote()`（→ `RemotePet`）；下载图集、校验格式与尺寸、按实测行数推断
+  v1/v2、生成 `pet.json`、写盘全部在 `base.write_pet_folder()` 里，插件之间不重复实现。
+  - 已支持站点：
+    - `petscodex.com`（`/pets/<slug>`、`/zh/pets/<slug>`）：抓详情页取名字 / 介绍 /
+      `Uploaded by` 作者，图集走 `/pet-image.php?pet=<slug>&image=spritesheet.webp`；
+      站点自带的 `/download.php` zip 需要 CSRF ticket + IP 限流，不调用。
+    - `codex-pets.net`（`https://codex-pets.net/#/pets/<slug>`，hash 路由）：`#` 后面
+      不发给服务器，所以图集信息走公开 API `GET /api/pets/<slug>` →
+      `{"pet": {"displayName", "description", "spritesheetUrl", "kind", ...}}`
+      （`/api/pets?limit=20&search=` 是搜索接口，导入不用）。
+    - `codexpets.org`（Next.js，`https://codexpets.org/pets/<slug>`）：站点直接按标准
+      Codex Pet 目录发布，取 `/pets/<slug>/pet.json`（`displayName` / `description` /
+      `spritesheetPath`，无作者字段）+ `/pets/<slug>/spritesheet.webp`；`pet.json` 里
+      的额外字段（`author` / `kind` 等）通过 `RemotePet.extra` 原样写回本地 `pet.json`。
+  - 站点自报的 `spriteVersionNumber` 不采信：版本一律按实测行数推断，因为版本决定
+    播放哪几行动画，量出来最准。
+  - 按尺寸推断版本（行数 ≥ 11 即 v2）；写 `<配置目录>/pets/<slug>/`
+    （`spritesheet.webp|png|gif` + 生成的 `pet.json`）。
   - 下载在 `QThread`（`PetLibrary.download_pet`）里跑：那边**不能**创建 `QPixmap`；
     「能不能播放」的校验由主线程 `register_folder()` 完成。
-  - 站点自带的 `/download.php` zip 需要 CSRF ticket + IP 限流，程序不调用它。
   - 图片不准入：非 webp/png/gif、尺寸异常、超过 32 MB、超时 20 秒均报错并保留旧宠物。
+  - **新增站点**：写一个 `PetSource` 子类（声明 `hosts` / `example` / `slug_re`，
+    实现 `parse()` 与 `fetch_remote()`），加进 `pet/importers/__init__.py` 的 `SOURCES`；
+    设置页与错误提示会自动带上新域名（`sites_hint()` / `example_links()`），不需要改 UI。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -105,7 +127,8 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
    测试会挂死（曾因导入失败弹出 `QMessageBox.warning` 导致 pytest 超时）。
    需要提示时 mock 掉 `QMessageBox.*`。
 4. `test_ui.py` 的 `controller` 夹具必须在 teardown 里 `hide()` 窗口 / 托盘 / 设置页，
-   否则 Qt 定时器会让进程不退出。夹具现在在 `conftest.py`（`test_import.py` 也用它）。
+   否则 Qt 定时器会让进程不退出。夹具现在在 `conftest.py`（`test_import.py` /
+   `test_import_sources.py` 也用它）。
 5. **测试里禁止真联网**：`pet.importers.import_from_url(fetch=...)` 或
    `monkeypatch.setattr(pet.importers, "fetch_bytes", fake)` 换成假的 fetch；
    测试图集用 `QImage` 现造（1536×1872 / 1536×2288），不要提交二进制 fixture。
@@ -181,6 +204,37 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 ---
 
 ## 8. 变更记录
+
+### 0.3.0（多站点导入：插件化 + codex-pets.net / codexpets.org）
+
+- **链接导入改成插件模式**：`pet/importers.py` 拆成包 `pet/importers/`：
+  `base.py`（`PetSource` 基类、`RemotePet` / `Target`、`fetch_bytes` /
+  `image_suffix` / `sheet_rows` / `write_pet_folder`）+ 一站一个插件模块，
+  `__init__.py` 里的 `SOURCES` 是注册表，新增 `find_source()` / `can_import()` /
+  `supported_hosts()` / `sites_hint()` / `example_links()`。
+- **新增 codex-pets.net 导入**：`https://codex-pets.net/#/pets/<slug>`（hash 路由，
+  服务端只看得到首页）→ `GET /api/pets/<slug>` 取 `displayName` / `description` /
+  `spritesheetUrl` / `kind`，图集地址可能是 CDN 绝对地址，相对地址按站点补全。
+- **新增 codexpets.org 导入**：`https://codexpets.org/pets/<slug>`（Next.js 站点）
+  直接发布标准 Codex Pet 包 —— `GET /pets/<slug>/pet.json` +
+  `/pets/<slug>/spritesheet.webp`；站点 `pet.json` 里的额外字段通过
+  `RemotePet.extra` 原样写回本地 `pet.json`。
+- 设置页「从链接导入…」的提示 / 校验改为读注册表（不再写死 petscodex.com），
+  错误提示列出所有支持站点的链接示例；裸 slug 仍默认交给 Pets Codex。
+- **设置页预览可切换动画状态**：预览卡片底部新增「预览状态」下拉（`state_combo`），
+  按当前宠物的 `state_names` 填充（中文名来自 `animations.STATE_LABELS` / `state_label()`），
+  选择后 `PetPreview.set_state()` 立即换着播；切宠物时回 `idle`，无法加载的宠物禁用下拉。
+  只影响预览，不动桌面上的宠物，也不写配置。
+- 列表选中项不再画高亮边框 / 焦点虚线框（`QListWidget::item:selected` 只留淡底色
+  `#333c48`、`outline: 0`、`border: none`），选中的宠物「名字」本身不高亮。
+- 保持兼容：`pet.importers` 仍导出 `petscodex_slug` / `parse_page` / `sheet_url` /
+  `fetch_bytes` / `RemotePet` / `PetImportError`，`monkeypatch.setattr(importers,
+  "fetch_bytes", fake)` 依然生效（`import_from_url` 在包命名空间里取这个全局）。
+- 测试新增 `tests/test_import_sources.py` 29 项（域名注册表、`.` / 模糊链接拒绝、
+  codex-pets.net 与 codexpets.org 的解析 / 写盘 / 坏数据、设置页接收新站点）
+  + `tests/test_ui.py` 4 项（预览状态下拉、切宠物重置、坏宠物禁用、状态中文名），
+  全套 108 项通过；并用 `codexpets.org/pets/otterumells` 做过一次真实导入验证。
+- 版本 → 0.3.0。
 
 ### 0.2.1（发版自动化）
 
