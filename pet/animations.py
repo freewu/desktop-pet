@@ -80,7 +80,46 @@ def specs_for_version(version: int, available_rows: int | None = None) -> dict[s
 
 DEFAULT_STATE = "idle"
 
-#: 状态的中文说明（设置页预览的状态下拉里显示），图集规范以英文名为准。
+#: 状态的展示色（设置页的状态标签），每个状态一个颜色，方便一眼区分。
+STATE_COLORS: dict[str, str] = {
+    "idle": "#3d7cf4",
+    "running-right": "#22c55e",
+    "running-left": "#14b8a6",
+    "waving": "#f59e0b",
+    "jumping": "#a855f7",
+    "failed": "#ef4444",
+    "waiting": "#8b95a5",
+    "running": "#eab308",
+    "review": "#06b6d4",
+    "look-a": "#ec4899",
+    "look-b": "#f97316",
+}
+
+#: 未知状态从这里按名字稳定地取一个颜色，保证互不重复。
+FALLBACK_COLORS: tuple[str, ...] = (
+    "#60a5fa",
+    "#34d399",
+    "#fbbf24",
+    "#f472b6",
+    "#c084fc",
+    "#38bdf8",
+    "#fb923c",
+    "#4ade80",
+)
+
+
+def state_label(state: str) -> str:
+    """状态的展示名：``idle`` → ``待机``，未知状态原样返回。"""
+    return STATE_LABELS.get(state, state)
+
+
+def state_color(state: str) -> str:
+    """状态的展示色；未知状态用名字哈希从兜底色表里稳定取一个。"""
+    known = STATE_COLORS.get(state)
+    if known:
+        return known
+    index = sum(ord(char) for char in state) % len(FALLBACK_COLORS)
+    return FALLBACK_COLORS[index]
 STATE_LABELS: dict[str, str] = {
     "idle": "待机",
     "running-right": "向右跑",
@@ -99,3 +138,12 @@ STATE_LABELS: dict[str, str] = {
 def state_label(state: str) -> str:
     """状态的展示名：``idle`` → ``待机``，未知状态原样返回。"""
     return STATE_LABELS.get(state, state)
+
+
+def state_color(state: str) -> str:
+    """状态的展示色；未知状态用名字哈希从兜底色表里稳定取一个。"""
+    known = STATE_COLORS.get(state)
+    if known:
+        return known
+    index = sum(ord(char) for char in state) % len(FALLBACK_COLORS)
+    return FALLBACK_COLORS[index]

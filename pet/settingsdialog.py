@@ -5,11 +5,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QLayout,
+    QLayoutItem,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
@@ -28,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .animations import DEFAULT_STATE, state_label
+from .animations import DEFAULT_STATE, state_color, state_label
 from .config import (
     MAX_PET_HEIGHT,
     MIN_PET_HEIGHT,
@@ -58,15 +60,6 @@ QListWidget::item:selected {
 }
 QListWidget::item:selected:active { border: none; outline: 0; }
 QListWidget::item:hover { background: #2f3742; }
-QComboBox {
-    background: #2f3742; border: 1px solid #3d4653; border-radius: 8px;
-    padding: 3px 10px; color: #e6e9ef; min-width: 132px;
-}
-QComboBox:hover { background: #3a4453; }
-QComboBox QAbstractItemView {
-    background: #262b33; border: 1px solid #333a44; color: #e6e9ef;
-    selection-background-color: #3a4453; outline: 0;
-}
 QFrame#previewCard {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2c333c, stop:1 #222831);
     border: 1px solid #333a44; border-radius: 12px;
@@ -89,6 +82,101 @@ QSlider::handle:horizontal {
 }
 QSlider::sub-page:horizontal { background: #3d7cf4; border-radius: 2px; }
 """
+
+
+def _rgb(color: str) -> tuple[int, int, int]:
+    """``#rrggbb`` → ``(r, g, b)``，给标签的 rgba 底色用。"""
+    value = color.lstrip("#")
+    if len(value) != 6:
+        return (61, 124, 244)
+    return (int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16))
+
+
+def _tag_style(color: str, checked: bool) -> str:
+    """状态标签样式：选中时用该状态的颜色填充，未选中时只用同色描边。"""
+    r, g, b = _rgb(color)
+    if checked:
+        return (
+            f"QPushButton {{ background: {color}; border: 1px solid {color};"
+            " border-radius: 9px; padding: 2px 12px; color: #10141a; font-weight: 600; }"
+        )
+    return (
+        f"QPushButton {{ background: rgba({r}, {g}, {b}, 26);"
+        f" border: 1px solid rgba({r}, {g}, {b}, 120); border-radius: 9px;"
+        f" padding: 2px 12px; color: {color}; }}"
+        f"QPushButton:hover {{ background: rgba({r}, {g}, {b}, 60); }}"
+    )
+
+
+class FlowLayout(QLayout):
+    """从左到右铺开、放不下就自动换行的布局（状态标签用）。"""
+
+    def __init__(self, parent: QWidget | None = None, spacing: int = 6) -> None:
+        super().__init__(parent)
+        self._items: list[QLayoutItem] = []
+        self._spacing = spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    # -- QLayout 必需接口 --------------------------------------------
+    def addItem(self, item: QLayoutItem) -> None:  # noqa: N802
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self):  # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return self._arrange(QRect(0, 0, width, 0), apply=False)
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802
+        super().setGeometry(rect)
+        self._arrange(rect, apply=True)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:  # noqa: N802
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        margins = self.contentsMargins()
+        return size + QSize(
+            margins.left() + margins.right(), margins.top() + margins.bottom()
+        )
+
+    # -- 内部 ---------------------------------------------------------
+    def _arrange(self, rect: QRect, apply: bool) -> int:
+        margins = self.contentsMargins()
+        area = rect.adjusted(
+            margins.left(), margins.top(), -margins.right(), -margins.bottom()
+        )
+        x, y, line_height = area.x(), area.y(), 0
+        for item in self._items:
+            hint = item.sizeHint()
+            if x + hint.width() > area.right() + 1 and line_height > 0:
+                x = area.x()
+                y += line_height + self._spacing
+                line_height = 0
+            if apply:
+                item.setGeometry(QRect(QPoint(x, y), hint))
+            x += hint.width() + self._spacing
+            line_height = max(line_height, hint.height())
+        return y + line_height - rect.y() + margins.bottom()
 
 
 class PetPreview(QWidget):
@@ -264,7 +352,7 @@ class SettingsDialog(QDialog):
 
         card = QFrame()
         card.setObjectName("previewCard")
-        card.setMinimumHeight(230)
+        card.setMinimumHeight(260)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(10, 10, 10, 10)
         self.preview = PetPreview()
@@ -274,11 +362,15 @@ class SettingsDialog(QDialog):
         state_hint = QLabel("预览状态")
         state_hint.setStyleSheet("color: #8b95a5;")
         state_row.addWidget(state_hint)
-        self.state_combo = QComboBox()
-        self.state_combo.setToolTip("切换右侧预览播放的动画状态（不改变桌面上的宠物）")
-        self.state_combo.currentIndexChanged.connect(self._on_preview_state_changed)
-        state_row.addWidget(self.state_combo, 1)
+        state_row.addStretch(1)
         card_layout.addLayout(state_row)
+        tags_host = QWidget()
+        tags_host.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self._tags_layout = FlowLayout(tags_host, spacing=6)
+        self.state_tags: dict[str, QPushButton] = {}
+        self._tag_group = QButtonGroup(self)
+        self._tag_group.setExclusive(True)
+        card_layout.addWidget(tags_host)
         right.addWidget(card, 1)
 
         self.name_label = QLabel("—")
@@ -414,7 +506,7 @@ class SettingsDialog(QDialog):
         package = entry.package()
         self._current_package = package
         self.preview.set_package(package)
-        self._fill_state_combo(package)
+        self._fill_state_tags(package)
         self.name_label.setText(entry.name)
         # 列表里其他宠物的精灵图不再占用内存
         if self._previous_entry is not None and self._previous_entry is not entry:
@@ -433,30 +525,48 @@ class SettingsDialog(QDialog):
         self.desc_label.setText(meta.short_description)
 
     # -- 交互 ---------------------------------------------------------
-    def _fill_state_combo(self, package: PetPackage | None) -> None:
-        """用当前宠物的动画状态填「预览状态」下拉框。"""
-        self.state_combo.blockSignals(True)
-        self.state_combo.clear()
+    def _fill_state_tags(self, package: PetPackage | None) -> None:
+        """用当前宠物的动画状态铺一排彩色标签，点哪个就预览哪个。"""
+        while self._tags_layout.count():
+            item = self._tags_layout.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                if isinstance(widget, QPushButton):
+                    self._tag_group.removeButton(widget)
+                widget.setParent(None)
+                widget.deleteLater()
+        self.state_tags = {}
         if package is None:
-            self.state_combo.setEnabled(False)
-        else:
-            for name in package.state_names:
-                self.state_combo.addItem(state_label(name), name)
-            index = self.state_combo.findData(self.preview.state)
-            if index < 0 and self.state_combo.count() > 0:
-                # 图集里没有 idle（例如首行全透明）：预览直接看第一个状态
-                index = 0
-                first = self.state_combo.itemData(0)
-                if isinstance(first, str):
-                    self.preview.set_state(first)
-            self.state_combo.setCurrentIndex(max(index, 0))
-            self.state_combo.setEnabled(self.state_combo.count() > 0)
-        self.state_combo.blockSignals(False)
+            return
+        names = package.state_names
+        if self.preview.state not in names and names:
+            # 图集里没有 idle（例如首行全透明）：预览直接看第一个状态
+            self.preview.set_state(names[0])
+        for name in names:
+            color = state_color(name)
+            button = QPushButton(state_label(name))
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setToolTip(f"预览「{state_label(name)}」（{name}）动画，不影响桌面上的宠物")
+            button.setChecked(name == self.preview.state)
+            button.setStyleSheet(_tag_style(color, button.isChecked()))
+            button.toggled.connect(
+                lambda checked, state=name: self._on_state_tag_toggled(state, checked)
+            )
+            self._tag_group.addButton(button)
+            self._tags_layout.addWidget(button)
+            self.state_tags[name] = button
+        self._tags_layout.update()
 
-    def _on_preview_state_changed(self, _index: int) -> None:
-        state = self.state_combo.currentData()
-        if isinstance(state, str) and state:
-            self.preview.set_state(state)
+    def _on_state_tag_toggled(self, state: str, checked: bool) -> None:
+        if not checked:
+            return
+        self.preview.set_state(state)
+        self._refresh_tag_styles()
+
+    def _refresh_tag_styles(self) -> None:
+        for name, button in self.state_tags.items():
+            button.setStyleSheet(_tag_style(state_color(name), button.isChecked()))
 
     def _on_size_changed(self, value: int) -> None:
         self.size_value.setText(f"{value} px")

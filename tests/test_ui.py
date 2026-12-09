@@ -199,47 +199,59 @@ def test_state_label_maps_known_states():
     assert state_label("some-new-state") == "some-new-state"
 
 
-def test_settings_preview_switches_states(controller):
-    """右侧预览可以切换查看不同的动画状态。"""
-    from pet.animations import state_label
+def test_state_colors_are_distinct():
+    from pet.animations import STATE_COLORS, state_color
+
+    colors = [state_color(name) for name in STATE_COLORS]
+    assert len(set(colors)) == len(colors)  # 每个状态一个颜色
+    assert state_color("waving") == STATE_COLORS["waving"]
+    # 未知状态也要给颜色，且稳定
+    assert state_color("brand-new-state") == state_color("brand-new-state")
+
+
+def test_settings_preview_tags_switch_states(controller):
+    """右侧预览可以点状态标签切换查看不同的动画。"""
+    from pet.animations import state_color, state_label
 
     controller.open_settings()
     dialog = controller._dialog
     package = dialog._current_package
     assert package is not None
 
-    states = [dialog.state_combo.itemData(i) for i in range(dialog.state_combo.count())]
-    assert states == package.state_names
-    assert dialog.state_combo.isEnabled()
-    assert dialog.state_combo.currentData() == DEFAULT_STATE
+    assert list(dialog.state_tags) == package.state_names
     assert dialog.preview.state == DEFAULT_STATE
+    assert dialog.state_tags[DEFAULT_STATE].isChecked()
 
-    other = states[3] if len(states) > 3 else states[-1]
-    dialog.state_combo.setCurrentIndex(dialog.state_combo.findData(other))
+    other = package.state_names[3] if len(package.state_names) > 3 else package.state_names[-1]
+    dialog.state_tags[other].click()
+
     assert dialog.preview.state == other
-    # 下拉里显示中文，但状态 id 仍是图集里的名字
-    assert dialog.state_combo.currentText() == state_label(other)
+    checked = [name for name, button in dialog.state_tags.items() if button.isChecked()]
+    assert checked == [other]  # 标签是单选
+    # 标签显示中文名，选中项用该状态自己的颜色高亮
+    assert dialog.state_tags[other].text() == state_label(other)
+    assert state_color(other) in dialog.state_tags[other].styleSheet()
+    assert "font-weight: 600" in dialog.state_tags[other].styleSheet()
+    assert "font-weight: 600" not in dialog.state_tags[DEFAULT_STATE].styleSheet()
 
 
 def test_settings_preview_resets_state_when_switching_pet(controller, tmp_path):
-    from pet.animations import DEFAULT_STATE as idle
-
     entry = controller.library.import_folder(_make_pet_dir(tmp_path / "other", "other-pet"), pets_dir())
     controller.open_settings()
     dialog = controller._dialog
-    dialog.state_combo.setCurrentIndex(dialog.state_combo.count() - 1)
-    assert dialog.preview.state != idle
+    dialog.state_tags[dialog._current_package.state_names[-1]].click()
+    assert dialog.preview.state != DEFAULT_STATE
 
     for row in range(dialog.list_widget.count()):
         if dialog.list_widget.item(row).data(PET_ROLE) == entry.id:
             dialog.list_widget.setCurrentRow(row)
             break
 
-    assert dialog.preview.state == idle
-    assert dialog.state_combo.currentData() == idle
+    assert dialog.preview.state == DEFAULT_STATE
+    assert dialog.state_tags[DEFAULT_STATE].isChecked()
 
 
-def test_settings_preview_state_combo_disabled_for_broken_pet(controller, tmp_path):
+def test_settings_preview_has_no_tags_for_broken_pet(controller, tmp_path):
     folder = tmp_path / "broken-combo"
     folder.mkdir()
     (folder / "spritesheet.png").write_text("not an image", encoding="utf-8")
@@ -254,5 +266,4 @@ def test_settings_preview_state_combo_disabled_for_broken_pet(controller, tmp_pa
             break
 
     assert dialog._current_package is None
-    assert dialog.state_combo.count() == 0
-    assert not dialog.state_combo.isEnabled()
+    assert dialog.state_tags == {}

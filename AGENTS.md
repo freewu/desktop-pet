@@ -113,6 +113,11 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
   设置页初始化时 `setValue` 引发的那次信号发生在连接之前，因此不会误触发预览。
+- **预览状态标签**：预览卡片底部是一排彩色标签（`FlowLayout` + `state_tags` +
+  `QButtonGroup` 单选），按 `package.state_names` 生成：中文名 `state_label()`，
+  颜色 `state_color()`（`STATE_COLORS` 一状态一色，未知状态从 `FALLBACK_COLORS` 稳定取色）。
+  选中 = 该色填充 + 深色加粗文字，未选中 = 同色描边。点击只换 `PetPreview.set_state()`，
+  不碰桌面上的宠物，也不写配置；切宠物时重建标签并回 `idle`。
 
 ---
 
@@ -205,6 +210,21 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 
 ## 8. 变更记录
 
+### 0.3.1（预览状态改成彩色标签）
+
+- 设置页的「预览状态」从下拉框换成**一排彩色标签**（`StateTag` 用的普通 `QPushButton`
+  + `FlowLayout` 自动换行，`state_tags: dict[状态名, 按钮]` + `QButtonGroup` 单选）：
+  每个状态一个颜色（`animations.STATE_COLORS` / `state_color()`，未知状态用
+  `FALLBACK_COLORS` 按名字稳定取色），选中的那个用它的颜色填充 + 深色文字 +
+  加粗高亮，未选中只留同色描边，hover 加一层同色淡底。
+- `_on_state_tag_toggled` → `PetPreview.set_state()`；`_fill_state_tags()` 在切宠物时
+  重建标签并把预览回 `idle`（图集没有 idle 就用第一个状态），加载失败的宠物标签为空。
+- 删除 `QComboBox` 相关样式与 `_fill_state_combo` / `_on_preview_state_changed`。
+- 测试：`test_ui.py` 改为 6 项（标签列表 = `state_names`、点击切换且单选、
+  选中标签带自己的颜色且加粗、切宠物重置、坏宠物无标签、`state_color` 互不重复），
+  全套 109 项通过。
+- 版本 → 0.3.1。
+
 ### 0.3.0（多站点导入：插件化 + codex-pets.net / codexpets.org）
 
 - **链接导入改成插件模式**：`pet/importers.py` 拆成包 `pet/importers/`：
@@ -224,7 +244,7 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 - **设置页预览可切换动画状态**：预览卡片底部新增「预览状态」下拉（`state_combo`），
   按当前宠物的 `state_names` 填充（中文名来自 `animations.STATE_LABELS` / `state_label()`），
   选择后 `PetPreview.set_state()` 立即换着播；切宠物时回 `idle`，无法加载的宠物禁用下拉。
-  只影响预览，不动桌面上的宠物，也不写配置。
+  只影响预览，不动桌面上的宠物，也不写配置。（已在 0.3.1 改成彩色标签，见上）
 - 列表选中项不再画高亮边框 / 焦点虚线框（`QListWidget::item:selected` 只留淡底色
   `#333c48`、`outline: 0`、`border: none`），选中的宠物「名字」本身不高亮。
 - 保持兼容：`pet.importers` 仍导出 `petscodex_slug` / `parse_page` / `sheet_url` /
