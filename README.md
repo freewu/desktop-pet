@@ -41,7 +41,7 @@ just doctor   # 自检：just/uv/git、Python 版本、依赖、Qt 离屏加载�
 just env      # 创建 .venv 并安装运行 + 开发依赖
 just dev      # 开发运行（前台，保留日志）
 just test     # pytest（离屏，无窗口）
-just release  # 打包单文件可执行程序到 dist/
+just release  # 打包单文件可执行程序到 dist/（同时生成 zip）
 just clean    # 清理 build/ dist/ *.spec 与各类缓存
 ```
 
@@ -57,7 +57,7 @@ Windows 也可以直接双击 `run.bat` 或执行 `run.ps1`（用 `pythonw` 启�
 | `just dev` | 前台运行 `main.py` |
 | `just test [args]` | 运行 pytest，参数原样透传（如 `just test -k library`） |
 | `just clean` | 删除构建产物与缓存 |
-| `just release` | PyInstaller 打包当前平台的单文件，并打印产物大小 |
+| `just release` | 用 `scripts/build.py` 打包当前平台的单文件，并生成 `dist/*.zip` |
 
 justfile 在 Windows 上用 PowerShell、macOS / Linux 上用 bash 执行，命令只调用跨平台工具，
 因此三个平台的行为一致。
@@ -80,7 +80,9 @@ pet/
   tray.py              托盘图标与菜单
   app.py               控制器：把窗口 / 托盘 / 设置页 / 配置串起来
   singleinstance.py    单实例保护
-scripts/tasks.py       just doctor / clean / release 报告的实现（仅标准库）
+scripts/tasks.py       just doctor / clean / report / version 的实现（仅标准库）
+scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
+.github/workflows/release.yml  改版本号后三平台自动打包发版
 tests/                 pytest，offscreen 后端
 ```
 
@@ -122,12 +124,19 @@ mypet/
 | `CODEX_HOME` | 覆盖 Codex 目录（默认 `~/.codex`），宠物从 `$CODEX_HOME/pets` 读取 |
 | `QT_QPA_PLATFORM` | 设为 `offscreen` 可无窗口运行（测试 / CI 用） |
 
-## 打包
+## 打包与发布
 
-`just release` 执行
-`python -m PyInstaller --onefile --windowed --name DesktopPet --icon logo.ico \
---add-data "logo.png;." main.py`（POSIX 上 `--icon logo.png`、分隔符为 `:`），
-Windows 实测产物 `dist/DesktopPet.exe` 约 32 MB，双击即可运行。
+本地：`just release` 调用 `scripts/build.py`，用
+`python -m PyInstaller --onefile --windowed --name DesktopPet --icon logo.ico
+--add-data "logo.png;." main.py` 打包（`--icon` 只在 Windows 传），产物：
+
+- `dist/DesktopPet.exe`（Windows）/ `dist/DesktopPet`（macOS、Linux，macOS 另有 `.app`）
+- `dist/DesktopPet-<version>-<平台>-<架构>.zip`，实测 Windows 约 32 MB
+
+自动发版：**改完 `pet/__init__.py` 的 `__version__` 并 push 到 main，GitHub Actions
+会自动在 Windows / macOS / Linux 三个平台构建单文件，并发布到
+[GitHub Releases](https://github.com/freewu/desktop-pet/releases)（tag `v<version>`）**。
+同一版本号已发布过则跳过（幂等）；要重发需先删掉对应 Release 与 tag。
 
 图标说明：
 
@@ -138,8 +147,9 @@ Windows 实测产物 `dist/DesktopPet.exe` 约 32 MB，双击即可运行。
 - Windows 上入口还会设置 AppUserModelID（`DesktopPet.Application`），让任务栏归组并使用
   本程序的图标，而不是 python.exe 的图标。
 
-PyInstaller **不能交叉编译**：Windows / macOS / Linux 的产物必须分别在对应系统上构建。
-macOS 若要分发为 `.app`，还需额外的 bundle 配置。
+PyInstaller **不能交叉编译**：Windows / macOS / Linux 的产物必须分别在对应系统上构建，
+所以 CI 用三平台矩阵（`.github/workflows/release.yml`）。macOS 产物未签名，首次打开需
+“右键 → 打开”，或 `xattr -dr com.apple.quarantine DesktopPet.app`。
 
 ## 常见问题
 

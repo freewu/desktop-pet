@@ -39,7 +39,9 @@ pet/
   tray.py               系统托盘图标与菜单
   app.py                控制器：窗口 + 托盘 + 设置页 + 配置的粘合层
   singleinstance.py     QLocalServer 单实例（重复启动时唤出设置页）
-scripts/tasks.py        just doctor / clean / report / manifest 的实现（仅标准库）
+scripts/tasks.py        just doctor / clean / report / manifest / version 的实现（仅标准库）
+scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
+.github/workflows/release.yml  改版本号后自动三平台打包发版
 tests/                  pytest（offscreen）
 justfile                入口命令定义
 run.bat / run.ps1       Windows 无控制台双击启动
@@ -55,7 +57,8 @@ just env        # 创建 .venv 并安装 requirements.txt + requirements-dev.txt
 just dev        # 前台开发运行（保留控制台输出）
 just test       # pytest 离屏跑全部测试
 just clean      # 清理 build/ dist/ *.spec 与各类缓存
-just release    # PyInstaller 单文件打包，并打印产物大小
+just release    # PyInstaller 单文件打包 + 生成 dist/*.zip，并打印产物大小
+python scripts/tasks.py version   # 打印当前版本号（CI 用）
 ```
 
 `just` 在本仓库不需要额外参数；`just test -k xxx` 可透传 pytest 参数
@@ -113,10 +116,25 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 
 ## 6. 打包发布
 
-- `just release` 调用
-  `python -m PyInstaller --onefile --windowed --name DesktopPet --icon <logo.ico|logo.png> --add-data "logo.png;." main.py`
-  （POSIX 上 `--icon logo.png`、`--add-data` 分隔符是 `:`），
-  随后 `scripts/tasks.py report` 打印 `dist/` 产物大小。
+> **规则：只要改了版本号（`pet/__init__.py` 的 `__version__`），push 到 main 就会
+> 自动触发 GitHub Actions，在 Windows / macOS / Linux 三个平台各构建一个单文件
+> 可执行程序，并发布到 GitHub Release `v<version>`。版本号变更视为“发版”，
+> 必须和该版本的功能 / 文档写在同一个提交里。**（工作流：`.github/workflows/release.yml`）
+
+- 打包逻辑只有一份：`scripts/build.py`。本地 `just release` 与 CI 都调它，
+  避免两条命令逐步跑偏：
+  - PyInstaller 参数：`--onefile --windowed --name DesktopPet`；
+  - `--icon logo.ico` 只在 Windows 传（macOS 要 `.icns`、Linux 会忽略，
+    传了反而可能因为缺少 Pillow 转换而失败）；
+  - `--add-data logo.png<;|:>.` 随包带入运行时的托盘 / 窗口图标；
+  - 产物：`dist/DesktopPet.exe`（Windows）/ `dist/DesktopPet`（macOS、Linux，
+    macOS 额外有 `DesktopPet.app`）+ `dist/DesktopPet-<version>-<平台>-<架构>.zip`。
+- CI 流程（`.github/workflows/release.yml`）：`push` 到 `main` 且改动了
+  `pet/__init__.py`（或手动 `workflow_dispatch`）→ 读出版本号 → 若 tag `v<version>`
+  已存在则整条流水线跳过（幂等）→ 三平台矩阵跑 `pytest` + `scripts/build.py`
+  → 上传 zip → `softprops/action-gh-release` 创建 Release。
+  - 同一个版本号要重发：先删掉对应 Release 与 tag，再手动跑 workflow。
+  - macOS 产物未签名，首次打开需“右键 → 打开”或 `xattr -dr com.apple.quarantine`。
 - **图标**：`logo.png` 通过 `--add-data` 随包分发，运行时由 `pet/resources.py`
   在 `sys._MEIPASS` → 仓库根目录里找；`logo.ico` 只用于嵌入 exe（Windows 上
   PyInstaller 用 `.ico` 才不需要 Pillow 转换）。换图标时两张都要更新，
@@ -124,13 +142,13 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 - Windows 入口设置 AppUserModelID（`DesktopPet.Application`），否则任务栏会显示
   python.exe 的图标，`setWindowIcon` 也归不到「本程序」名下。
 - 资源缺失时 `app_icon()` 返回空 `QIcon`，程序照常运行（图标不是硬依赖）。
-- PyInstaller **不能交叉编译**：Windows / macOS / Linux 的产物必须各自在对应系统上构建
-  （因此 `release` 目标只构建当前平台，CI 用三平台矩阵）。
+- PyInstaller **不能交叉编译**：Windows / macOS / Linux 的产物必须各自在对应系统上构建，
+  因此矩阵里每个平台用自己的 runner（`windows-latest` / `macos-latest` / `ubuntu-latest`）。
 - 打包后的资源路径通过 `getattr(sys, "frozen", False)` 判断：
   自启命令与内置宠物都不依赖外部文件，所以单文件即可运行。
 - macOS 产物若要分发为 `.app`，需要再加 `--windowed` 的 bundle 配置（后续可扩展）。
 - 实测（Windows 10 / Python 3.11 / PySide6 6.12）：`dist/DesktopPet.exe` 约 32 MB，
-  双击可正常显示宠物与托盘。
+  zip 后约 32 MB（Qt 已压缩，zip 收益很小），双击可正常显示宠物与托盘。
 
 ---
 
@@ -144,6 +162,9 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 - 提交前先 `just test`，全绿再提交；提交后确认 `git status` 干净、
   `git log --oneline -1` 与 `origin/main` 一致。
 - 推送前先 `git pull --rebase`（多机开发时避免无谓的 merge commit）。
+- **改版本号 = 发版**：`pet/__init__.py` 的 `__version__` 一改，push 到 main 就会
+  自动跑三平台 GitHub Release（见「6. 打包发布」）。所以版本号只在发版时改，
+  且要与该版本的代码 + 文档写在同一个提交里；不要在本机手动建 tag / Release。
 - 构建产物不入库（`build/`、`dist/`、`*.spec` 已在 `.gitignore`）；
   图标源文件 `logo.png` 与 `logo.ico` 属于源码，必须提交。
 - 新功能 / 修复必须同时更新：
@@ -154,6 +175,15 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 ---
 
 ## 8. 变更记录
+
+### 0.2.1（发版自动化）
+
+- **发版自动化**：新增 `.github/workflows/release.yml`，`pet/__init__.py` 一改
+  （push 到 main）就在 Windows / macOS / Linux 上跑测试 + `scripts/build.py`，
+  三个单文件 zip 自动发布到 GitHub Release `v<version>`；tag 已存在则整条跳过。
+- 新增 `scripts/build.py`：本地与 CI 共用的打包逻辑（平台化 PyInstaller 参数 + zip），
+  `just release` 改为调用它；`scripts/tasks.py version` 打印版本号供 CI 使用。
+- 约定：**改版本号 = 发版**，版本号变更必须与本版本的代码 / 文档同提交（见「6. 打包发布」）。
 
 ### 0.2.0（Pets Codex 链接导入）
 

@@ -14,10 +14,8 @@ python_version := "3.11"
 venv           := ".venv"
 main_script    := "main.py"
 
-# 应用图标：Windows 用 .ico（PyInstaller 不依赖 Pillow 即可嵌入），其余平台用 .png
-icon_file := if os_family() == "windows" { "logo.ico" } else { "logo.png" }
-# --add-data 的分隔符：Windows 是 ';'，POSIX 是 ':'
-data_sep := if os_family() == "windows" { ";" } else { ":" }
+# 应用图标（logo.ico / logo.png）由 scripts/build.py 按平台自动选用，这里不再重复声明
+# --add-data 分隔符同理：Windows 是 ';'，POSIX 是 ':'
 
 # 虚拟环境里的解释器路径（Windows 与 POSIX 目录布局不同）
 venv_python := if os_family() == "windows" {
@@ -68,8 +66,7 @@ clean:
 
 # ───────────────────────────── 发布 ─────────────────────────────
 
-# 打包单个可执行文件（在各平台分别构建本平台产物）
+# 打包单个可执行文件 + zip（各平台分别构建本平台产物；CI 也用同一脚本）
 release:
-    @echo "==> PyInstaller 打包中"
-    @{{ python }} -m PyInstaller --noconfirm --clean --onefile --windowed --name {{ app_name }} --icon {{ icon_file }} --add-data "logo.png{{ data_sep }}." {{ main_script }}
+    @{{ python }} scripts/build.py
     @{{ bootstrap_python }} scripts/tasks.py report {{ app_name }}

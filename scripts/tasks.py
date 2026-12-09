@@ -7,6 +7,8 @@
     doctor      检查项目需求与环境是否满足
     clean       清理构建产物与缓存
     report      打印 release 产物信息
+    manifest    输出项目元信息（JSON）
+    version     打印版本号
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +30,15 @@ APP_NAME = "DesktopPet"
 OK = "[ OK ]"
 WARN = "[WARN]"
 FAIL = "[FAIL]"
+
+
+def app_version() -> str:
+    """从 ``pet/__init__.py`` 读版本号，避免 import pet（会拉起 Qt）。"""
+    text = (ROOT / "pet" / "__init__.py").read_text(encoding="utf-8")
+    match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', text)
+    if match is None:
+        raise SystemExit("[FAIL] 无法从 pet/__init__.py 读取 __version__")
+    return match.group(1)
 
 
 def venv_python() -> Path:
@@ -285,6 +297,12 @@ def cmd_manifest(_args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_version(_args: argparse.Namespace) -> int:
+    """打印 ``pet/__init__.py`` 里的版本号（供 CI / 本地发布使用）。"""
+    print(app_version())
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Desktop Pet 项目辅助脚本")
     sub = parser.add_subparsers(dest="command")
@@ -295,6 +313,7 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("app", nargs="?", default=APP_NAME, help="应用名（默认 DesktopPet）")
     report.set_defaults(func=cmd_report)
     sub.add_parser("manifest", help="输出项目元信息（JSON）").set_defaults(func=cmd_manifest)
+    sub.add_parser("version", help="打印版本号（触发 GitHub Release 用）").set_defaults(func=cmd_version)
     return parser
 
 
