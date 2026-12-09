@@ -152,6 +152,9 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 - macOS 产物若要分发为 `.app`，需要再加 `--windowed` 的 bundle 配置（后续可扩展）。
 - 实测（Windows 10 / Python 3.11 / PySide6 6.12）：`dist/DesktopPet.exe` 约 32 MB，
   zip 后约 32 MB（Qt 已压缩，zip 收益很小），双击可正常显示宠物与托盘。
+- 首次自动发版实测（`v0.2.1`）：windows-x86_64 38 MB / macos-arm64 53 MB /
+  linux-x86_64 68 MB，三平台测试与打包全绿。注意：工作流生效前已经存在的版本号
+  不会自动补发，需要 `gh workflow run release.yml` 手动跑一次。
 
 ---
 
@@ -187,6 +190,8 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 - 新增 `scripts/build.py`：本地与 CI 共用的打包逻辑（平台化 PyInstaller 参数 + zip），
   `just release` 改为调用它；`scripts/tasks.py version` 打印版本号供 CI 使用。
 - 约定：**改版本号 = 发版**，版本号变更必须与本版本的代码 / 文档同提交（见「6. 打包发布」）。
+- `v0.2.1` 已发布（windows-x86_64 / macos-arm64 / linux-x86_64 三个 zip）；
+  它是首个验证产物，因当时工作流尚未生效，由 `workflow_dispatch` 手动触发。
 
 ### 0.2.0（Pets Codex 链接导入）
 
