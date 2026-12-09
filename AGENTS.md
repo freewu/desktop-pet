@@ -4,6 +4,7 @@
 精灵图集里的动画，通过系统托盘 / 设置页切换宠物与调整行为。
 
 > 本文件是项目的「开发记录 + 协作约定」，任何改动请同步更新此处。
+> 每次开发完成后必须 commit 并 push（见「7. 提交与推送约定」）。
 
 ---
 
@@ -18,26 +19,12 @@
 | 任务管理 | justfile（Windows 走 PowerShell，macOS/Linux 走 bash） | `just --list` |
 | 环境管理 | uv 创建 `.venv` 并安装依赖 | `just env` |
 
-### 决策 1：为什么不是 Tauri 2 + React
-
-README 最初写的是「Tauri 2 + React」。实际实现选了 **PySide6**，原因：
-
-1. 需求是「发布单个可执行文件」+ 三平台一致体验：PyInstaller onefile 一条命令即可，
-   Tauri 需要 Rust 工具链 + Node 工具链 + 各平台打包链，`just doctor/env` 的
-   自检会重得多。
-2. 宠物窗口的关键需求（无边框、置顶、鼠标穿透、逐帧动画、托盘、局部透明）
-   Qt 全都有原生支持，实现量比 WebView 方案小。
-3. Codex Pet 资源是精灵图集，Qt 的 `QPixmap` 直接裁切即可，不需要 canvas/WebGL。
-
-如果后续要回到 Tauri 方案，需要重写 `pet/petwindow.py`、`pet/tray.py`、
-`pet/settingsdialog.py`，并替换 justfile 的 env/release 两个目标。
-
----
-
 ## 2. 目录结构
 
 ```
 main.py                 启动入口（QApplication + 单实例保护 + 控制器）
+logo.png                应用图标源文件（窗口 / 托盘默认图标，256×256 透明 PNG）
+logo.ico                由 logo.png 生成的多尺寸图标，仅给 PyInstaller 嵌入 exe 用
 pet/
   __init__.py           APP_NAME / __version__
   animations.py         图集规范：列数、单元格尺寸、每一行的动画定义
@@ -45,6 +32,7 @@ pet/
   builtin.py            内置宠物「小团子」的程序化绘制（无资源依赖的兜底）
   library.py            宠物库：扫描 Codex 目录 / 已导入目录 / 自定义目录，导入文件夹
   config.py             配置读写（AppSettings）、开机自启
+  resources.py          静态资源定位（_MEIPASS / 仓库根目录）与 app_icon()
   petwindow.py          宠物窗口：无边框透明、置顶、穿透、拖拽、漫游、右键菜单
   settingsdialog.py     设置页：宠物列表、预览、大小、行为开关
   tray.py               系统托盘图标与菜单
@@ -86,6 +74,10 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 - **v1 / v2 图集**：按 `rows >= 11` 或文件名含 `v2` 判定为 v2，v2 多两行注视动画。
 - **开机自启**：仅 Windows（注册表 `HKCU\...\Run`），其他平台 `set_autostart` 返回 False。
 - **无托盘环境**：关闭宠物窗口即退出程序（否则用户无法结束进程）。
+- **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
+  立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
+  `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
+  设置页初始化时 `setValue` 引发的那次信号发生在连接之前，因此不会误触发预览。
 
 ---
 
@@ -106,8 +98,17 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 
 ## 6. 打包发布
 
-- `just release` 调用 `python -m PyInstaller --onefile --windowed --name DesktopPet main.py`，
+- `just release` 调用
+  `python -m PyInstaller --onefile --windowed --name DesktopPet --icon <logo.ico|logo.png> --add-data "logo.png;." main.py`
+  （POSIX 上 `--icon logo.png`、`--add-data` 分隔符是 `:`），
   随后 `scripts/tasks.py report` 打印 `dist/` 产物大小。
+- **图标**：`logo.png` 通过 `--add-data` 随包分发，运行时由 `pet/resources.py`
+  在 `sys._MEIPASS` → 仓库根目录里找；`logo.ico` 只用于嵌入 exe（Windows 上
+  PyInstaller 用 `.ico` 才不需要 Pillow 转换）。换图标时两张都要更新，
+  `logo.ico` 由 `logo.png` 生成（16/24/32/48/64/128/256）。
+- Windows 入口设置 AppUserModelID（`DesktopPet.Application`），否则任务栏会显示
+  python.exe 的图标，`setWindowIcon` 也归不到「本程序」名下。
+- 资源缺失时 `app_icon()` 返回空 `QIcon`，程序照常运行（图标不是硬依赖）。
 - PyInstaller **不能交叉编译**：Windows / macOS / Linux 的产物必须各自在对应系统上构建
   （因此 `release` 目标只构建当前平台，CI 用三平台矩阵）。
 - 打包后的资源路径通过 `getattr(sys, "frozen", False)` 判断：
@@ -118,19 +119,41 @@ just release    # PyInstaller 单文件打包，并打印产物大小
 
 ---
 
-## 7. 变更记录
+## 7. 提交与推送约定
 
-### 0.1.0（首个可用版本）
+- **每次开发完成后必须 `git commit` 并 `git push` 到远程（`origin/main`）**，
+  不要把未提交的改动留在工作区过夜 / 交付。
+- 提交信息：`<type>: <一句话中文说明>`，type 用 `feat` / `fix` / `docs` / `refactor` /
+  `test` / `chore`；例：`feat: logo.png 作为应用图标`、`fix: 切换宠物后宠物消失`。
+- 一次提交只做一件事；文档（`AGENTS.md` / `README.md`）与对应代码**同一个提交**。
+- 提交前先 `just test`，全绿再提交；提交后确认 `git status` 干净、
+  `git log --oneline -1` 与 `origin/main` 一致。
+- 推送前先 `git pull --rebase`（多机开发时避免无谓的 merge commit）。
+- 构建产物不入库（`build/`、`dist/`、`*.spec` 已在 `.gitignore`）；
+  图标源文件 `logo.png` 与 `logo.ico` 属于源码，必须提交。
+- 新功能 / 修复必须同时更新：
+  - 本文件「4. 运行时行为要点」（行为变化）和「8. 变更记录」（用户可见变化）
+  - `README.md` 的功能 / 交互 / 命令表（用户可见变化）
+  - 对应测试（`tests/`）；新增的坑写进「5. 测试约定」
 
-- 完成 PySide6 桌宠：无边框透明窗口、置顶、鼠标穿透、拖拽、漫游、点击反应。
-- Codex Pet 图集解析（v1/v2）、帧缓存、缩略图、内置兜底宠物。
-- 宠物库扫描 + 文件夹导入（导入后立即加入扫描范围）。
-- 设置页：列表 / 预览 / 高度滑块 / 置顶 / 漫游 / 穿透 / 自启。
-- 系统托盘：显示隐藏、切换宠物、设置、重置位置、退出。
-- 单实例保护；配置持久化（位置、大小、宠物、开关）。
-- justfile 跨平台任务：`doctor/env/dev/test/clean/release`。
-- 修复：`pets_dir()`（已导入目录）此前不在扫描根里，导致导入的宠物无法被识别。
-- 修复：测试未隔离 `~/.codex/pets` 与 `Path.home()`，断言随本机资源变化。
+---
+
+## 8. 变更记录
+
+### 0.1.2（应用图标 + 大小实时预览）
+
+- 新增 `pet/resources.py`：`resource_path()`（优先 `sys._MEIPASS`，其次仓库根目录）
+  与 `app_icon()`（带缓存，资源缺失时返回空 `QIcon` 而不是崩溃）。
+- `main.py` 里 `app.setWindowIcon(app_icon())`，Windows 额外设置
+  AppUserModelID `DesktopPet.Application`，任务栏归组并使用本程序图标。
+- 设置页窗口带图标；托盘图标在「还没有宠物 / 宠物缩略图不可用」时回退到 `logo.png`。
+- `just release` 增加 `--icon`（Windows `logo.ico`，其他平台 `logo.png`）与
+  `--add-data "logo.png<sep>."`，`logo.ico` 由 `logo.png` 生成并入库。
+- 新增 `tests/test_resources.py`：资源定位优先级、图标可加载、缺资源时降级。
+- 设置页拖动「大小」滑块时**实时缩放桌面宠物**：`SettingsDialog.heightPreviewed` →
+  `PetApplication._on_height_previewed`（只改窗口，不写 `config.json`）。
+  取消 / 直接关闭设置页会回滚到打开前的尺寸，点「确定」才保存。
+- 测试新增 2 项：拖动滑块实时生效且取消回滚、确定后尺寸与配置一致。
 
 ### 0.1.1（修复“切换宠物后宠物消失”）
 
@@ -145,3 +168,15 @@ just release    # PyInstaller 单文件打包，并打印产物大小
   现在会自己补上 `DesktopPet` 一级，避免把 `config.json` 倒到公共目录。
 - 测试新增 7 项：全透明 / 无法解码的宠物不会顶掉当前宠物、切换后窗口仍在屏幕内、
   隐藏状态不被切换破坏、空图集与空行的包级检测、配置目录名补全。
+
+### 0.1.0（首个可用版本）
+
+- 完成 PySide6 桌宠：无边框透明窗口、置顶、鼠标穿透、拖拽、漫游、点击反应。
+- Codex Pet 图集解析（v1/v2）、帧缓存、缩略图、内置兜底宠物。
+- 宠物库扫描 + 文件夹导入（导入后立即加入扫描范围）。
+- 设置页：列表 / 预览 / 高度滑块 / 置顶 / 漫游 / 穿透 / 自启。
+- 系统托盘：显示隐藏、切换宠物、设置、重置位置、退出。
+- 单实例保护；配置持久化（位置、大小、宠物、开关）。
+- justfile 跨平台任务：`doctor/env/dev/test/clean/release`。
+- 修复：`pets_dir()`（已导入目录）此前不在扫描根里，导致导入的宠物无法被识别。
+- 修复：测试未隔离 `~/.codex/pets` 与 `Path.home()`，断言随本机资源变化。

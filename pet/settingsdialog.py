@@ -36,6 +36,7 @@ from .config import (
 )
 from .library import PetLibrary
 from .package import PetError, PetPackage
+from .resources import app_icon
 
 PET_ROLE = Qt.ItemDataRole.UserRole
 
@@ -132,6 +133,8 @@ class SettingsDialog(QDialog):
     """托盘菜单弹出的设置页面。"""
 
     petChanged = Signal(str)
+    # 拖动「大小」滑块时实时通知外面缩放桌面上的宠物（确定前不写配置）
+    heightPreviewed = Signal(int)
 
     def __init__(self, library: PetLibrary, settings: AppSettings, parent: QWidget | None = None):
         super().__init__(parent)
@@ -139,6 +142,7 @@ class SettingsDialog(QDialog):
         self.setModal(False)
         self.setMinimumSize(QSize(900, 660))
         self.setStyleSheet(STYLE)
+        self.setWindowIcon(app_icon())
 
         self._library = library
         self._settings = settings.copy()
@@ -226,6 +230,7 @@ class SettingsDialog(QDialog):
         self.size_slider = QSlider(Qt.Orientation.Horizontal)
         self.size_slider.setRange(MIN_PET_HEIGHT, MAX_PET_HEIGHT)
         self.size_slider.setValue(self._settings.pet_height)
+        self.size_slider.setToolTip("拖动即可实时缩放桌面上的宠物")
         self.size_slider.valueChanged.connect(self._on_size_changed)
         size_row.addWidget(self.size_slider, 1)
         self.size_value = QLabel(f"{self._settings.pet_height} px")
@@ -352,6 +357,7 @@ class SettingsDialog(QDialog):
     # -- 交互 ---------------------------------------------------------
     def _on_size_changed(self, value: int) -> None:
         self.size_value.setText(f"{value} px")
+        self.heightPreviewed.emit(value)
 
     def _on_refresh(self) -> None:
         self._reload_pets(self._selected_id())

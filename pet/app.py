@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, QPoint, Qt
 from PySide6.QtGui import QAction, QActionGroup
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 
 from .config import AppSettings
 from .library import PetLibrary
@@ -44,6 +44,8 @@ class PetApplication(QObject):
         self.tray.quitRequested.connect(self.quit)
 
         self._dialog: SettingsDialog | None = None
+        # 设置页拖动大小滑块时的「原高度」，取消 / 关闭时回滚用
+        self._preview_base_height: int | None = None
         self._current_entry: PetEntry | None = None
         self._started = False
         self._hidden_by_user = False
@@ -147,13 +149,30 @@ class PetApplication(QObject):
             return
         dialog = SettingsDialog(self.library, self.settings)
         dialog.accepted.connect(lambda: self.apply_settings(dialog.result_settings()))
+        dialog.heightPreviewed.connect(self._on_height_previewed)
         dialog.finished.connect(self._on_dialog_finished)
+        self._preview_base_height = self.window.pet_height()
         self._dialog = dialog
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
 
-    def _on_dialog_finished(self, _result: int) -> None:
+    def _on_height_previewed(self, height: int) -> None:
+        """设置页拖动滑块时实时缩放桌宠（仅预览，不写配置）。"""
+        if self._preview_base_height is None:
+            return
+        self.window.set_pet_height(height)
+        self.window.ensure_on_screen()
+
+    def _on_dialog_finished(self, result: int) -> None:
+        if (
+            result != int(QDialog.DialogCode.Accepted.value)
+            and self._preview_base_height is not None
+        ):
+            # 取消 / 直接关闭：把预览期间的尺寸退回去
+            self.window.set_pet_height(self._preview_base_height)
+            self.window.ensure_on_screen()
+        self._preview_base_height = None
         if self._dialog is not None:
             self._dialog.deleteLater()
             self._dialog = None

@@ -14,7 +14,9 @@
 - **宠物库**：扫描已导入目录、`~/.codex/pets`、`~/.petdex/pets`、随程序附带的 `pets/` 以及自定义目录，支持文件夹导入
 - **桌宠窗口**：无边框透明、可置顶、可鼠标穿透、拖拽移动、空闲漫游、点击 / 双击反应、滚轮缩放
 - **托盘菜单**：显示 / 隐藏、切换宠物、设置、重置位置、退出
-- **设置页**：宠物列表 + 实时预览、大小滑块、置顶 / 漫游 / 穿透 / 开机自启（Windows）
+- **设置页**：宠物列表 + 实时预览、大小滑块（拖动即时缩放桌面宠物，取消回滚）、
+  置顶 / 漫游 / 穿透 / 开机自启（Windows）
+- **应用图标**：`logo.png` 作为窗口 / 托盘默认图标，打包时也嵌入可执行文件（`logo.ico`）
 - **稳健性**：单实例保护、配置持久化（位置、大小、当前宠物、开关）、内置兜底宠物（无资源也能跑）
 
 ## 交互
@@ -25,6 +27,7 @@
 | 左键单击 | 挥手 `waving` |
 | 左键双击 | 蹦一下 `jumping` |
 | 滚轮 | 缩放宠物（80–420 px 高） |
+| 设置页拖动「大小」 | 桌面宠物实时跟着缩放，点「确定」才保存；取消 / 关闭会回滚 |
 | 右键 | 弹出菜单（切换宠物 / 设置 / 隐藏 / 退出） |
 | 托盘单击 | 显示或隐藏宠物 |
 
@@ -62,12 +65,15 @@ justfile 在 Windows 上用 PowerShell、macOS / Linux 上用 bash 执行，命�
 
 ```
 main.py                启动入口（QApplication + 单实例 + 控制器）
+logo.png               应用图标（窗口 / 托盘默认图标）
+logo.ico               PyInstaller 嵌入 exe 用的多尺寸图标（由 logo.png 生成）
 pet/
   animations.py        图集规范与每行动画定义
   package.py           pet.json / spritesheet 解析、帧缓存
   builtin.py           内置宠物「小团子」的程序化绘制
   library.py           宠物库：扫描、去重、导入
   config.py            配置读写与开机自启
+  resources.py         静态资源定位（兼容 PyInstaller 单文件）与应用图标
   petwindow.py         宠物窗口（透明、置顶、穿透、拖拽、动画）
   settingsdialog.py    设置页
   tray.py              托盘图标与菜单
@@ -104,8 +110,18 @@ mypet/
 ## 打包
 
 `just release` 执行
-`python -m PyInstaller --onefile --windowed --name DesktopPet main.py`，
+`python -m PyInstaller --onefile --windowed --name DesktopPet --icon logo.ico \
+--add-data "logo.png;." main.py`（POSIX 上 `--icon logo.png`、分隔符为 `:`），
 Windows 实测产物 `dist/DesktopPet.exe` 约 32 MB，双击即可运行。
+
+图标说明：
+
+- `logo.png` 由 `pet/resources.py` 在运行时定位（开发态读仓库根目录，打包后读 PyInstaller
+  解包目录），缺失时只是没有图标，不会影响启动。
+- `logo.ico` 只用于嵌入 exe 文件 / 任务栏图标（16–256 px 多尺寸），由 `logo.png` 生成；
+  改了图标记得同步重新生成，否则 Windows 上会继续显示旧图标。
+- Windows 上入口还会设置 AppUserModelID（`DesktopPet.Application`），让任务栏归组并使用
+  本程序的图标，而不是 python.exe 的图标。
 
 PyInstaller **不能交叉编译**：Windows / macOS / Linux 的产物必须分别在对应系统上构建。
 macOS 若要分发为 `.app`，还需额外的 bundle 配置。

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from .library import PetLibrary
 from .package import PetPackage
+from .resources import app_icon
 
 
 class PetTray(QObject):
@@ -24,6 +25,7 @@ class PetTray(QObject):
         self._library = library
         self._tray = QSystemTrayIcon(parent)
         self._tray.setToolTip("桌面宠物")
+        self._tray.setIcon(app_icon())
         self._tray.activated.connect(self._on_activated)
 
         self._menu = QMenu()
@@ -61,7 +63,7 @@ class PetTray(QObject):
 
     def set_icon(self, pixmap: QPixmap | None) -> None:
         if pixmap is None or pixmap.isNull():
-            self._tray.setIcon(QIcon())
+            self._tray.setIcon(app_icon())
             return
         self._tray.setIcon(QIcon(pixmap))
 

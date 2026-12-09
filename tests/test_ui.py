@@ -180,3 +180,23 @@ def test_switch_pet_keeps_user_hidden_state(controller, tmp_path):
 
     controller.toggle_pet_visibility()
     assert controller.window.isVisible()
+
+
+def test_size_slider_previews_live_and_cancel_restores(controller):
+    original = controller.window.pet_height()
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.size_slider.setValue(300)
+    assert controller.window.pet_height() == 300
+    assert controller.settings.pet_height == original  # 预览不写配置
+    dialog.reject()
+    assert controller.window.pet_height() == original
+
+
+def test_size_slider_accept_keeps_size(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.size_slider.setValue(220)
+    dialog.accept()
+    assert controller.window.pet_height() == 220
+    assert AppSettings.load().pet_height == 220
