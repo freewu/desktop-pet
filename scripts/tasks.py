@@ -27,6 +27,11 @@ ROOT = Path(__file__).resolve().parent.parent
 MIN_PYTHON = (3, 10)
 APP_NAME = "DesktopPet"
 
+# Windows 控制台默认 cp936 / cp1252，中文日志会 UnicodeEncodeError（CI 上直接失败）
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 OK = "[ OK ]"
 WARN = "[WARN]"
 FAIL = "[FAIL]"

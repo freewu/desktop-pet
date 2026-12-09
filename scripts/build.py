@@ -27,6 +27,12 @@ APP_NAME = "DesktopPet"
 MAIN_SCRIPT = "main.py"
 VERSION_FILE = ROOT / "pet" / "__init__.py"
 
+# Windows 控制台默认 cp936 / cp1252，日志里有中文会 UnicodeEncodeError（CI 上直接失败），
+# 统一改成 UTF-8 输出。
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 
 def app_version() -> str:
     """从 ``pet/__init__.py`` 读版本号（不 import pet，避免拉起 Qt）。"""

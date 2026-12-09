@@ -129,6 +129,9 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   - `--add-data logo.png<;|:>.` 随包带入运行时的托盘 / 窗口图标；
   - 产物：`dist/DesktopPet.exe`（Windows）/ `dist/DesktopPet`（macOS、Linux，
     macOS 额外有 `DesktopPet.app`）+ `dist/DesktopPet-<version>-<平台>-<架构>.zip`。
+- **脚本输出必须 UTF-8**：`scripts/tasks.py` / `scripts/build.py` 开头把
+  `sys.stdout/stderr` `reconfigure(encoding="utf-8")`。GitHub 的 Windows runner
+  控制台是 cp1252，直接 `print` 中文会 `UnicodeEncodeError` 把 job 弄挂。
 - CI 流程（`.github/workflows/release.yml`）：`push` 到 `main` 且改动了
   `pet/__init__.py`（或手动 `workflow_dispatch`）→ 读出版本号 → 若 tag `v<version>`
   已存在则整条流水线跳过（幂等）→ 三平台矩阵跑 `pytest` + `scripts/build.py`
