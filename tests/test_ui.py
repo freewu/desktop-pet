@@ -194,6 +194,8 @@ def test_size_slider_accept_keeps_size(controller):
 def test_size_step_buttons_fine_tune_live(controller):
     from pet.settingsdialog import SIZE_STEP
 
+    assert SIZE_STEP == 1  # 一次只走 1 px
+
     controller.open_settings()
     dialog = controller._dialog
     dialog.size_slider.setValue(168)

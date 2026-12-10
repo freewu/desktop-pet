@@ -62,7 +62,11 @@ from .resources import app_icon
 PET_ROLE = Qt.ItemDataRole.UserRole
 
 #: 「大小」两侧 − / + 按钮每次调整的像素数（滑块键盘方向键也是这个步长）。
-SIZE_STEP = 8
+#: 一次只走 1 px，方便精细微调；按住按钮可以连续调。
+SIZE_STEP = 1
+
+#: 滑块翻页（PageUp / PageDown、点空白处）的跨度，比微调大一些。
+PAGE_STEP = 10
 
 logger = get_logger("settings")
 
@@ -515,7 +519,7 @@ class SettingsDialog(QDialog):
         self.size_slider.setValue(self._settings.pet_height)
         self.size_slider.setToolTip("拖动即可实时缩放桌面上的宠物")
         self.size_slider.setSingleStep(SIZE_STEP)
-        self.size_slider.setPageStep(SIZE_STEP * 4)
+        self.size_slider.setPageStep(PAGE_STEP)
         self.size_slider.valueChanged.connect(self._on_size_changed)
 
         # 两侧的 − / + 用于逐档微调（长按可连续调整）
