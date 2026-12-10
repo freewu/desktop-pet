@@ -191,6 +191,54 @@ def test_size_slider_accept_keeps_size(controller):
     assert AppSettings.load().pet_height == 220
 
 
+def test_size_step_buttons_fine_tune_live(controller):
+    from pet.settingsdialog import SIZE_STEP
+
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.size_slider.setValue(168)
+
+    dialog.size_plus.click()
+    assert dialog.size_slider.value() == 168 + SIZE_STEP
+    assert controller.window.pet_height() == 168 + SIZE_STEP  # 仍然实时预览
+
+    dialog.size_minus.click()
+    dialog.size_minus.click()
+    assert dialog.size_slider.value() == 168 - SIZE_STEP
+    assert dialog.size_value.text() == f"{168 - SIZE_STEP} px"
+    assert controller.settings.pet_height != 168 - SIZE_STEP  # 确定前不写配置
+
+
+def test_size_step_buttons_stop_at_bounds(controller):
+    from pet.config import MAX_PET_HEIGHT, MIN_PET_HEIGHT
+
+    controller.open_settings()
+    dialog = controller._dialog
+
+    dialog.size_slider.setValue(MAX_PET_HEIGHT)
+    assert not dialog.size_plus.isEnabled()
+    assert dialog.size_minus.isEnabled()
+
+    dialog.size_slider.setValue(MIN_PET_HEIGHT)
+    assert not dialog.size_minus.isEnabled()
+    assert dialog.size_plus.isEnabled()
+
+
+def test_version_shown_in_settings_and_tray(controller):
+    from pet import __version__
+
+    controller.open_settings()
+    label = controller._dialog.findChild(
+        type(controller._dialog.size_value), "version"
+    )
+    assert label is not None
+    assert label.text() == f"桌面宠物 v{__version__}"
+
+    assert controller.tray._tray.toolTip().endswith(f"v{__version__}")
+    texts = [action.text() for action in controller.tray._menu.actions()]
+    assert f"桌面宠物 v{__version__}" in texts
+
+
 def test_state_label_maps_known_states():
     from pet.animations import state_label
 

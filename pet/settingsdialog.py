@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import __version__
 from .animations import DEFAULT_STATE, state_color, state_label
 from .config import (
     MAX_PET_HEIGHT,
@@ -43,11 +44,14 @@ from .config import (
 )
 from .importers import can_import, example_links, sites_hint
 from .library import PetLibrary
-from .logs import get_logger
+from .logs import get_logger, log_file
 from .package import PetError, PetPackage
 from .resources import app_icon
 
 PET_ROLE = Qt.ItemDataRole.UserRole
+
+#: 「大小」两侧 − / + 按钮每次调整的像素数（滑块键盘方向键也是这个步长）。
+SIZE_STEP = 8
 
 logger = get_logger("settings")
 
@@ -90,6 +94,12 @@ QPushButton {
 }
 QPushButton:hover { background: #3a4453; }
 QPushButton:disabled { color: #6b7280; }
+QPushButton#step {
+    padding: 0px; font-size: 15px; font-weight: 700; border-radius: 9px;
+    min-height: 22px; color: #cfd6e2;
+}
+QPushButton#step:hover { background: #3a4453; }
+QLabel#version { color: #6b7280; font-size: 12px; }
 QPushButton#primary { background: #3d7cf4; border-color: #3d7cf4; color: #ffffff; font-weight: 600; }
 QPushButton#primary:hover { background: #4b88ff; }
 QCheckBox { spacing: 8px; }
@@ -428,9 +438,18 @@ class SettingsDialog(QDialog):
         self.size_slider.setRange(MIN_PET_HEIGHT, MAX_PET_HEIGHT)
         self.size_slider.setValue(self._settings.pet_height)
         self.size_slider.setToolTip("拖动即可实时缩放桌面上的宠物")
+        self.size_slider.setSingleStep(SIZE_STEP)
+        self.size_slider.setPageStep(SIZE_STEP * 4)
         self.size_slider.valueChanged.connect(self._on_size_changed)
+
+        # 两侧的 − / + 用于逐档微调（长按可连续调整）
+        self.size_minus = self._make_step_button("−", -1, "调小一点")
+        size_row.addWidget(self.size_minus)
         size_row.addWidget(self.size_slider, 1)
         self.size_value = QLabel(f"{self._settings.pet_height} px")
+        self.size_plus = self._make_step_button("+", 1, "调大一点")
+        size_row.addWidget(self.size_plus)
+        self._sync_step_buttons(self.size_slider.value())
         self.size_value.setMinimumWidth(58)
         size_row.addWidget(self.size_value)
         right.addLayout(size_row)
@@ -474,7 +493,36 @@ class SettingsDialog(QDialog):
         )
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
-        root.addWidget(self.button_box)
+
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(0, 0, 0, 0)
+        version_label = QLabel(f"桌面宠物 v{__version__}")
+        version_label.setObjectName("version")
+        version_label.setToolTip(log_file().as_posix())
+        bottom.addWidget(version_label)
+        bottom.addStretch(1)
+        bottom.addWidget(self.button_box)
+        root.addLayout(bottom)
+
+    def _make_step_button(self, text: str, direction: int, tip: str) -> QPushButton:
+        """构建 `−` / `+` 微调按钮：点一下走一档，按住可以连续调。"""
+        button = QPushButton(text)
+        button.setObjectName("step")
+        button.setToolTip(f"{tip}（每次 {SIZE_STEP} px）")
+        button.setFixedWidth(30)
+        button.setAutoRepeat(True)
+        button.setAutoRepeatDelay(400)
+        button.setAutoRepeatInterval(90)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.clicked.connect(lambda: self._step_size(direction))
+        return button
+
+    def _step_size(self, direction: int) -> None:
+        self.size_slider.setValue(self.size_slider.value() + direction * SIZE_STEP)
+
+    def _sync_step_buttons(self, value: int) -> None:
+        self.size_minus.setEnabled(value > self.size_slider.minimum())
+        self.size_plus.setEnabled(value < self.size_slider.maximum())
 
     # -- 列表 ---------------------------------------------------------
     def _reload_pets(self, select_id: str = "") -> None:
@@ -599,6 +647,7 @@ class SettingsDialog(QDialog):
             button.setStyleSheet(_tag_style(state_color(name), button.isChecked()))
 
     def _on_size_changed(self, value: int) -> None:
+        self._sync_step_buttons(value)
         self.size_value.setText(f"{value} px")
         self.heightPreviewed.emit(value)
 

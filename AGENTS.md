@@ -188,10 +188,13 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 
 ## 6. 打包发布
 
-> **规则：只要改了版本号（`pet/__init__.py` 的 `__version__`），push 到 main 就会
-> 自动触发 GitHub Actions，在 Windows / macOS / Linux 三个平台各构建一个单文件
-> 可执行程序，并发布到 GitHub Release `v<version>`。版本号变更视为“发版”，
-> 必须和该版本的功能 / 文档写在同一个提交里。**（工作流：`.github/workflows/release.yml`）
+> **规则：改版本号（`pet/__init__.py` 的 `__version__`）才等于发版——只有用户明确
+> 说「改版本号 / 发版」时才动它。日常改动（新功能、修 bug、文档）一律不改版本号，
+> 直接提交即可，否则每次 push 都会白跑一轮三平台 Release。**
+> 一旦改了版本号，push 到 main 就会自动触发 GitHub Actions，在 Windows / macOS /
+> Linux 三个平台各构建一个单文件可执行程序，并发布到 GitHub Release `v<version>`；
+> 版本号变更必须和该版本的代码 / 文档写在同一个提交里。
+> （工作流：`.github/workflows/release.yml`）
 
 - 打包逻辑只有一份：`scripts/build.py`。本地 `just release` 与 CI 都调它，
   避免两条命令逐步跑偏：
@@ -241,8 +244,11 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   `git log --oneline -1` 与 `origin/main` 一致。
 - 推送前先 `git pull --rebase`（多机开发时避免无谓的 merge commit）。
 - **改版本号 = 发版**：`pet/__init__.py` 的 `__version__` 一改，push 到 main 就会
-  自动跑三平台 GitHub Release（见「6. 打包发布」）。所以版本号只在发版时改，
-  且要与该版本的代码 + 文档写在同一个提交里；不要在本机手动建 tag / Release。
+  自动跑三平台 GitHub Release（见「6. 打包发布」）。**没收到「改版本号 / 发版」
+  的指令就不要动它**——常规提交只改代码与文档；收到指令时再把版本号与代码 + 文档
+  写进同一个提交，不要在本机手动建 tag / Release。
+- 版本号在两处露脸（方便用户自查是不是最新版）：托盘提示文字与托盘菜单最底部
+  「桌面宠物 v<version>」、设置页左下角那行灰色小字（悬停显示日志文件路径）。
 - 构建产物不入库（`build/`、`dist/`、`*.spec` 已在 `.gitignore`）；
   图标源文件 `logo.png` 与 `logo.ico` 属于源码，必须提交。
 - 新功能 / 修复必须同时更新：
@@ -253,6 +259,14 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 ---
 
 ## 8. 变更记录
+
+### 未发版（等指令再改版本号）
+
+- 设置页「大小」滑块两侧加了 `−` / `+` 微调按钮（每次 8 px，按住可连续调，
+  到上下限自动置灰），拖动滑块仍然是实时预览。
+- 版本号显示在托盘提示（`桌面宠物 · <宠物名> · v<version>`）、托盘菜单底部
+  「桌面宠物 v<version>」以及设置页左下角灰色小字。
+- 约定变更：**只有收到「改版本号 / 发版」指令时才改 `__version__`**，日常改动不发版。
 
 ### 0.5.0（导入去重 + 异常全量落盘）
 
@@ -339,7 +353,8 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   三个单文件 zip 自动发布到 GitHub Release `v<version>`；tag 已存在则整条跳过。
 - 新增 `scripts/build.py`：本地与 CI 共用的打包逻辑（平台化 PyInstaller 参数 + zip），
   `just release` 改为调用它；`scripts/tasks.py version` 打印版本号供 CI 使用。
-- 约定：**改版本号 = 发版**，版本号变更必须与本版本的代码 / 文档同提交（见「6. 打包发布」）。
+- 约定：**改版本号 = 发版**，且只在用户明确要求时改；日常改动不动版本号
+  （见「6. 打包发布」）。
 - `v0.2.1` 已发布（windows-x86_64 / macos-arm64 / linux-x86_64 三个 zip）；
   它是首个验证产物，因当时工作流尚未生效，由 `workflow_dispatch` 手动触发。
 

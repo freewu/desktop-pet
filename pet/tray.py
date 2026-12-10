@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
+from . import __version__
 from .library import PetLibrary
 from .package import PetPackage
 from .resources import app_icon
@@ -23,8 +24,9 @@ class PetTray(QObject):
     def __init__(self, library: PetLibrary, parent: QWidget | None = None):
         super().__init__(parent)
         self._library = library
+        self._tooltip = "桌面宠物"
         self._tray = QSystemTrayIcon(parent)
-        self._tray.setToolTip("桌面宠物")
+        self._tray.setToolTip(f"{self._tooltip} · v{__version__}")
         self._tray.setIcon(app_icon())
         self._tray.activated.connect(self._on_activated)
 
@@ -44,6 +46,10 @@ class PetTray(QObject):
         self._menu.addSeparator()
         quit_action = self._menu.addAction("退出")
         quit_action.triggered.connect(self.quitRequested.emit)
+
+        self._menu.addSeparator()
+        version_action = self._menu.addAction(f"桌面宠物 v{__version__}")
+        version_action.setEnabled(False)
 
         self._tray.setContextMenu(self._menu)
         self._pet_group = QActionGroup(self._menu)
@@ -74,7 +80,8 @@ class PetTray(QObject):
         self.set_icon(package.thumbnail(64))
 
     def set_tooltip(self, text: str) -> None:
-        self._tray.setToolTip(text)
+        self._tooltip = text
+        self._tray.setToolTip(f"{text} · v{__version__}")
 
     def set_pet_visible(self, visible: bool) -> None:
         self._visible_action.setText("隐藏宠物" if visible else "显示宠物")
