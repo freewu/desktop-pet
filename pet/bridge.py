@@ -328,6 +328,23 @@ class BridgeServer(QObject):
                 self._reply(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "invalid token"})
                 return False
 
+            def _drain_body(self, limit: int = MAX_BODY_BYTES * 8) -> None:
+                """把没读完的 body 读掉。
+
+                否则「先回 413 再关连接」时客户端还在写，会看到 ConnectionReset 而不是
+                我们的错误码（测试里表现为偶发的 ConnectionAbortedError）。
+                """
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except (TypeError, ValueError):
+                    return
+                remaining = min(max(0, length), limit)
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+
             def _read_body(self) -> bytes:
                 try:
                     length = int(self.headers.get("Content-Length") or 0)
@@ -378,7 +395,11 @@ class BridgeServer(QObject):
                 try:
                     raw = self._read_body()
                 except ValueError as exc:
-                    self._reply(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": str(exc)})
+                    self._drain_body()
+                    self._reply(
+                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                        {"ok": False, "error": str(exc)},
+                    )
                     return
                 if path == "/action":
                     payload = self._json_payload(raw)

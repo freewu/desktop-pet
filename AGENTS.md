@@ -168,6 +168,8 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
       可用动作 `ACTIONS`。图集里没有该行（v1 宠物没有 `look-a`/`look-b`）时接口仍回 200，
       只写日志——不把「宠物版本」泄漏成接口错误。
     - `GET /health`（不需要 token）：版本 + `endpoints` + `actions`。
+  - **413 要先 drain body 再回**：不读完就回错误码并关连接，客户端还在写，会看到
+    `ConnectionReset` 而不是 413（测试里偶发 `ConnectionAbortedError`）。
   - 讯号：`messageReceived(str, int, str, int)` = 文本 / 秒数（0=默认）/ 底色（空=默认）/
     不透明度（0=默认）；`actionReceived(str, bool)` = 动作名 / 是否循环。
   - 线程：`ThreadingHTTPServer` 跑在守护线程里，收到请求只 `emit` 信号；
