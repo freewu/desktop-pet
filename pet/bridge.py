@@ -5,10 +5,17 @@
 
 用法（``bridge_token`` 为空时不校验）::
 
+    # 说一句话（可临时改底色 / 不透明度）
     curl -X POST http://127.0.0.1:8765/say \\
          -H "X-Access-Token: <token>" \\
          -H "Content-Type: application/json" \\
-         -d '{"text": "构建完成 ✅", "seconds": 8}'
+         -d '{"text": "构建完成 ✅", "seconds": 8, "color": "#1E90FF", "opacity": 60}'
+
+    # 让宠物做个动作
+    curl -X POST http://127.0.0.1:8765/action \\
+         -H "X-Access-Token: <token>" \\
+         -H "Content-Type: application/json" \\
+         -d '{"action": "jumping"}'
 
 也可以直接发纯文本 body，或 ``GET /health`` 看接口活没活。
 
@@ -23,10 +30,12 @@ import json
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 from PySide6.QtCore import QObject, Signal
 
 from . import __version__
+from .bubble import MAX_OPACITY, MIN_OPACITY, normalize_color
 from .logs import get_logger
 
 logger = get_logger("bridge")
@@ -44,6 +53,79 @@ MAX_TEXT_CHARS = 500
 MIN_SECONDS = 1
 MAX_SECONDS = 120
 
+#: 动作别名 -> 图集里的状态名。对外只认这套（大小写 / 下划线都做了归一）。
+ACTION_ALIASES: dict[str, str] = {
+    "idle": "idle",
+    "rest": "idle",
+    "default": "idle",
+    "待机": "idle",
+    "休息": "idle",
+    "waving": "waving",
+    "wave": "waving",
+    "hello": "waving",
+    "hi": "waving",
+    "挥手": "waving",
+    "招手": "waving",
+    "打招呼": "waving",
+    "jumping": "jumping",
+    "jump": "jumping",
+    "跳跃": "jumping",
+    "跳": "jumping",
+    "running": "running",
+    "run": "running",
+    "跑步": "running",
+    "奔跑": "running",
+    "跑": "running",
+    "running-right": "running-right",
+    "run-right": "running-right",
+    "right": "running-right",
+    "向右跑": "running-right",
+    "running-left": "running-left",
+    "run-left": "running-left",
+    "left": "running-left",
+    "向左跑": "running-left",
+    "failed": "failed",
+    "fail": "failed",
+    "error": "failed",
+    "失败": "failed",
+    "出错": "failed",
+    "waiting": "waiting",
+    "wait": "waiting",
+    "busy": "waiting",
+    "等待": "waiting",
+    "忙": "waiting",
+    "review": "review",
+    "think": "review",
+    "thinking": "review",
+    "思考": "review",
+    "看看": "review",
+    "look": "look-a",
+    "look-a": "look-a",
+    "look-b": "look-b",
+    "看": "look-a",
+}
+
+#: 对外公开的动作名（图集里的状态名，v1 没有 look-a / look-b）。
+ACTIONS: tuple[str, ...] = (
+    "idle",
+    "waving",
+    "jumping",
+    "running",
+    "running-left",
+    "running-right",
+    "waiting",
+    "review",
+    "failed",
+    "look-a",
+    "look-b",
+)
+
+
+def normalize_action(value: object) -> str:
+    """把外部传入的动作名收敛成图集状态名；不认识返回空串。"""
+    key = str(value or "").strip().lower().replace("_", "-").replace(" ", "-")
+    return ACTION_ALIASES.get(key, "")
+
 
 class BridgeError(Exception):
     """接口启动失败（端口被占用 / 无权限等）。"""
@@ -57,6 +139,64 @@ def _extract_text(payload: dict) -> str:
     return ""
 
 
+def _extract_action(payload: dict) -> str:
+    for key in ("action", "cmd", "command", "do", "state"):
+        raw = payload.get(key)
+        if isinstance(raw, str) and raw.strip():
+            return normalize_action(raw)
+    return ""
+
+
+def _extract_flag(payload: dict, *keys: str) -> bool:
+    for key in keys:
+        if key not in payload:
+            continue
+        value = payload.get(key)
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return bool(value)
+        if isinstance(value, str):
+            return value.strip().lower() in ("1", "true", "yes", "on", "loop")
+    return False
+
+
+def _extract_color(payload: dict) -> str:
+    """气泡底色；没传返回空串（= 用设置里的），传了但不合法返回 ``"?"``。"""
+    for key in ("color", "background", "bg", "colour", "bubble_bg"):
+        if key not in payload:
+            continue
+        raw = payload.get(key)
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            continue
+        text = normalize_color(str(raw), fallback="")
+        return text or "?"
+    return ""
+
+
+def _extract_opacity(payload: dict) -> int:
+    """气泡不透明度（0 = 用设置里的）。
+
+    ``0.5`` 这种小数按「比例」理解（= 50%），``50`` 这种整数按百分比理解。
+    """
+    for key in ("opacity", "alpha", "bubble_opacity"):
+        if key not in payload:
+            continue
+        value = payload.get(key)
+        if value is None:
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(value, float) and 0.0 <= number <= 1.0:
+            number *= 100.0
+        if number <= 0:
+            continue
+        return int(max(MIN_OPACITY, min(MAX_OPACITY, round(number))))
+    return 0
+
+
 def _extract_seconds(payload: dict) -> int:
     value = payload.get("seconds", payload.get("duration", 0))
     try:
@@ -67,9 +207,12 @@ def _extract_seconds(payload: dict) -> int:
 
 
 class BridgeServer(QObject):
-    """监听本地端口，把收到的文本通过 ``messageReceived`` 抛给主线程。"""
+    """监听本地端口，把收到的请求通过信号抛给主线程处理。"""
 
-    messageReceived = Signal(str, int)
+    #: 文本、驻留秒数（0 = 用配置）、底色（空 = 用配置）、不透明度（0 = 用配置）
+    messageReceived = Signal(str, int, str, int)
+    #: 动作名（图集状态名）、是否循环
+    actionReceived = Signal(str, bool)
 
     def __init__(self, token: str = "", port: int = 0, parent: QObject | None = None):
         super().__init__(parent)
@@ -198,7 +341,20 @@ class BridgeServer(QObject):
 
             # -- 路由 --------------------------------------------------
             def do_GET(self) -> None:  # noqa: N802 - 基类命名
-                if self.path.split("?")[0] not in ("/", "/health", "/status"):
+                path, _, query = self.path.partition("?")
+                if path == "/action":
+                    # 浏览器里点一下就能让宠物做动作：/action?action=jumping&loop=1
+                    if not self._authorize():
+                        return
+                    params = parse_qs(query)
+                    self._handle_action(
+                        {
+                            "action": (params.get("action") or params.get("name") or [""])[0],
+                            "loop": (params.get("loop") or ["0"])[0],
+                        }
+                    )
+                    return
+                if path not in ("/", "/health", "/status"):
                     self._reply(HTTPStatus.NOT_FOUND, {"ok": False, "error": "unknown path"})
                     return
                 self._reply(
@@ -207,12 +363,14 @@ class BridgeServer(QObject):
                         "ok": True,
                         "app": "DesktopPet",
                         "version": __version__,
-                        "endpoints": ["POST /say"],
+                        "endpoints": ["POST /say", "POST /action"],
+                        "actions": list(ACTIONS),
                     },
                 )
 
             def do_POST(self) -> None:  # noqa: N802
-                if self.path.split("?")[0] not in ("/", "/say", "/bubble"):
+                path = self.path.split("?")[0]
+                if path not in ("/", "/say", "/bubble", "/action"):
                     self._reply(HTTPStatus.NOT_FOUND, {"ok": False, "error": "unknown path"})
                     return
                 if not self._authorize():
@@ -222,17 +380,33 @@ class BridgeServer(QObject):
                 except ValueError as exc:
                     self._reply(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": str(exc)})
                     return
-                text, seconds = "", 0
+                if path == "/action":
+                    payload = self._json_payload(raw)
+                    if payload is None:
+                        self._reply(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "invalid json"},
+                        )
+                        return
+                    self._handle_action(payload)
+                    return
+
+                text, seconds, color, opacity = "", 0, "", 0
                 if raw:
-                    try:
-                        payload = json.loads(raw.decode("utf-8"))
-                    except (UnicodeDecodeError, json.JSONDecodeError):
-                        payload = None
+                    payload = self._json_payload(raw)
                     if isinstance(payload, dict):
                         text = _extract_text(payload)
                         seconds = _extract_seconds(payload)
+                        color = _extract_color(payload)
+                        opacity = _extract_opacity(payload)
                     else:
                         text = raw.decode("utf-8", "replace").strip()
+                if color == "?":
+                    self._reply(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "error": "invalid color"},
+                    )
+                    return
                 if not text:
                     self._reply(
                         HTTPStatus.BAD_REQUEST,
@@ -241,8 +415,41 @@ class BridgeServer(QObject):
                     return
                 if len(text) > MAX_TEXT_CHARS:
                     text = text[:MAX_TEXT_CHARS] + "…"
-                logger.info("收到气泡消息（%d 字，%s 秒）", len(text), seconds or "默认")
-                bridge.messageReceived.emit(text, seconds)
+                logger.info(
+                    "收到气泡消息（%d 字，%s 秒，底色 %s，不透明度 %s）",
+                    len(text),
+                    seconds or "默认",
+                    color or "默认",
+                    opacity or "默认",
+                )
+                bridge.messageReceived.emit(text, seconds, color, opacity)
                 self._reply(HTTPStatus.OK, {"ok": True})
+
+            # -- 动作 --------------------------------------------------
+            def _json_payload(self, raw: bytes) -> dict | None:
+                if not raw:
+                    return {}
+                try:
+                    payload = json.loads(raw.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    return None
+                return payload if isinstance(payload, dict) else None
+
+            def _handle_action(self, payload: dict) -> None:
+                action = _extract_action(payload)
+                if not action:
+                    self._reply(
+                        HTTPStatus.BAD_REQUEST,
+                        {
+                            "ok": False,
+                            "error": "unknown action",
+                            "actions": list(ACTIONS),
+                        },
+                    )
+                    return
+                loop = _extract_flag(payload, "loop", "repeat", "forever")
+                logger.info("收到动作请求：%s（循环 %s）", action, loop)
+                bridge.actionReceived.emit(action, loop)
+                self._reply(HTTPStatus.OK, {"ok": True, "action": action, "loop": loop})
 
         return Handler

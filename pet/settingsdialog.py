@@ -1014,10 +1014,16 @@ class SettingsDialog(QDialog):
         port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
         token = self.bridge_token.text().strip() or "<token>"
         self.bridge_hint.setText(
+            f'# 说一句话（color / opacity 可选，不传用下面的设置）\n'
             f'curl -X POST http://127.0.0.1:{port}/say '
             f'-H "X-Access-Token: {token}" '
             f'-H "Content-Type: application/json" '
-            f'-d \'{{"text": "构建完成 ✅", "seconds": {self.bubble_seconds.value()}}}\''
+            f'-d \'{{"text": "构建完成 ✅", "seconds": {self.bubble_seconds.value()}}}\'\n'
+            f'# 做个动作（waving / jumping / running / waiting / review / failed …）\n'
+            f'curl -X POST http://127.0.0.1:{port}/action '
+            f'-H "X-Access-Token: {token}" '
+            f'-H "Content-Type: application/json" '
+            f'-d \'{{"action": "jumping"}}\''
         )
 
     def _generate_token(self) -> None:

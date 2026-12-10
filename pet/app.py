@@ -163,6 +163,7 @@ class PetApplication(QObject):
             return
         bridge = BridgeServer(token=token, port=port, parent=self)
         bridge.messageReceived.connect(self._on_bridge_message)
+        bridge.actionReceived.connect(self._on_bridge_action)
         try:
             bridge.start()
         except BridgeError as exc:
@@ -188,14 +189,30 @@ class PetApplication(QObject):
         """把配置里的底色 / 不透明度同步给气泡。"""
         self.bubble.set_style(self.settings.bubble_bg, self.settings.bubble_opacity)
 
-    def _on_bridge_message(self, text: str, seconds: int) -> None:
+    def _on_bridge_message(
+        self, text: str, seconds: int, background: str = "", opacity: int = 0
+    ) -> None:
         geometry = self._pet_geometry()
         if geometry is None:
             # 用户主动隐藏了宠物，就别莫名其妙弹出气泡
             logger.debug("宠物已隐藏，忽略气泡消息：%s", text[:24])
             return
-        self.bubble.show_message(text, seconds or self.settings.bubble_seconds, geometry)
+        self.bubble.show_message(
+            text,
+            seconds or self.settings.bubble_seconds,
+            geometry,
+            # 接口没传就用设置里的默认样式
+            background=background or None,
+            opacity=opacity or None,
+        )
         self._raise_bubble()
+
+    def _on_bridge_action(self, action: str, loop: bool) -> None:
+        if not self.window.isVisible():
+            logger.debug("宠物已隐藏，忽略动作请求：%s", action)
+            return
+        if not self.window.perform_action(action, loop=loop):
+            logger.info("当前宠物做不了这个动作：%s", action)
 
     def _on_bubble_preview(self, text: str) -> None:
         # 预览时宠物可能被隐藏，退而用设置页的位置，至少让用户看见效果

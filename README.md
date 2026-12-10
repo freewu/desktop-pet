@@ -30,8 +30,9 @@
   「基本」（大小滑块 + `−` / `+` 逐像素微调、置顶 / 漫游 / 穿透 / 开机自启、
   打开宠物 / 日志目录）、「交互」（本地 HTTP 接口 + 对话气泡）、
   「信息」（项目介绍、项目地址、开发者、提交 issue、日志路径），左下角显示当前版本号
-- **本地接口 + 对话气泡**：开启后别的程序可以 POST 一句话，宠物头顶弹出卡通气泡显示，
-  停留时长、底色、不透明度都可调；只监听 `127.0.0.1`，可加 access token 校验
+- **本地接口 + 对话气泡**：开启后别的程序可以 POST 一句话（可选临时底色 / 不透明度），
+  宠物头顶弹出卡通气泡显示；还能 POST 一个动作（挥手 / 跳跃 / 跑步 / 失败 / 思考…）让它动起来。
+  只监听 `127.0.0.1`，可加 access token 校验
 - **应用图标**：`logo.png` 作为窗口 / 托盘默认图标，打包时也嵌入可执行文件（`logo.ico`）
 - **稳健性**：单实例保护、配置持久化（位置、大小、当前宠物、开关）、内置兜底宠物（无资源也能跑）
 
@@ -170,37 +171,132 @@ mypet/
   同 id 但内容不同则覆盖升级（提示「已更新」）。也兼容「外面套了一层文件夹」的压缩包。
 - 安全：拒绝绝对路径与 `..`（防路径穿越）、单包 ≤ 64 MB、解包后 ≤ 128 MB、最多 64 个文件。
 
-## 本地接口（对话气泡）
+## 本地接口（对话气泡 + 动作）
 
 设置页「交互」tab 打开「启用本地接口」后，宠物会在 `127.0.0.1:<端口>` 上监听，
-任何本机程序都能让它说话（构建完成、下载结束、番茄钟到点…）：
+任何本机程序都能让它**说话**（构建完成、下载结束、番茄钟到点…）或**做动作**。
+
+- 只监听 `127.0.0.1`，外部机器连不上
+- 可选的 access token：请求头带 `X-Access-Token: <token>` 或 `Authorization: Bearer <token>`
+- 请求体 JSON（≤ 8 KB）；文本最多 500 字，超出截断并追加 `…`
+- 气泡中的空白字符会被去掉；`text` 为空按 `400` 处理
+- 宠物被「隐藏」时收到的请求会被忽略（日志里留有记录）
+
+### `POST /say` —— 说一句话
+
+让宠物头顶弹出对话气泡。`/bubble` 和 `/` 是同一个接口的别名。
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `text` | string | 是 | 要说的话（也接受 `message` / `msg` / `say` 作为键名） |
+| `seconds` | number | 否 | 这条消息停留几秒（1–120）；不传用设置页的「驻留时长」 |
+| `color` | string | 否 | 气泡底色，如 `#1E90FF` / `red`；也接受 `background` / `bg` / `colour`；不传用设置页的「背景色」 |
+| `opacity` | number | 否 | 气泡不透明度：`60` = 60%，`0.6` = 60%（小数按比例解释），范围 30–100；不传用设置页的「不透明度」 |
 
 ```bash
-# JSON
+# 1) 最简单：说一句话，样式全用设置里的
+curl -X POST http://127.0.0.1:8765/say \
+     -H "Content-Type: application/json" \
+     -d '{"text": "构建完成 ✅"}'
+
+# 2) 带停留时长 + 临时颜色 / 不透明度（只对这一条生效，不改配置）
 curl -X POST http://127.0.0.1:8765/say \
      -H "X-Access-Token: <token>" \
      -H "Content-Type: application/json" \
-     -d '{"text": "构建完成 ✅", "seconds": 8}'
+     -d '{"text": "下载完成，共 128 个文件", "seconds": 8, "color": "#1E90FF", "opacity": 60}'
 
-# 纯文本也行
+# 3) 小数写不透明度也行（0.45 = 45%）
+curl -X POST http://127.0.0.1:8765/say \
+     -H "Content-Type: application/json" \
+     -d '{"text": "半透明气泡", "color": "#222222", "opacity": 0.45}'
+
+# 4) 纯文本 body（不想写 JSON 时）
 curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: <token>" -d "喝水时间到"
 
-# 看接口活没活（不需要 token）
-curl http://127.0.0.1:8765/health
+# 响应
+{"ok": true}
 ```
+
+### `POST /action` —— 让宠物做个动作
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | string | 是 | 动作名（见下表，也接受 `cmd` / `command` / `do` / `state` 键名） |
+| `loop` | bool | 否 | `true` = 一直循环这个动作，直到下一次动作 / 用户点击；默认只播一遍就回到待机 |
+
+| 动作 | 别名 | 说明 |
+| --- | --- | --- |
+| `idle` | `rest`、`default`、`待机`、`休息` | 待机 |
+| `waving` | `wave`、`hello`、`hi`、`挥手`、`招手`、`打招呼` | 挥手 |
+| `jumping` | `jump`、`跳跃`、`跳` | 蹦一下 |
+| `running` | `run`、`跑步`、`奔跑`、`跑` | 原地跑 |
+| `running-left` | `run-left`、`left`、`向左跑` | 向左跑（散步动画） |
+| `running-right` | `run-right`、`right`、`向右跑` | 向右跑（散步动画） |
+| `waiting` | `wait`、`busy`、`等待`、`忙` | 等待 / 忙（拖拽时也是这个） |
+| `review` | `think`、`thinking`、`思考`、`看看` | 思考 / 检查 |
+| `failed` | `fail`、`error`、`失败`、`出错` | 失败（构建挂了就用它） |
+| `look-a` | `look`、`看` | 朝一侧看一眼（v2 图集才有） |
+| `look-b` | — | 朝另一侧看一眼（v2 图集才有） |
+
+动作名大小写、`_` / `-`、中文都认（`LOOK_A`、`wave`、`挥手` 都能用）。
+当前宠物图集里没有的动作（比如 v1 宠物没有 `look-a`）会回 `200` 但只写日志不执行。
+
+```bash
+# 1) 蹦一下（播一遍自动回到待机）
+curl -X POST http://127.0.0.1:8765/action \
+     -H "Content-Type: application/json" \
+     -d '{"action": "jumping"}'
+
+# 2) 带着 token，循环跑（再用 {"action":"idle"} 或点一下宠物就能停）
+curl -X POST http://127.0.0.1:8765/action \
+     -H "X-Access-Token: <token>" \
+     -H "Content-Type: application/json" \
+     -d '{"action": "running", "loop": true}'
+
+# 3) 中文别名
+curl -X POST http://127.0.0.1:8765/action -H "Content-Type: application/json" -d '{"action": "挥手"}'
+
+# 4) GET 也行（浏览器地址栏直接敲就能看效果）
+curl "http://127.0.0.1:8765/action?action=waving&loop=1" -H "X-Access-Token: <token>"
+
+# 响应
+{"ok": true, "action": "jumping", "loop": false}
+```
+
+### `GET /health` —— 看接口活没活
+
+不需要 token，顺便列出可用接口与动作名：
+
+```bash
+curl http://127.0.0.1:8765/health
+
+{"ok": true, "app": "DesktopPet", "version": "0.5.0",
+ "endpoints": ["POST /say", "POST /action"], "actions": ["idle", "waving", ...]}
+```
+
+### 状态码
+
+| 情况 | 状态码 | 响应体 |
+| --- | --- | --- |
+| 成功 | `200` | `{"ok": true, ...}` |
+| 文本为空 | `400` | `{"ok": false, "error": "empty text"}` |
+| 颜色写错（如 `"color": "nope"`） | `400` | `{"ok": false, "error": "invalid color"}` |
+| 动作不认识 / 没传 | `400` | `{"ok": false, "error": "unknown action", "actions": [...]}` |
+| `/action` 的 body 不是 JSON 对象 | `400` | `{"ok": false, "error": "invalid json"}` |
+| token 不对 / 没带 | `401` | `{"ok": false, "error": "invalid token"}` |
+| 路径不对 | `404` | `{"ok": false, "error": "unknown path"}` |
+| body 超过 8 KB | `413` | `{"ok": false, "error": "请求体太大"}` |
+
+### 其他约定
 
 | 项 | 说明 |
 | --- | --- |
 | 监听地址 | 固定 `127.0.0.1`，外部机器连不上（不做公网暴露） |
 | 端口 | 设置页可选 1024–65535，默认 8765；改完点「确定」自动重启接口 |
-| access token | 请求需带 `X-Access-Token: <token>` 或 `Authorization: Bearer <token>`；留空则不校验（仅本机） |
-| 请求体 | JSON（`text` / `message` / `msg` / `say` + 可选 `seconds`）或纯文本，≤ 8 KB，文本最多 500 字 |
-| 响应 | `{"ok": true}`；token 不对 `401`，空文本 `400`，路径不对 `404`，body 太大 `413` |
-| 气泡 | 出现在宠物正上方（上方放不下就落脚下），不抢焦点、鼠标穿透；宠物拖拽 / 散步时**每一步**都跟着走；到「驻留时长」后淡出 |
-| 气泡外观 | 底色任意（默认白）、不透明度 30–100%（默认 96%）；深色底自动换浅色文字，长文本按字数换行不裁切 |
+| 气泡位置 | 宠物正上方（上方放不下就落脚下），不抢焦点、鼠标穿透；宠物拖拽 / 散步时**每一步**都跟着走；到「驻留时长」后淡出 |
+| 气泡外观 | 默认取设置页的「背景色 / 不透明度」（30–100%，默认白 + 96%）；`/say` 传的 `color` / `opacity` 只对那一条消息生效，不改配置；深色底自动换浅色文字，长文本按字数换行不裁切 |
+| 动作打断 | 收到动作请求会先停下散步与随机小动作，播完自动回到待机并恢复随机小动作 |
 | 端口冲突 | 设置页会提示「启动失败：端口 xxx 无法监听」，其余功能不受影响 |
-
-宠物被「隐藏」时收到的消息会被忽略（不打扰用户）；日志里能看到每条气泡消息。
 
 ## 日志
 

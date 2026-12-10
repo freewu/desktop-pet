@@ -157,11 +157,27 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
     `bridge_token` 为空则不校验，非空时要求 `X-Access-Token` 或 `Authorization: Bearer`，
     比较用 `hmac.compare_digest`。接口在 `PetApplication._sync_bridge()` 里按配置起停，
     端口 / token 变了就重启；`BridgeError`（端口被占）只记录 + 在设置页提示，不抛给用户。
-  - 端点：`POST /say`（也接受 `/`、`/bubble`；JSON 里 `text`/`message`/`msg`/`say` + 可选
-    `seconds`，或纯文本 body）、`GET /health`（不需要 token）。body ≤ 8 KB，文本 ≤ 500 字
-    （超出截断加省略号），空文本 400、token 错 401、路径错 404、body 过大 413。
-  - 线程：`ThreadingHTTPServer` 跑在守护线程里，收到消息只 `emit messageReceived(str, int)`；
-    窗口操作（气泡）在主线程。`stop()` 走 `shutdown()` + `server_close()` + `join(5)`。
+  - 端点：
+    - `POST /say`（别名 `/`、`/bubble`）：JSON 里 `text`/`message`/`msg`/`say` + 可选
+      `seconds`；**可选 `color`/`background`/`bg` 与 `opacity`/`alpha`**（`0.5` 这种小数按比例
+      解释成 50%，整数按百分比；钳到 30–100），不传就用配置里的 `bubble_bg` / `bubble_opacity`。
+      颜色写错直接 400 `invalid color`（别静默回退，机器调用要能看出自己传错了）。
+    - `POST /action`：`action`/`cmd`/`command`/`do`/`state` + 可选 `loop`；`GET /action?action=&loop=`
+      是给浏览器地址栏用的便捷入口（同样校验 token）。动作名走 `ACTION_ALIASES`
+      （小写、`_`→`-` 归一，含中文别名：挥手 / 跳跃 / 失败 / 思考…），不认识就 400 并回全部
+      可用动作 `ACTIONS`。图集里没有该行（v1 宠物没有 `look-a`/`look-b`）时接口仍回 200，
+      只写日志——不把「宠物版本」泄漏成接口错误。
+    - `GET /health`（不需要 token）：版本 + `endpoints` + `actions`。
+  - 讯号：`messageReceived(str, int, str, int)` = 文本 / 秒数（0=默认）/ 底色（空=默认）/
+    不透明度（0=默认）；`actionReceived(str, bool)` = 动作名 / 是否循环。
+  - 线程：`ThreadingHTTPServer` 跑在守护线程里，收到请求只 `emit` 信号；
+    窗口操作（气泡 / 动画）在主线程。`stop()` 走 `shutdown()` + `server_close()` + `join(5)`。
+  - 动作执行：`PetApplication._on_bridge_action()` → `PetWindow.perform_action(state, loop)`，
+    先 `_stop_walk()` + 停随机小动作再播；`loop=False` 播完由 `_finish_action()` 回待机并恢复
+    随机小动作，`loop=True` 会重新 `_schedule_ambient()`，保证下一次点击 / 随机动作能接管。
+  - 「单条消息临时样式」：`SpeechBubble._style_bg/_style_opacity` 是配置值，
+    `show_message(..., background=, opacity=)` 只覆盖**当前这条**（`_bg`/`_opacity`），
+    下一条没传就回到配置值，`set_style()` 同时改两边。
   - 气泡是独立的 `Qt.Tool` 窗口：无边框、透明、置顶、`WA_ShowWithoutActivating` +
     `WA_TransparentForMouseEvents` + `NoFocus`，所以不抢焦点也不挡点击；圆角 + 尾巴自绘，
     位置在宠物正上方（放不下就落脚下，再按屏幕边界 clamp）。
@@ -316,7 +332,8 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 
 - 设置页新增「交互」tab（tab 顺序：宠物 / 市场 / 基本 / 交互 / 信息）：
   启用本地 HTTP 接口、监听端口（1024–65535，默认 8765）、access token
-  （可随机生成 / 复制，留空则不校验）、气泡驻留时长（2–120 秒）、命令提示与「预览气泡」按钮。
+  （可随机生成 / 复制，留空则不校验）、气泡驻留时长（2–120 秒）、背景色与不透明度、
+  命令提示（`/say` 与 `/action` 两条 curl）与「预览气泡」按钮。
 - 新增 `pet/bridge.py`（`BridgeServer`：`POST /say` + `GET /health`，只绑 `127.0.0.1`，
   token 用 `hmac.compare_digest` 比较，body ≤ 8 KB、文本 ≤ 500 字）与
   `pet/bubble.py`（`SpeechBubble`：白底圆角 + 尾巴自绘、自动淡出、鼠标穿透、不抢焦点）。
@@ -324,6 +341,10 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   退出时收掉；气泡跟随宠物拖拽 / 散步 / 缩放重新定位，宠物隐藏时忽略消息。
 - 配置新增 `bridge_port`（0 = 关闭）/ `bridge_token` / `bubble_seconds` /
   `bubble_bg` / `bubble_opacity`，加载时校验端口、时长、颜色与不透明度范围。
+- 本地接口新增 `POST /action`（可 `loop`）：让宠物挥手 / 跳跃 / 跑步 / 等待 / 思考 / 失败 /
+  注视，动作名支持别名与中文；`GET /action?action=…` 方便浏览器直接试。
+- `/say` 支持临时 `color` 与 `opacity`（小数按比例、整数按百分比），只对这一条气泡生效，
+  不传就用设置页的默认样式；颜色写错回 400。
 - 修气泡改色 / 改透明度**显示中不生效**：根因是 `QGraphicsDropShadowEffect` 缓存源图，
   改为自绘渐变阴影（`SHADOW=8`，窗口留出边距），并在测试里禁止挂 graphics effect。
 - 修气泡文字被裁：`_layout_text()` 之前少算行距、单行文字底部被切掉一像素；超长单词

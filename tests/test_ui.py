@@ -793,3 +793,88 @@ def test_bubble_follows_pet_while_walking(controller, qapp):
 
     assert controller.bubble.geometry().topLeft().x() > start.x()
     controller.bubble.hide_now()
+
+
+def _bridge_on(controller, port):
+    from pet.config import AppSettings
+
+    settings = AppSettings.load()
+    settings.bridge_port = port
+    settings.bridge_token = "tok"
+    settings.bubble_seconds = 5
+    controller.settings = settings
+    controller._sync_bridge()
+    assert controller._bridge is not None and controller._bridge.running
+
+
+def _post_bridge(port, payload, path="/say", token="tok"):
+    import json
+    import urllib.request
+
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"X-Access-Token": token, "Content-Type": "application/json"},
+    )
+    return urllib.request.urlopen(request, timeout=5)
+
+
+def _pump(qapp, seconds=0.4):
+    import time
+
+    end = time.time() + seconds
+    while time.time() < end:
+        qapp.processEvents()
+        time.sleep(0.01)
+
+
+def test_bridge_action_makes_pet_perform(controller, qapp):
+    port = _free_port()
+    _bridge_on(controller, port)
+    try:
+        controller.window.show()
+        _pump(qapp, 0.1)
+        assert _post_bridge(port, {"action": "jumping"}, path="/action").status == 200
+        _pump(qapp)
+        assert controller.window.state == "jumping"
+    finally:
+        controller._stop_bridge()
+
+
+def test_bridge_action_unknown_is_rejected(controller, qapp):
+    import urllib.error
+
+    port = _free_port()
+    _bridge_on(controller, port)
+    try:
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            _post_bridge(port, {"action": "dancing"}, path="/action")
+        assert excinfo.value.code == 400
+        assert controller.window.state != "dancing"
+    finally:
+        controller._stop_bridge()
+
+
+def test_bridge_say_can_override_bubble_style(controller, qapp):
+    from pet.config import DEFAULT_BUBBLE_BG
+
+    port = _free_port()
+    _bridge_on(controller, port)
+    try:
+        controller.window.show()
+        _pump(qapp, 0.1)
+        _post_bridge(port, {"text": "蓝色气泡", "color": "#1E90FF", "opacity": 55})
+        _pump(qapp, 0.6)
+        assert controller.bubble.isVisible()
+        assert controller.bubble.background == "#1E90FF"
+        assert controller.bubble.opacity_percent == 55
+        # 配置里的默认样式没被改掉
+        assert controller.settings.bubble_bg == DEFAULT_BUBBLE_BG
+
+        _post_bridge(port, {"text": "默认气泡"})
+        _pump(qapp, 0.6)
+        assert controller.bubble.background == DEFAULT_BUBBLE_BG
+    finally:
+        controller._stop_bridge()
+        controller.bubble.hide_now()

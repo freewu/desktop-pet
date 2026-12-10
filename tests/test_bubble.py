@@ -195,3 +195,18 @@ def test_style_change_repaints_while_visible(qapp):
     # 文字区不受影响：还是完整显示
     assert bubble.text_area().height() > 0
     bubble.hide_now()
+
+
+def test_message_can_override_style_for_one_message(qapp):
+    """接口传的颜色 / 不透明度只对这一条消息生效，下一条回到默认。"""
+    bubble = SpeechBubble()
+    bubble.set_style("#FFFFFF", 90)
+
+    bubble.show_message("临时蓝色", 5, _anchor(), background="#1e90ff", opacity=50)
+    assert bubble.background == "#1E90FF"
+    assert bubble.opacity_percent == 50
+
+    bubble.show_message("回到默认", 5, _anchor())
+    assert bubble.background == "#FFFFFF"
+    assert bubble.opacity_percent == 90
+    bubble.hide_now()

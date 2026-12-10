@@ -101,8 +101,11 @@ class SpeechBubble(QWidget):
 
         self._text = ""
         self._anchor: QRect | None = None
-        self._bg = QColor(DEFAULT_BG)
-        self._opacity = DEFAULT_OPACITY
+        # _style_* 是配置里的默认样式（set_style 设置），_bg/_opacity 是当前这条消息用的
+        self._style_bg = QColor(DEFAULT_BG)
+        self._style_opacity = DEFAULT_OPACITY
+        self._bg = QColor(self._style_bg)
+        self._opacity = self._style_opacity
         self._text_flags = int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft)
 
         self._hide_timer = QTimer(self)
@@ -127,11 +130,13 @@ class SpeechBubble(QWidget):
         return self._opacity
 
     def set_style(self, background: str | None = None, opacity: int | None = None) -> None:
-        """设置底色与不透明度（百分比）；正在显示的气泡会立刻重绘。"""
+        """设置默认底色与不透明度（百分比）；正在显示的气泡会立刻重绘。"""
         if background is not None:
-            self._bg = QColor(normalize_color(background))
+            self._style_bg = QColor(normalize_color(background))
         if opacity is not None:
-            self._opacity = clamp_opacity(opacity)
+            self._style_opacity = clamp_opacity(opacity)
+        self._bg = QColor(self._style_bg)
+        self._opacity = self._style_opacity
         self.update()
 
     # -- 对外接口 -----------------------------------------------------
@@ -139,11 +144,27 @@ class SpeechBubble(QWidget):
     def text(self) -> str:
         return self._text
 
-    def show_message(self, text: str, seconds: float = 6.0, anchor: QRect | None = None) -> None:
-        """显示气泡；``anchor`` 是宠物窗口的几何（气泡会摆在它正上方）。"""
+    def show_message(
+        self,
+        text: str,
+        seconds: float = 6.0,
+        anchor: QRect | None = None,
+        *,
+        background: str | None = None,
+        opacity: int | None = None,
+    ) -> None:
+        """显示气泡；``anchor`` 是宠物窗口的几何（气泡会摆在它正上方）。
+
+        ``background`` / ``opacity`` 只对**这一条**消息生效（外部接口临时指定的
+        颜色与不透明度），不传就回到 ``set_style()`` 设置的默认样式。
+        """
         message = (text or "").strip()
         if not message:
             return
+        self._bg = QColor(normalize_color(background or self._style_bg.name()))
+        self._opacity = (
+            self._style_opacity if opacity is None else clamp_opacity(opacity)
+        )
         self._text = message
         self._anchor = anchor
         self._layout_text()

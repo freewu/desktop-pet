@@ -16,7 +16,11 @@ from .animations import (
     AnimSpec,
 )
 from .config import MAX_PET_HEIGHT, MIN_PET_HEIGHT
+from .logs import get_logger
 from .package import PetPackage
+
+logger = get_logger("petwindow")
+
 
 class PetWindow(QWidget):
     """把宠物精灵画在屏幕上的一层透明窗口。"""
@@ -268,6 +272,24 @@ class PetWindow(QWidget):
             self._schedule_ambient()
             return
         self.play(random.choice(rows), loop=False)
+
+    def perform_action(self, state: str, loop: bool = False) -> bool:
+        """外部接口（HTTP / 托盘）要求的动作：打断散步与随机小动作，播一遍。
+
+        返回 False 表示当前宠物没有这个动作（图集版本不同或缺行）。
+        """
+        if self._package is None or self._package.is_blank(state):
+            return False
+        if not self._package.has_state(state):
+            logger.info("当前宠物没有动作：%s", state)
+            return False
+        self._stop_walk()
+        self._ambient_timer.stop()
+        self.play(state, loop=loop)
+        if loop:
+            # 循环动作要让下一次点击 / 随机小动作能接管
+            self._schedule_ambient()
+        return True
 
     def react(self) -> None:
         """单击时的反馈动作。"""
