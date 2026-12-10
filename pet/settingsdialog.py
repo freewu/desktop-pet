@@ -1044,7 +1044,7 @@ class SettingsDialog(QDialog):
         self._report_import()
 
     def _report_import(self) -> None:
-        """按 `PetLibrary.last_import` 的 action 给出不同提示（新增 / 更新 / 已存在）。"""
+        """导入结束：把这只宠物标记成「当前」并提示结果（新增 / 更新 / 已存在）。"""
         outcome = self._library.last_import
         if outcome is None:
             return
@@ -1053,9 +1053,15 @@ class SettingsDialog(QDialog):
             "updated": "已更新",
             "existing": "已经在库里了",
         }
-        self._reload_pets(outcome.entry.id)
+        self._mark_current(outcome.entry.id)
         title = titles.get(outcome.action, "导入完成")
         QMessageBox.information(self, title, outcome.message)
+
+    def _mark_current(self, pet_id: str) -> None:
+        """把刚导入的宠物设为「当前」：列表加（当前）后缀、预览切过去、桌面也换。"""
+        self._settings.pet_id = pet_id
+        self._reload_pets(pet_id)
+        self.petChanged.emit(pet_id)
 
     def _on_export_zip(self) -> None:
         entry = self._library.get(self._selected_id())

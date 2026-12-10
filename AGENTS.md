@@ -146,6 +146,9 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   站点解析与下载（`import`）、线程里的导入（`settings`）都用
   `get_logger(...).warning(..., exc_info=exc)` / `.exception(...)` 带堆栈记录，
   不要出现只 `pass` 的 `except`。
+- **导入即当前**：文件夹 / `.zip` / 站点链接导入成功后，新宠物立刻成为「当前」
+  （`_report_import()` → `_mark_current()`：列表加「（当前）」后缀、预览切过去、
+  `petChanged` 信号让桌面直接换过去并写配置）；重复导入已存在的宠物也会切过去。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -274,6 +277,9 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 
 ### 未发版（等指令再改版本号）
 
+- 导入宠物后（文件夹 / .zip / 链接，含重复导入）自动把**新导入的宠物设为当前**：
+  列表标「（当前）」、预览切过去、桌面立即换过去并保存配置（`SettingsDialog._mark_current`
+  → `petChanged` → `PetApplication._on_pet_changed`）。
 - 设置页新增「市场」tab：把支持链接导入的四个站点（Pets Codex / Codex Pets /
   CodexPets / PetDex）做成卡片，显示名称、域名、一句话介绍和**站点自己的 favicon**，
   点卡片用浏览器打开站点；底部还有「从链接导入…」直达入口。站点信息来自插件的

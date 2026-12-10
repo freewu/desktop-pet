@@ -153,6 +153,7 @@ class PetApplication(QObject):
             return
         dialog = SettingsDialog(self.library, self.settings)
         dialog.accepted.connect(lambda: self.apply_settings(dialog.result_settings()))
+        dialog.petChanged.connect(self._on_pet_changed)
         dialog.heightPreviewed.connect(self._on_height_previewed)
         dialog.finished.connect(self._on_dialog_finished)
         self._preview_base_height = self.window.pet_height()
@@ -160,6 +161,13 @@ class PetApplication(QObject):
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
+
+    def _on_pet_changed(self, pet_id: str) -> None:
+        """设置页里换了宠物（例如刚导入一只）：立刻切到它并落盘。"""
+        if not pet_id or pet_id == self.current_pet_id:
+            return
+        if self.switch_pet(pet_id, notify_errors=True) and not self.window.isVisible() and not self._hidden_by_user:
+            self._show_pet()
 
     def _on_height_previewed(self, height: int) -> None:
         """设置页拖动滑块时实时缩放桌宠（仅预览，不写配置）。"""

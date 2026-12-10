@@ -506,3 +506,76 @@ def test_market_fetches_favicon_when_cache_missing(controller, monkeypatch):
     monkeypatch.setattr(favicons, "fetch_bytes", forbid)
     assert favicons.fetch_icon("https://codexpets.org") is not None
 
+
+def _quick_pet(tmp_path, pet_id: str):
+    from pet.package import CELL_HEIGHT, CELL_WIDTH, COLUMNS
+
+    from PySide6.QtCore import QBuffer, QIODevice, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter
+
+    folder = tmp_path / "src" / pet_id
+    folder.mkdir(parents=True)
+    image = QImage(
+        CELL_WIDTH * COLUMNS, CELL_HEIGHT * 9, QImage.Format.Format_ARGB32
+    )
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.fillRect(20, 20, 60, 60, QColor("#3d7cf4"))
+    painter.end()
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    (folder / "spritesheet.png").write_bytes(bytes(buffer.data()))
+    (folder / "pet.json").write_text(f'{{"id": "{pet_id}", "displayName": "{pet_id}"}}', encoding="utf-8")
+    return folder
+
+
+def test_import_marks_new_pet_as_current(controller, monkeypatch, tmp_path):
+    from pet import settingsdialog as module
+    from pet.config import AppSettings
+    from pet.petzip import pack_pet
+
+    controller.open_settings()
+    dialog = controller._dialog
+    before = controller.current_pet_id
+
+    archive = pack_pet(_quick_pet(tmp_path, "brand-new"), tmp_path / "brand-new.zip")
+    monkeypatch.setattr(
+        module.QFileDialog, "getOpenFileName", lambda *a, **k: (str(archive), "")
+    )
+    monkeypatch.setattr(module.QMessageBox, "information", lambda *a, **k: None)
+
+    dialog._on_import_zip()
+
+    # 列表选中它、带（当前）后缀
+    assert dialog._selected_id() == "brand-new"
+    current = dialog.list_widget.currentItem()
+    assert current.text().endswith("（当前）")
+    # 设置页里的待保存配置、桌面上的宠物、持久化配置都是它
+    assert dialog._settings.pet_id == "brand-new"
+    assert controller.current_pet_id == "brand-new" != before
+    assert AppSettings.load().pet_id == "brand-new"
+    assert dialog.name_label.text() == "brand-new"
+
+
+def test_import_existing_pet_also_becomes_current(controller, monkeypatch, tmp_path):
+    from pet import settingsdialog as module
+    from pet.petzip import pack_pet
+
+    folder = _quick_pet(tmp_path, "again")
+    archive = pack_pet(folder, tmp_path / "again.zip")
+
+    controller.open_settings()
+    dialog = controller._dialog
+    monkeypatch.setattr(
+        module.QFileDialog, "getOpenFileName", lambda *a, **k: (str(archive), "")
+    )
+    messages: list[str] = []
+    monkeypatch.setattr(module.QMessageBox, "information", lambda *a, **k: messages.append(a[1]))
+
+    dialog._on_import_zip()
+    dialog._on_import_zip()  # 第二次：已存在，仍然标成当前
+
+    assert messages[-1] == "已经在库里了"
+    assert dialog._selected_id() == "again"
+    assert controller.current_pet_id == "again"
