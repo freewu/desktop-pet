@@ -224,6 +224,73 @@ def test_size_step_buttons_stop_at_bounds(controller):
     assert dialog.size_plus.isEnabled()
 
 
+def test_settings_split_into_three_tabs(controller):
+    from PySide6.QtWidgets import QPushButton
+
+    controller.open_settings()
+    dialog = controller._dialog
+
+    assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
+        "宠物",
+        "基本",
+        "信息",
+    ]
+    # 宠物：列表 + 预览 + 导入导出
+    for widget in (
+        dialog.list_widget,
+        dialog.import_button,
+        dialog.export_button,
+        dialog.preview,
+        dialog.name_label,
+    ):
+        assert dialog.pets_page.isAncestorOf(widget), widget
+    # 基本：大小与开关都在这里
+    for widget in (
+        dialog.size_slider,
+        dialog.size_minus,
+        dialog.size_plus,
+        dialog.top_check,
+        dialog.wander_check,
+        dialog.through_check,
+        dialog.autostart_check,
+    ):
+        assert dialog.basic_page.isAncestorOf(widget), widget
+    # 信息页只有说明与按钮
+    buttons = [b.text() for b in dialog.info_page.findChildren(QPushButton)]
+    assert "项目主页" in buttons and "反馈问题…" in buttons
+
+
+def test_info_tab_lists_project_author_and_issue(controller):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtWidgets import QLabel
+
+    from pet import AUTHOR, ISSUES_URL, LICENSE_NAME, PROJECT_URL
+
+    controller.open_settings()
+    dialog = controller._dialog
+    texts = [label.text() for label in dialog.info_page.findChildren(QLabel)]
+    joined = "\n".join(texts)
+
+    assert PROJECT_URL in joined
+    assert ISSUES_URL in joined
+    assert AUTHOR in joined
+    assert LICENSE_NAME in joined
+
+    opened: list[QUrl] = []
+    monkeypatched = QDesktopServices.openUrl
+    QDesktopServices.openUrl = lambda url: opened.append(url) or True
+    try:
+        issue = next(
+            b for b in dialog.info_page.findChildren(type(dialog.ok_button))
+            if b.text() == "反馈问题…"
+        )
+        issue.click()
+    finally:
+        QDesktopServices.openUrl = monkeypatched
+    assert [url.toString() for url in opened] == [ISSUES_URL]
+
+
 def test_version_shown_in_settings_and_tray(controller):
     from pet import __version__
 

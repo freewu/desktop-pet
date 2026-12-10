@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFrame,
+    QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -27,12 +29,21 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSlider,
+    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from . import __version__
+from . import (
+    AUTHOR,
+    AUTHOR_EMAIL,
+    ISSUES_URL,
+    LICENSE_NAME,
+    PROJECT_URL,
+    RELEASES_URL,
+    __version__,
+)
 from .animations import DEFAULT_STATE, state_color, state_label
 from .config import (
     MAX_PET_HEIGHT,
@@ -100,6 +111,27 @@ QPushButton#step {
 }
 QPushButton#step:hover { background: #3a4453; }
 QLabel#version { color: #6b7280; font-size: 12px; }
+QLabel#hint { color: #6b7280; font-size: 12px; }
+QLabel#infoTitle { font-size: 17px; font-weight: 600; }
+QLabel#infoText { color: #b9c2d0; }
+QLabel#infoKey { color: #8b95a5; }
+QTabWidget::pane {
+    border: 1px solid #333a44; border-radius: 10px; background: #23272e; top: -1px;
+}
+QTabBar::tab {
+    background: transparent; color: #8b95a5; padding: 7px 18px;
+    border-radius: 8px; margin-right: 6px; margin-bottom: 6px;
+}
+QTabBar::tab:hover { color: #e6e9ef; background: #2a3038; }
+QTabBar::tab:selected { background: #333c48; color: #e6e9ef; font-weight: 600; }
+QGroupBox {
+    border: 1px solid #333a44; border-radius: 10px;
+    margin-top: 14px; padding: 14px 12px 10px 12px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin; subcontrol-position: top left;
+    left: 12px; padding: 0 6px; color: #8b95a5;
+}
 QPushButton#primary { background: #3d7cf4; border-color: #3d7cf4; color: #ffffff; font-weight: 600; }
 QPushButton#primary:hover { background: #4b88ff; }
 QCheckBox { spacing: 8px; }
@@ -338,13 +370,47 @@ class SettingsDialog(QDialog):
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 18, 18, 14)
-        root.setSpacing(14)
+        root.setSpacing(12)
 
-        body = QHBoxLayout()
+        self.tabs = QTabWidget()
+        self.pets_page = self._build_pets_tab()
+        self.basic_page = self._build_basic_tab()
+        self.info_page = self._build_info_tab()
+        self.tabs.addTab(self.pets_page, "宠物")
+        self.tabs.addTab(self.basic_page, "基本")
+        self.tabs.addTab(self.info_page, "信息")
+        root.addWidget(self.tabs, 1)
+
+        # 底部：版本号 + 确定 / 取消（三个 tab 共用）
+        self.button_box = QDialogButtonBox()
+        self.ok_button = self.button_box.addButton(
+            "确定", QDialogButtonBox.ButtonRole.AcceptRole
+        )
+        self.ok_button.setObjectName("primary")
+        self.cancel_button = self.button_box.addButton(
+            "取消", QDialogButtonBox.ButtonRole.RejectRole
+        )
+        self.button_box.accepted.connect(self.accept)
+        self.button_box.rejected.connect(self.reject)
+
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(0, 0, 0, 0)
+        version_label = QLabel(f"桌面宠物 v{__version__}")
+        version_label.setObjectName("version")
+        version_label.setToolTip(log_file().as_posix())
+        bottom.addWidget(version_label)
+        bottom.addStretch(1)
+        bottom.addWidget(self.button_box)
+        root.addLayout(bottom)
+
+    # -- tab：宠物 -----------------------------------------------------
+    def _build_pets_tab(self) -> QWidget:
+        page = QWidget()
+        body = QHBoxLayout(page)
+        body.setContentsMargins(14, 14, 14, 14)
         body.setSpacing(16)
-        root.addLayout(body, 1)
 
-        # 左：宠物列表
+        # 左：宠物列表 + 导入 / 导出
         left = QVBoxLayout()
         left.setSpacing(8)
 
@@ -383,14 +449,14 @@ class SettingsDialog(QDialog):
         left.addLayout(buttons)
         body.addLayout(left, 3)
 
-        # 右：详情与选项
+        # 右：预览卡片 + 名称 / 介绍
         right = QVBoxLayout()
         right.setSpacing(12)
         body.addLayout(right, 4)
 
         card = QFrame()
         card.setObjectName("previewCard")
-        card.setMinimumHeight(260)
+        card.setMinimumHeight(300)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(10, 10, 10, 10)
         self.preview = PetPreview()
@@ -429,9 +495,19 @@ class SettingsDialog(QDialog):
         )
         self.desc_label.setMinimumHeight(self.fontMetrics().lineSpacing() * 3)
         right.addWidget(self.desc_label)
+        return page
 
-        right.addSpacing(4)
+    # -- tab：基本 -----------------------------------------------------
+    def _build_basic_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(12)
 
+        # 外观：大小 + − / + 微调
+        look = QGroupBox("外观")
+        look_layout = QVBoxLayout(look)
+        look_layout.setSpacing(8)
         size_row = QHBoxLayout()
         size_row.addWidget(QLabel("大小"))
         self.size_slider = QSlider(Qt.Orientation.Horizontal)
@@ -452,57 +528,131 @@ class SettingsDialog(QDialog):
         self._sync_step_buttons(self.size_slider.value())
         self.size_value.setMinimumWidth(58)
         size_row.addWidget(self.size_value)
-        right.addLayout(size_row)
+        look_layout.addLayout(size_row)
 
+        size_hint = QLabel("拖动滑块或点 − / + 微调，桌面宠物会立即缩放；点「确定」才保存")
+        size_hint.setObjectName("hint")
+        size_hint.setWordWrap(True)
+        look_layout.addWidget(size_hint)
+        layout.addWidget(look)
+
+        # 行为
+        behavior = QGroupBox("行为")
+        behavior_layout = QVBoxLayout(behavior)
+        behavior_layout.setSpacing(8)
         self.top_check = QCheckBox("始终显示在最前面")
         self.top_check.setChecked(self._settings.always_on_top)
-        right.addWidget(self.top_check)
+        behavior_layout.addWidget(self.top_check)
 
         self.wander_check = QCheckBox("空闲时在桌面上散步")
         self.wander_check.setChecked(self._settings.wander)
-        right.addWidget(self.wander_check)
+        behavior_layout.addWidget(self.wander_check)
 
         self.through_check = QCheckBox("鼠标穿透（开启后只能通过托盘操作）")
         self.through_check.setChecked(self._settings.click_through)
-        right.addWidget(self.through_check)
+        behavior_layout.addWidget(self.through_check)
+        layout.addWidget(behavior)
 
+        # 启动
+        startup = QGroupBox("启动")
+        startup_layout = QVBoxLayout(startup)
+        startup_layout.setSpacing(8)
         self.autostart_check = QCheckBox("开机自动启动")
         self.autostart_check.setChecked(is_autostart_enabled())
         self.autostart_check.setEnabled(os.name == "nt")
         if os.name != "nt":
             self.autostart_check.setText("开机自动启动（仅 Windows）")
-        right.addWidget(self.autostart_check)
+        startup_layout.addWidget(self.autostart_check)
+        layout.addWidget(startup)
 
+        # 目录快捷入口
         extra_row = QHBoxLayout()
+        extra_row.setSpacing(8)
         open_button = QPushButton("打开宠物目录")
         open_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(pets_dir())))
         )
         extra_row.addWidget(open_button)
+        log_button = QPushButton("打开日志目录")
+        log_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(log_file().parent)))
+        )
+        extra_row.addWidget(log_button)
         extra_row.addStretch(1)
-        right.addLayout(extra_row)
+        layout.addLayout(extra_row)
+        layout.addStretch(1)
+        return page
 
-        # 底部按钮
-        self.button_box = QDialogButtonBox()
-        self.ok_button = self.button_box.addButton(
-            "确定", QDialogButtonBox.ButtonRole.AcceptRole
-        )
-        self.ok_button.setObjectName("primary")
-        self.cancel_button = self.button_box.addButton(
-            "取消", QDialogButtonBox.ButtonRole.RejectRole
-        )
-        self.button_box.accepted.connect(self.accept)
-        self.button_box.rejected.connect(self.reject)
+    # -- tab：信息 -----------------------------------------------------
+    def _build_info_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
 
-        bottom = QHBoxLayout()
-        bottom.setContentsMargins(0, 0, 0, 0)
-        version_label = QLabel(f"桌面宠物 v{__version__}")
-        version_label.setObjectName("version")
-        version_label.setToolTip(log_file().as_posix())
-        bottom.addWidget(version_label)
-        bottom.addStretch(1)
-        bottom.addWidget(self.button_box)
-        root.addLayout(bottom)
+        title = QLabel(f"桌面宠物 DesktopPet v{__version__}")
+        title.setObjectName("infoTitle")
+        layout.addWidget(title)
+
+        intro = QLabel(
+            "在桌面上养一只 Codex Pet 小宠物：读取 8 列 × 9/11 行的精灵图集播放动画，"
+            "窗口无边框、透明、可拖拽，支持文件夹 / .zip / 站点链接三种导入方式。"
+            "宠物与行为在托盘菜单和设置页里切换，配置自动保存。"
+        )
+        intro.setObjectName("infoText")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        layout.addSpacing(4)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(8)
+        grid.setColumnStretch(1, 1)
+
+        def add_row(row: int, key: str, value: str) -> QLabel:
+            key_label = QLabel(key)
+            key_label.setObjectName("infoKey")
+            key_label.setAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
+            )
+            value_label = QLabel(value)
+            value_label.setObjectName("infoText")
+            value_label.setWordWrap(True)
+            value_label.setOpenExternalLinks(True)
+            value_label.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextBrowserInteraction
+            )
+            grid.addWidget(key_label, row, 0)
+            grid.addWidget(value_label, row, 1)
+            return value_label
+
+        add_row(0, "项目地址", f'<a href="{PROJECT_URL}">{PROJECT_URL}</a>')
+        add_row(1, "提交 Issue", f'<a href="{ISSUES_URL}">{ISSUES_URL}</a>')
+        add_row(2, "下载最新版", f'<a href="{RELEASES_URL}">{RELEASES_URL}</a>')
+        add_row(
+            3,
+            "开发者",
+            f'{AUTHOR} &lt;<a href="mailto:{AUTHOR_EMAIL}">{AUTHOR_EMAIL}</a>&gt;',
+        )
+        add_row(4, "开源协议", f"{LICENSE_NAME} License")
+        add_row(5, "日志文件", f'<span style="color:#8b95a5">{log_file().as_posix()}</span>')
+        layout.addLayout(grid)
+        layout.addSpacing(6)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        home_button = QPushButton("项目主页")
+        home_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(PROJECT_URL)))
+        actions.addWidget(home_button)
+        issue_button = QPushButton("反馈问题…")
+        issue_button.setObjectName("primary")
+        issue_button.setToolTip("在浏览器里打开 GitHub Issue 新建页面")
+        issue_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISSUES_URL)))
+        actions.addWidget(issue_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+        layout.addStretch(1)
+        return page
 
     def _make_step_button(self, text: str, direction: int, tip: str) -> QPushButton:
         """构建 `−` / `+` 微调按钮：点一下走一档，按住可以连续调。"""
