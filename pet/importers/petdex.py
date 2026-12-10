@@ -18,6 +18,7 @@ import json
 import re
 import urllib.parse
 
+from ..logs import get_logger
 from .base import (
     TIMEOUT,
     PetImportError,
@@ -28,6 +29,8 @@ from .base import (
     slug_in_link,
     url_host,
 )
+
+logger = get_logger("import")
 
 SITE_ORIGIN = "https://petdex.dev"
 SITE_HOSTS = frozenset({"petdex.dev", "www.petdex.dev"})
@@ -84,7 +87,8 @@ def parse_page(html: str, slug: str) -> dict:
     for block in _LDJSON_RE.findall(html or ""):
         try:
             data = json.loads(block)
-        except ValueError:
+        except ValueError as exc:
+            logger.debug("跳过无法解析的 JSON-LD 块：%s", exc)
             continue
         for node in _iter_nodes(data):
             if _is_pet_node(node):
@@ -137,7 +141,8 @@ class PetDex(PetSource):
         try:
             html = raw.decode("utf-8", "replace")
         except UnicodeDecodeError as exc:  # pragma: no cover - decode 不会抛
-            raise PetImportError("petdex.dev 返回的内容无法解码") from exc
+            logger.warning("petdex.dev 页面解码失败：%s", exc)
+            raise PetImportError("petdex.dev 内容无法解码") from exc
         node = parse_page(html, target.slug)
 
         sheet = _text(node, "contentUrl") or _text(node, "image")

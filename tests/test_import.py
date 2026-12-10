@@ -221,7 +221,7 @@ def test_settings_dialog_downloads_in_background(controller, monkeypatch):
         controller.app.processEvents()
         time.sleep(0.02)
 
-    assert messages and "已从链接导入" in messages[0]
+    assert messages and "已导入" in messages[0]
     assert (pets_dir() / SLUG / "pet.json").is_file()
     assert any(entry.id == SLUG for entry in controller.library.all_entries())
     assert dialog._import_worker is None

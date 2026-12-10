@@ -17,6 +17,7 @@ import json
 import re
 import urllib.parse
 
+from ..logs import get_logger
 from .base import (
     TIMEOUT,
     PetImportError,
@@ -27,6 +28,8 @@ from .base import (
     slug_in_link,
     url_host,
 )
+
+logger = get_logger("import")
 
 SITE_ORIGIN = "https://codexpets.org"
 SITE_HOSTS = frozenset({"codexpets.org", "www.codexpets.org"})
@@ -48,6 +51,7 @@ def parse_manifest(raw: bytes, slug: str) -> dict:
     try:
         data = json.loads(raw.decode("utf-8", "replace"))
     except ValueError as exc:
+        logger.warning("codexpets.org 的 pet.json 解析失败：%s", exc)
         raise PetImportError("codexpets.org 返回的 pet.json 不是合法 JSON（站点可能改版了）") from exc
     if not isinstance(data, dict) or not data:
         raise PetImportError(f"codexpets.org 里没有「{slug}」这只宠物（可能已下架）")

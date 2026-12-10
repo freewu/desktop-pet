@@ -133,14 +133,12 @@ def test_library_import_and_export_zip(controller, tmp_path):
     archive = controller.library.export_pet(entry, tmp_path / "exported.zip")
     assert archive.is_file()
 
+    # 内容已经在库里：不重复导入，直接复用原条目
     imported = controller.library.import_zip(archive, pets_dir())
     assert imported.id == "lib-zip-pet"
-    # 解包后按 pet.json 的 id 建目录
-    assert imported.meta.folder.name == "lib-zip-pet"
+    assert imported.meta.folder == entry.meta.folder
+    assert controller.library.last_import.action == "existing"
     assert imported.package() is not None
-    assert (imported.meta.folder / "spritesheet.png").read_bytes() == (
-        entry.meta.folder / "spritesheet.png"
-    ).read_bytes()
 
 
 def test_library_export_rejects_builtin_pet(controller, tmp_path):

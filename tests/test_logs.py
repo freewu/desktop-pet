@@ -105,3 +105,49 @@ def test_setup_logging_survives_unwritable_dir(tmp_path, monkeypatch):
 def test_logger_names_are_prefixed():
     assert logs.get_logger().name == "desktop_pet"
     assert logs.get_logger("import").name == "desktop_pet.import"
+
+
+def test_swallowed_scan_error_is_logged(tmp_path, monkeypatch):
+    """被吞掉的异常（扫到坏 pet.json）也要落盘。"""
+    monkeypatch.setenv("DESKTOP_PET_LOG_DIR", str(tmp_path / "logs"))
+    path = logs.setup_logging()
+
+    from pet.config import pets_dir
+    from pet.library import PetLibrary
+
+    broken = pets_dir() / "broken"
+    broken.mkdir(parents=True)
+    (broken / "pet.json").write_text("{ 这不是 json", encoding="utf-8")
+    (broken / "spritesheet.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    PetLibrary().scan()
+
+    for handler in logs.get_logger().handlers:
+        handler.flush()
+    text = _read(path)
+    assert "无法读取 pet.json" in text
+    assert "Traceback" in text  # 带堆栈，能直接定位
+
+
+def test_failed_import_is_logged(controller, monkeypatch, tmp_path):
+    """设置页导入失败的异常也要落盘（不只是弹窗）。"""
+    from pet import settingsdialog as module
+
+    monkeypatch.setenv("DESKTOP_PET_LOG_DIR", str(tmp_path / "logs"))
+    path = logs.setup_logging()
+
+    broken = tmp_path / "broken.zip"
+    broken.write_bytes(b"not a zip")
+    monkeypatch.setattr(
+        module.QFileDialog, "getOpenFileName", lambda *a, **k: (str(broken), "")
+    )
+    monkeypatch.setattr(module.QMessageBox, "warning", lambda *a, **k: None)
+
+    controller.open_settings()
+    controller._dialog._on_import_zip()
+
+    for handler in logs.get_logger().handlers:
+        handler.flush()
+    text = _read(path)
+    assert "导入 zip 失败" in text
+    assert "这不是一个有效的 zip 文件" in text

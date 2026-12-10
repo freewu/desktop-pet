@@ -60,10 +60,14 @@ def test_import_folder(tmp_path: Path):
 
     entry = library.import_folder(source, dest_root)
     assert entry.id == "mypet"
+    assert library.last_import is not None and library.last_import.action == "added"
     assert (dest_root / "mypet" / "spritesheet.png").is_file()
 
-    with pytest.raises(PetError):
-        library.import_folder(source, dest_root)  # 同名目录已存在
+    # 再导入一次同样的内容：去重，不复制、不报错
+    again = library.import_folder(source, dest_root)
+    assert again.id == "mypet"
+    assert library.last_import.action == "existing"
+    assert list(dest_root.iterdir()) == [dest_root / "mypet"]
 
     empty = tmp_path / "empty"
     empty.mkdir()

@@ -285,8 +285,10 @@ class _UrlImportWorker(QThread):
         try:
             folder = self._library.download_pet(self._url, self._dest_root)
         except PetError as exc:
+            logger.warning("下载宠物失败（%s）：%s", self._url, exc, exc_info=exc)
             self.failed.emit(str(exc))
         except Exception as exc:  # noqa: BLE001 - 线程里必须兜住，否则没人处理异常
+            logger.exception("下载宠物时出现意外错误（%s）", self._url)
             self.failed.emit(f"导入失败：{exc}")
         else:
             self.downloaded.emit(folder)
@@ -608,13 +610,12 @@ class SettingsDialog(QDialog):
         if not folder:
             return
         try:
-            entry = self._library.import_folder(Path(folder), pets_dir())
+            self._library.import_folder(Path(folder), pets_dir())
         except PetError as exc:
             logger.warning("导入文件夹失败（%s）：%s", folder, exc, exc_info=exc)
             QMessageBox.warning(self, "导入失败", str(exc))
             return
-        self._reload_pets(entry.id)
-        QMessageBox.information(self, "导入成功", f"已导入「{entry.name}」")
+        self._report_import()
 
     def _on_import_zip(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
@@ -623,13 +624,29 @@ class SettingsDialog(QDialog):
         if not path:
             return
         try:
-            entry = self._library.import_zip(Path(path), pets_dir())
+            self._library.import_zip(Path(path), pets_dir())
         except PetError as exc:
             logger.warning("导入 zip 失败（%s）：%s", path, exc, exc_info=exc)
             QMessageBox.warning(self, "导入失败", str(exc))
             return
-        self._reload_pets(entry.id)
-        QMessageBox.information(self, "导入成功", f"已导入「{entry.name}」")
+        self._report_import()
+
+    def _report_import(self) -> None:
+        """按 `PetLibrary.last_import` 的 action 给出不同提示（新增 / 更新 / 已存在）。"""
+        outcome = self._library.last_import
+        if outcome is None:
+            return
+        titles = {
+            "added": "导入成功",
+            "updated": "已更新",
+            "existing": "已经在库里了",
+        }
+        self._reload_pets(outcome.entry.id)
+        title = titles.get(outcome.action, "导入完成")
+        if outcome.action == "existing":
+            QMessageBox.information(self, title, outcome.message)
+        else:
+            QMessageBox.information(self, title, outcome.message)
 
     def _on_export_zip(self) -> None:
         entry = self._library.get(self._selected_id())
@@ -709,13 +726,12 @@ class SettingsDialog(QDialog):
         if not self.isVisible():
             return
         try:
-            entry = self._library.register_folder(folder)
+            self._library.register_download(folder)
         except PetError as exc:
             logger.warning("链接导入后校验失败（%s）：%s", folder, exc, exc_info=exc)
             QMessageBox.warning(self, "导入失败", str(exc))
             return
-        self._reload_pets(entry.id)
-        QMessageBox.information(self, "导入成功", f"已从链接导入「{entry.name}」")
+        self._report_import()
 
     def _on_link_failed(self, message: str) -> None:
         logger.warning("链接导入失败：%s", message)

@@ -23,7 +23,10 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QImageReader
 
 from ..animations import CELL_HEIGHT, CELL_WIDTH, COLUMNS, ROWS_V2
+from ..logs import get_logger
 from ..package import MANIFEST_NAME, PetError
+
+logger = get_logger("import")
 
 USER_AGENT = "DesktopPet/0.3 (+https://github.com/freewu/desktop-pet)"
 TIMEOUT = 20.0
@@ -213,6 +216,7 @@ def fetch_bytes(url: str, *, timeout: float = TIMEOUT, max_bytes: int = MAX_BYTE
             content_type = response.headers.get("Content-Type") or ""
             data = response.read(max_bytes + 1)
     except (urllib.error.URLError, OSError, ValueError) as exc:
+        logger.warning("下载失败：%s（%s）", url, exc, exc_info=exc)
         raise PetImportError(f"下载失败：{exc}") from exc
     if len(data) > max_bytes:
         raise PetImportError("下载内容超过 32 MB，已取消")
@@ -277,5 +281,6 @@ def write_pet_folder(remote: RemotePet, sheet: bytes, suffix: str, dest_root: Pa
             encoding="utf-8",
         )
     except OSError as exc:
+        logger.error("写入宠物目录失败：%s（%s）", folder, exc, exc_info=exc)
         raise PetImportError(f"写入宠物目录失败：{exc}") from exc
     return folder

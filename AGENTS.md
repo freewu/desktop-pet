@@ -119,6 +119,18 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   - **新增站点**：写一个 `PetSource` 子类（声明 `hosts` / `example` / `slug_re`，
     实现 `parse()` 与 `fetch_remote()`），加进 `pet/importers/__init__.py` 的 `SOURCES`；
     设置页与错误提示会自动带上新域名（`sites_hint()` / `example_links()`），不需要改 UI。
+- **导入去重**（`pet/library.py`）：判断「同一只宠物」用**精灵图内容指纹**
+  （sha256，带 mtime 缓存，`pet_digest()` / `find_duplicate()`），不靠目录名。
+  - 文件夹导入落到 `<宠物库>/<manifest id 净化后的名字>`（`safe_folder_name()`），
+    同一只宠物永远进同一个目录；目标目录已存在且是另一只宠物才报错。
+  - 内容一致 → 不复制，直接返回已有条目（`ImportOutcome.action == "existing"`）；
+    id 相同但内容不同 → 覆盖升级（`"updated"`）；新宠物 → `"added"`。
+  - zip 先解到 `<宠物库>/.incoming-*` 暂存目录做指纹比对，重复就整个丢掉；
+    链接下载同理，重复的副本会被删掉再复用已有条目。
+  - `scan()` 也按 **id** 去重（先到先得，根目录优先级即 `default_roots()` 顺序），
+    避免同一只宠物同时出现在 `~/.codex/pets` 与已导入目录时列表里出现两份。
+  - 结果放在 `PetLibrary.last_import`，设置页 `_report_import()` 据此提示
+    「导入成功 / 已更新 / 已经在库里了」。
 - **.zip 导入 / 导出**（`pet/petzip.py`）：`pack_pet()` 把宠物目录（`pet.json` +
   图集 + 其他附带文件，忽略 `.DS_Store` / `Thumbs.db` / `__MACOSX`）打成 zip；
   `unpack_pet()` 先校验成员路径（拒绝绝对路径 / `..`；单包 ≤ 64 MB、解包 ≤ 128 MB、
@@ -129,7 +141,11 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   `logs/<yyyy-mm-dd>.log`（`DESKTOP_PET_LOG_DIR` 可覆盖；打包后是 exe 同目录，
   源码运行时是 CWD，`logs/` 已忽略）。安装 `sys.excepthook` / `threading.excepthook` /
   Qt 消息处理器，异常都带堆栈落盘；目录不可写时静默降级（不影响启动）。
-  导入 / 导出 / 切换宠物的失败分支用 `get_logger(...).warning(..., exc_info=exc)` 留痕。
+  **所有被吞掉的异常都要留痕**：配置读写（`config`）、宠物加载（`package`）、
+  扫描跳过坏目录 / 算指纹失败（`library`）、zip 读写（`petzip`）、
+  站点解析与下载（`import`）、线程里的导入（`settings`）都用
+  `get_logger(...).warning(..., exc_info=exc)` / `.exception(...)` 带堆栈记录，
+  不要出现只 `pass` 的 `except`。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -165,6 +181,8 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
    pytest 报 `PytestUnhandledThreadExceptionWarning`。
 8. 新增站点插件必须给 `parse()` / `fetch_remote()` 写**离线**用例（`fake_fetch` +
    假 JSON / 假 HTML），`test_import_sources.py` 已有四个站点的四组用例。
+9. 导入相关改动必须跑 `tests/test_dedup.py`：内容重复 → `existing`、内容更新 →
+   `updated`、两个不同 id 撞同一个目录名 → 报错，且宠物库目录里只能留一份。
 
 ---
 
@@ -235,6 +253,20 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 ---
 
 ## 8. 变更记录
+
+### 0.5.0（导入去重 + 异常全量落盘）
+
+- **导入去重**：用精灵图内容指纹（sha256）判断「同一只宠物」，文件夹导入统一落到
+  `<宠物库>/<pet id>`；重复导入返回已有条目（不再报「已经存在」或产生第二份副本），
+  同 id 新内容则覆盖升级（`updated`）。zip / 链接导入同样先去重（zip 先解到
+  `.incoming-*` 暂存目录，链接下载的重复副本会被删除）。`scan()` 也按 id 去重，
+  同一只宠物在多个根目录时只显示优先级最高的那份。设置页据 `last_import.action`
+  提示「导入成功 / 已更新 / 已经在库里了」。
+- **异常全量落盘**：`config`（读写配置、开机自启）、`package`（pet.json 解析、
+  宠物加载）、`library`（扫描跳过坏目录、算指纹）、`petzip`（zip 读写）、
+  `importers`（站点解析、下载、写盘）、设置页下载线程，全部改成带堆栈写日志，
+  不再有只 `pass` 的 `except`。
+- 测试新增 `tests/test_dedup.py`（12 项）+ 日志相关 2 项，全量 161 项。
 
 ### 0.4.0（petdex.dev 插件、.zip 导入导出、本地日志）
 

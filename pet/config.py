@@ -10,6 +10,10 @@ from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths
 
+from .logs import get_logger
+
+logger = get_logger("config")
+
 DEFAULT_PET_HEIGHT = 168
 MIN_PET_HEIGHT = 80
 MAX_PET_HEIGHT = 420
@@ -66,7 +70,8 @@ class AppSettings:
             return cls()
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as exc:
+            logger.warning("配置文件损坏，使用默认值：%s（%s）", path, exc, exc_info=exc)
             return cls()
         settings = cls()
         for key, value in (data or {}).items():
@@ -78,7 +83,8 @@ class AppSettings:
             elif isinstance(current, int):
                 try:
                     setattr(settings, key, int(value))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError) as exc:
+                    logger.warning("配置项 %s 的取值非法：%r（%s）", key, value, exc)
                     continue
             elif isinstance(current, list):
                 if isinstance(value, list):
@@ -96,8 +102,8 @@ class AppSettings:
                 json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8"
             )
             tmp.replace(path)
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.warning("保存配置失败：%s（%s）", path, exc, exc_info=exc)
 
     def copy(self) -> "AppSettings":
         return AppSettings(**asdict(self))
@@ -135,10 +141,11 @@ def set_autostart(enabled: bool) -> bool:
             else:
                 try:
                     winreg.DeleteValue(key, _RUN_VALUE)
-                except FileNotFoundError:
-                    pass
+                except FileNotFoundError as exc:
+                    logger.debug("自启项本来就不存在：%s", exc)
         return True
-    except OSError:
+    except OSError as exc:
+        logger.warning("设置开机自启失败（enabled=%s）：%s", enabled, exc, exc_info=exc)
         return False
 
 
@@ -153,5 +160,6 @@ def is_autostart_enabled() -> bool:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
             winreg.QueryValueEx(key, _RUN_VALUE)
         return True
-    except OSError:
+    except OSError as exc:
+        logger.debug("开机自启未设置：%s", exc)
         return False

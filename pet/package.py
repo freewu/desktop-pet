@@ -6,6 +6,10 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .logs import get_logger
+
+logger = get_logger("package")
+
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QImage, QPixmap
 
@@ -78,6 +82,7 @@ def read_manifest(folder: Path) -> dict:
             raw = path.read_text(encoding="utf-8-sig")
             data = json.loads(raw)
         except (OSError, ValueError) as exc:
+            logger.warning("读取 %s 失败：%s", path, exc, exc_info=exc)
             raise PetError(f"无法读取 {path.name}: {exc}") from exc
         if not isinstance(data, dict):
             raise PetError(f"{path.name} 格式不正确")
@@ -111,7 +116,8 @@ def build_meta(folder: Path) -> PetMeta:
     raw_version = manifest.get("spriteVersionNumber") or manifest.get("spriteVersion") or 1
     try:
         version = int(raw_version)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
+        logger.warning("忽略非法的 spriteVersionNumber=%r（%s）", raw_version, exc)
         version = 1
     if version < 1:
         version = 1
@@ -275,8 +281,10 @@ class PetEntry:
             try:
                 self._package = load_package(self.meta)
             except PetError as exc:
+                logger.warning("宠物「%s」加载失败：%s", self.meta.id, exc, exc_info=exc)
                 self._error = str(exc)
             except Exception as exc:  # noqa: BLE001 - 第三方资源不可信
+                logger.exception("宠物「%s」加载时出现意外错误", self.meta.id)
                 self._error = f"加载失败：{exc}"
         return self._package
 

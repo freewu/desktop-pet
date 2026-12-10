@@ -8,7 +8,10 @@ import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from .logs import get_logger
 from .package import MANIFEST_NAME, PetError
+
+logger = get_logger("petzip")
 
 #: 打包时忽略的文件 / 目录（版本库与系统垃圾）。
 IGNORED_NAMES = frozenset(
@@ -70,6 +73,7 @@ def pack_pet(folder: Path, target: Path) -> Path:
             for path in files:
                 archive.write(path, arcname=path.name)
     except OSError as exc:
+        logger.warning("写 zip 失败：%s（%s）", target, exc, exc_info=exc)
         raise PetError(f"写 zip 失败：{exc}") from exc
     return target
 
@@ -103,6 +107,13 @@ def _pet_root(paths: list[PurePosixPath]) -> PurePosixPath:
     if len(tops) == 1:
         return PurePosixPath(tops.pop())
     return PurePosixPath()
+
+
+def safe_folder_name(name: str) -> str:
+    """把宠物 id / 目录名净化成可用的文件夹名（保留中文与空格，去掉非法字符）。"""
+    cleaned = _ILLEGAL_FS_RE.sub("-", str(name).strip())
+    cleaned = re.sub(r"-{2,}", "-", cleaned).strip(" .-")[:63]
+    return cleaned or "imported-pet"
 
 
 def _slug_from(folder_name: str, manifest: dict) -> str:
@@ -150,8 +161,10 @@ def unpack_pet(zip_path: Path, dest_root: Path) -> Path:
                     continue
                 payload.append((relative, archive.read(info)))
     except zipfile.BadZipFile as exc:
+        logger.warning("解包失败（不是 zip）：%s（%s）", zip_path, exc)
         raise PetError("这不是一个有效的 zip 文件") from exc
     except OSError as exc:
+        logger.warning("读取 zip 失败：%s（%s）", zip_path, exc, exc_info=exc)
         raise PetError(f"读取 zip 失败：{exc}") from exc
 
     manifest: dict = {}
@@ -160,7 +173,8 @@ def unpack_pet(zip_path: Path, dest_root: Path) -> Path:
             continue
         try:
             loaded = json.loads(data.decode("utf-8-sig"))
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError) as exc:
+            logger.warning("zip 里的 pet.json 解析失败（%s）：%s", zip_path, exc)
             break
         if isinstance(loaded, dict):
             manifest = loaded
@@ -172,6 +186,7 @@ def unpack_pet(zip_path: Path, dest_root: Path) -> Path:
         try:
             shutil.rmtree(folder)
         except OSError as exc:  # pragma: no cover - 权限问题
+            logger.warning("覆盖旧宠物目录失败：%s（%s）", folder, exc, exc_info=exc)
             raise PetError(f"覆盖旧宠物失败：{exc}") from exc
     folder.mkdir(parents=True, exist_ok=True)
     for relative, data in payload:

@@ -18,6 +18,7 @@ import json
 import re
 import urllib.parse
 
+from ..logs import get_logger
 from .base import (
     TIMEOUT,
     PetImportError,
@@ -28,6 +29,8 @@ from .base import (
     slug_in_link,
     url_host,
 )
+
+logger = get_logger("import")
 
 SITE_ORIGIN = "https://codex-pets.net"
 SITE_HOSTS = frozenset({"codex-pets.net", "www.codex-pets.net"})
@@ -50,6 +53,7 @@ def parse_api_payload(raw: bytes, slug: str) -> dict:
     try:
         data = json.loads(raw.decode("utf-8", "replace"))
     except ValueError as exc:
+        logger.warning("codex-pets.net 的 API 不是合法 JSON：%s", exc)
         raise PetImportError("codex-pets.net 返回的不是合法 JSON（站点可能改版了）") from exc
     pet = data.get("pet") if isinstance(data, dict) else data
     if isinstance(pet, list) and pet:
