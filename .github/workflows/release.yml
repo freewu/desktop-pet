@@ -3,6 +3,8 @@ name: Release
 # 只要 main 上的提交改了版本号（pet/__init__.py）就自动发版：
 # Windows / macOS / Linux 三个平台各构建一个单文件可执行程序，
 # 打包成 zip 后挂到 GitHub Release v<version> 上。
+# Release 正文 = 本版本（上一个 tag..HEAD）的提交汇总 + 安装说明，
+# 由 `python scripts/tasks.py release-notes` 生成（本地与 CI 同一份逻辑）。
 on:
   push:
     branches: [main]
@@ -26,7 +28,11 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       exists: ${{ steps.v.outputs.exists }}
     steps:
+      # 需要全部 tag 才能算出「上一个版本」，所以不能浅克隆
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - id: v
         shell: bash
         run: |
@@ -60,6 +66,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -93,25 +102,27 @@ jobs:
     if: needs.version.outputs.exists == 'false'
     runs-on: ubuntu-latest
     steps:
+      # 要读 git 历史才能汇总本版本的提交，所以这里也全量 checkout
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
       - name: 校验产物
         run: ls -l artifacts
+      - name: 生成 Release 正文（本版本提交汇总）
+        id: notes
+        run: |
+          python3 scripts/tasks.py release-notes --output release-notes.md
+          echo "==> Release 正文预览"
+          cat release-notes.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           name: Desktop Pet ${{ needs.version.outputs.version }}
           files: artifacts/*.zip
           fail_on_unmatched_files: true
-          generate_release_notes: true
-          body: |
-            Desktop Pet ${{ needs.version.outputs.version }} 单文件构建：
-
-            - `*-windows-*.zip` → 解压得到 `DesktopPet.exe`，双击运行
-            - `*-macos-*.zip` → 解压得到 `DesktopPet` / `DesktopPet.app`
-              （未签名：首次打开需“右键 → 打开”，或 `xattr -dr com.apple.quarantine`）
-            - `*-linux-*.zip` → 解压 `chmod +x DesktopPet` 后运行
-
-            各平台产物均由对应系统的 PyInstaller 构建（不能交叉编译）。
+          body_path: release-notes.md

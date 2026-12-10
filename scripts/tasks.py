@@ -9,6 +9,7 @@
     report      打印 release 产物信息
     manifest    输出项目元信息（JSON）
     version     打印版本号
+    release-notes  生成 GitHub Release 正文（本版本提交汇总 + 安装说明）
 """
 
 from __future__ import annotations
@@ -60,12 +61,14 @@ def run(cmd: list[str]) -> tuple[int, str]:
             cmd,
             cwd=str(ROOT),
             capture_output=True,
-            text=True,
+            # 显式 UTF-8：Windows 默认按 cp936 / cp1252 解码，git 输出的中文提交信息会炸
+            encoding="utf-8",
+            errors="replace",
             timeout=180,
         )
     except (OSError, subprocess.SubprocessError) as exc:  # pragma: no cover - 环境相关
         return 1, str(exc)
-    return proc.returncode, (proc.stdout + proc.stderr).strip()
+    return proc.returncode, ((proc.stdout or "") + (proc.stderr or "")).strip()
 
 
 def module_version(python: str, module: str) -> str | None:
@@ -302,6 +305,88 @@ def cmd_manifest(_args: argparse.Namespace) -> int:
     return 0
 
 
+def git(*args: str) -> str:
+    """跑一条 git 命令，取 stdout（失败返回空串，不抛异常）。"""
+    code, output = run(["git", *args])
+    return output.strip() if code == 0 else ""
+
+
+def _version_key(tag: str) -> tuple[int, ...]:
+    """``v1.2.3`` -> ``(1, 2, 3)``，便于按版本号排序。"""
+    parts = re.findall(r"\d+", tag)
+    return tuple(int(part) for part in parts) or (0,)
+
+
+def previous_tag(version: str) -> str:
+    """上一个正式 tag（比当前版本号小的最大值）；没有就返回空串。"""
+    current = _version_key(version)
+    candidates = [
+        tag
+        for tag in git("tag", "--list", "v*").splitlines()
+        if _version_key(tag) < current
+    ]
+    if not candidates:
+        return ""
+    return max(candidates, key=_version_key)
+
+
+def commits_since(tag: str) -> list[tuple[str, str, str]]:
+    """``tag..HEAD`` 的提交（(短哈希, 标题, 作者)），按时间正序；无 tag 时取最近 50 条。"""
+    rev = f"{tag}..HEAD" if tag else "HEAD"
+    limit = [] if tag else ["-50"]
+    raw = git("log", "--no-merges", "--reverse", "--pretty=format:%h\x1f%s\x1f%an", *limit, rev)
+    result: list[tuple[str, str, str]] = []
+    for line in raw.splitlines():
+        parts = line.split("\x1f")
+        if len(parts) == 3 and parts[1].strip():
+            result.append((parts[0].strip(), parts[1].strip(), parts[2].strip()))
+    return result
+
+
+INSTALL_SECTION = """## 下载与安装
+
+- `*-windows-*.zip` → 解压得到 `DesktopPet.exe`，双击运行
+- `*-macos-*.zip` → 解压得到 `DesktopPet` / `DesktopPet.app`
+  （未签名：首次打开需“右键 → 打开”，或 `xattr -dr com.apple.quarantine`）
+- `*-linux-*.zip` → 解压 `chmod +x DesktopPet` 后运行
+
+各平台产物均由对应系统的 PyInstaller 构建（不能交叉编译）。
+"""
+
+
+def release_notes(version: str, previous: str, commits: list[tuple[str, str, str]]) -> str:
+    """拼出 Release 正文：本版本提交汇总（AGENTS.md 约定）+ 安装说明。"""
+    if previous:
+        title = f"## 本版本改动（v{version} 相对 {previous}，共 {len(commits)} 个提交）"
+    else:
+        title = f"## 本版本改动（v{version}，共 {len(commits)} 个提交）"
+    lines = [f"Desktop Pet v{version}", "", title, ""]
+    if commits:
+        lines.extend(f"- {subject} (`{sha}`)" for sha, subject, _author in commits)
+    else:
+        lines.append("- 本次只有版本号变更，没有其它提交")
+    lines.extend(["", INSTALL_SECTION])
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def cmd_release_notes(args: argparse.Namespace) -> int:
+    """生成 GitHub Release 正文：**本版本的提交汇总** + 各平台安装说明。"""
+    version = app_version()
+    previous = args.previous or previous_tag(version)
+    commits = commits_since(previous)
+    notes = release_notes(version, previous, commits)
+    output = Path(args.output)
+    if not output.is_absolute():
+        output = ROOT / output
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(notes, encoding="utf-8")
+    base = previous or "（没有更早的 tag）"
+    shown = output.relative_to(ROOT) if output.is_relative_to(ROOT) else output
+    print(f"==> Release 正文已生成：{shown}")
+    print(f"    v{version} 相对 {base} 共 {len(commits)} 个提交")
+    return 0
+
+
 def cmd_version(_args: argparse.Namespace) -> int:
     """打印 ``pet/__init__.py`` 里的版本号（供 CI / 本地发布使用）。"""
     print(app_version())
@@ -319,6 +404,16 @@ def build_parser() -> argparse.ArgumentParser:
     report.set_defaults(func=cmd_report)
     sub.add_parser("manifest", help="输出项目元信息（JSON）").set_defaults(func=cmd_manifest)
     sub.add_parser("version", help="打印版本号（触发 GitHub Release 用）").set_defaults(func=cmd_version)
+    notes = sub.add_parser(
+        "release-notes", help="生成 GitHub Release 正文（本版本提交汇总 + 安装说明）"
+    )
+    notes.add_argument(
+        "--output", default="dist/release-notes.md", help="写入路径（默认 dist/release-notes.md）"
+    )
+    notes.add_argument(
+        "--previous", default="", help="指定对比的旧 tag（默认自动找上一个版本）"
+    )
+    notes.set_defaults(func=cmd_release_notes)
     return parser
 
 

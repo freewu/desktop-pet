@@ -49,7 +49,7 @@ pet/
   bridge.py             本地 HTTP 接口（127.0.0.1 + access token）→ 气泡消息
   bubble.py             宠物头顶的卡通对话气泡（自绘 + 自动淡出 + 鼠标穿透）
   favicons.py           站点 favicon 抓取与缓存（市场 tab 用）
-scripts/tasks.py        just doctor / clean / report / manifest / version 的实现（仅标准库）
+scripts/tasks.py        just doctor / clean / report / manifest / version / release-notes 的实现
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
 .github/workflows/release.yml  改版本号后自动三平台打包发版
 tests/                  pytest（offscreen）
@@ -68,7 +68,9 @@ just dev        # 前台开发运行（保留控制台输出）
 just test       # pytest 离屏跑全部测试
 just clean      # 清理 build/ dist/ *.spec 与各类缓存
 just release    # PyInstaller 单文件打包 + 生成 dist/*.zip，并打印产物大小
-python scripts/tasks.py version   # 打印当前版本号（CI 用）
+just release-notes  # 预览发版正文（上个 tag..HEAD 提交汇总），写 dist/release-notes.md
+python scripts/tasks.py version          # 打印当前版本号（CI 用）
+python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提交汇总 + 安装说明）
 ```
 
 `just` 在本仓库不需要额外参数；`just test -k xxx` 可透传 pytest 参数
@@ -253,7 +255,22 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 > Linux 三个平台各构建一个单文件可执行程序，并发布到 GitHub Release `v<version>`；
 > 版本号变更必须和该版本的代码 / 文档写在同一个提交里。
 > （工作流：`.github/workflows/release.yml`）
+>
+> **规则：Release 正文 = 本版本的提交汇总。** 正文由
+> `python scripts/tasks.py release-notes` 生成：「Desktop Pet v<version>」标题 +
+> 「本版本改动（v<version> 相对 <上一个 tag>，共 N 个提交）」的提交列表
+> （短哈希 + 提交标题，按时间正序，跳过 merge 提交）+ 各平台下载安装说明。
+> **不要**手写 / 手改 Release 正文，也不要用 `generate_release_notes`
+> （GitHub 自动生成的版本不带本项目的提交汇总，两者只能留一个）。
+> 所以提交信息要把「这一版做了什么」写清楚：它会原样出现在 Release 里。
 
+- Release 正文也只有一份：`scripts/tasks.py release-notes`（`--output` 指定写入路径，
+  默认 `dist/release-notes.md`；`--previous` 可手动指定对比的旧 tag）。
+  `previous_tag()` 从 `git tag --list "v*"` 里取「版本号比当前小」的最大值，
+  **区间靠 tag 算**，所以 CI 的 `actions/checkout` 必须 `fetch-depth: 0` +
+  `fetch-tags: true`（浅克隆算不出上一个版本，正文会退化成最近 50 条提交）；
+  publish job 也要 checkout（要读 git 历史），用 `body_path` 交给
+  `softprops/action-gh-release`。
 - 打包逻辑只有一份：`scripts/build.py`。本地 `just release` 与 CI 都调它，
   避免两条命令逐步跑偏：
   - PyInstaller 参数：`--onefile --windowed --name DesktopPet`；
@@ -305,6 +322,11 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   自动跑三平台 GitHub Release（见「6. 打包发布」）。**没收到「改版本号 / 发版」
   的指令就不要动它**——常规提交只改代码与文档；收到指令时再把版本号与代码 + 文档
   写进同一个提交，不要在本机手动建 tag / Release。
+- **提交信息会变成 Release 正文**：`scripts/tasks.py release-notes` 把上一个 tag 到
+  HEAD 的提交标题逐条列进 Release（见「6. 打包发布」）。因此：
+  - 提交信息保持 `<type>: <一句话中文说明>` 并写清「做了什么」（别只写 `fix` / `update`）；
+  - 发版时把「8. 变更记录」里该版本的条目与提交内容对齐；
+  - 本地可先 `python scripts/tasks.py release-notes --output /tmp/notes.md` 预览正文。
 - 版本号在两处露脸（方便用户自查是不是最新版）：托盘提示文字与托盘菜单最底部
   「桌面宠物 v<version>」、设置页左下角那行灰色小字（悬停显示日志文件路径）。
 - 设置页「市场」tab 直接遍历 `pet.importers.market_sites()`，卡片内容来自每个插件的
@@ -330,7 +352,12 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 
 ## 8. 变更记录
 
-### 未发版（等指令再改版本号）
+### 0.6.0（市场 + 本地接口 + 动作指令 + Release 正文自动化）
+
+Release 正文改为「本版本提交汇总」：`scripts/tasks.py release-notes` 生成
+（上一个 tag..HEAD 的提交标题 + 安装说明），工作流用 `body_path` 提交给
+`action-gh-release`，不再手写正文、不再用 `generate_release_notes`。
+
 
 - 设置页新增「交互」tab（tab 顺序：宠物 / 市场 / 基本 / 交互 / 信息）：
   启用本地 HTTP 接口、监听端口（1024–65535，默认 8765）、access token

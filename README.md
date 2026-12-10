@@ -64,6 +64,7 @@ just env      # 创建 .venv 并安装运行 + 开发依赖
 just dev      # 开发运行（前台，保留日志）
 just test     # pytest（离屏，无窗口）
 just release  # 打包单文件可执行程序到 dist/（同时生成 zip）
+just release-notes  # 预览发版正文（本版本提交汇总，CI 发版时用同一份脚本）
 just clean    # 清理 build/ dist/ *.spec 与各类缓存
 ```
 
@@ -80,6 +81,7 @@ Windows 也可以直接双击 `run.bat` 或执行 `run.ps1`（用 `pythonw` 启�
 | `just test [args]` | 运行 pytest，参数原样透传（如 `just test -k library`） |
 | `just clean` | 删除构建产物与缓存 |
 | `just release` | 用 `scripts/build.py` 打包当前平台的单文件，并生成 `dist/*.zip` |
+| `just release-notes` | 预览 GitHub Release 正文（上个 tag..HEAD 的提交汇总 + 安装说明），写到 `dist/release-notes.md` |
 
 justfile 在 Windows 上用 PowerShell、macOS / Linux 上用 bash 执行，命令只调用跨平台工具，
 因此三个平台的行为一致。
@@ -113,7 +115,7 @@ pet/
     codexpets_net.py   codex-pets.net（hash 路由 SPA + /api/pets/<slug>）
     codexpets_org.py   codexpets.org（/pets/<slug>/pet.json 标准包）
     petdex.py          petdex.dev（宠物页 JSON-LD + assets.petdex.dev 图集）
-scripts/tasks.py       just doctor / clean / report / version 的实现（仅标准库）
+scripts/tasks.py       just doctor / clean / report / version / release-notes 的实现（仅标准库）
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
 .github/workflows/release.yml  改版本号后三平台自动打包发版
 tests/                 pytest，offscreen 后端
@@ -211,7 +213,7 @@ curl -X POST http://127.0.0.1:8765/say \
      -d '{"text": "半透明气泡", "color": "#222222", "opacity": 0.45}'
 
 # 4) 纯文本 body（不想写 JSON 时）
-curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: <token>" -d "喝水时间到"
+curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: fd9230c673998add56b67cbddd84ecb9" -d "喝水时间到"
 
 # 响应
 {"ok": true}
@@ -270,7 +272,7 @@ curl "http://127.0.0.1:8765/action?action=waving&loop=1" -H "X-Access-Token: <to
 ```bash
 curl http://127.0.0.1:8765/health
 
-{"ok": true, "app": "DesktopPet", "version": "0.5.0",
+{"ok": true, "app": "DesktopPet", "version": "0.6.0",
  "endpoints": ["POST /say", "POST /action"], "actions": ["idle", "waving", ...]}
 ```
 
@@ -328,6 +330,14 @@ curl http://127.0.0.1:8765/health
 会自动在 Windows / macOS / Linux 三个平台构建单文件，并发布到
 [GitHub Releases](https://github.com/freewu/desktop-pet/releases)（tag `v<version>`）**。
 同一版本号已发布过则跳过（幂等）；要重发需先删掉对应 Release 与 tag。
+
+Release 正文不是手写的：`python scripts/tasks.py release-notes` 会把**上一个 tag 到
+HEAD 的提交标题**逐条列出来（短哈希 + 标题，按时间正序），再加上各平台的下载安装说明，
+CI 用 `body_path` 交 `action-gh-release`。想先看效果就在本地跑：
+
+```bash
+python scripts/tasks.py release-notes --output /tmp/notes.md && cat /tmp/notes.md
+```
 
 图标说明：
 

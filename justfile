@@ -66,6 +66,11 @@ clean:
 
 # ───────────────────────────── 发布 ─────────────────────────────
 
+# 生成 GitHub Release 正文（上一个 tag..HEAD 的提交汇总 + 安装说明，仅预览不发布）
+release-notes:
+    @{{ bootstrap_python }} scripts/tasks.py release-notes
+    @echo "==> 正文已写入 dist/release-notes.md（发版时 CI 会用同一份脚本生成）"
+
 # 打包单个可执行文件 + zip（各平台分别构建本平台产物；CI 也用同一脚本）
 release:
     @{{ python }} scripts/build.py
