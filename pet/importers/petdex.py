@@ -121,6 +121,10 @@ class PetDex(PetSource):
     """petdex.dev：宠物页 JSON-LD → CDN 上的 ``sprite.webp``。"""
 
     name = "Petdex"
+    title = "PetDex"
+    home = SITE_ORIGIN
+    accent = "#f59e0b"
+    blurb = "宠物图鉴站，页面用 JSON-LD 描述宠物，图集走自有 CDN。"
     hosts = SITE_HOSTS
     example = "https://petdex.dev/pets/deepseek"
     accepts_bare_slug = False

@@ -89,6 +89,10 @@ class CodexPetsNet(PetSource):
     """codex-pets.net：hash 路由详情页 + ``/api/pets/<slug>`` JSON。"""
 
     name = "Codex Pets"
+    title = "Codex Pets"
+    home = SITE_ORIGIN
+    accent = "#a855f7"
+    blurb = "社区投稿型站点，按 slug 提供宠物详情接口（hash 路由）。"
     hosts = SITE_HOSTS
     example = "https://codex-pets.net/#/pets/shockwave-tfp-04-worn-metal"
     accepts_bare_slug = False

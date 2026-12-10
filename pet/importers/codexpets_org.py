@@ -70,6 +70,10 @@ class CodexPetsOrg(PetSource):
     """codexpets.org：``/pets/<slug>/pet.json`` + ``/pets/<slug>/spritesheet.webp``。"""
 
     name = "Codex Pets"
+    title = "CodexPets"
+    home = SITE_ORIGIN
+    accent = "#22c55e"
+    blurb = "宠物以标准包发布（pet.json + 图集），元信息最完整。"
     hosts = SITE_HOSTS
     example = "https://codexpets.org/pets/otterumells"
     accepts_bare_slug = False

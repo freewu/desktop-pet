@@ -99,6 +99,11 @@ def supported_hosts() -> tuple[str, ...]:
     return tuple(hosts)
 
 
+def market_sites() -> tuple[PetSource, ...]:
+    """设置页「市场」tab 要展示的站点（按 :data:`SOURCES` 顺序）。"""
+    return tuple(source for source in SOURCES if source.market_home())
+
+
 def sites_hint() -> str:
     """给用户看的一句话：「Pets Codex（petscodex.com）、Codex Pets（codexpets.org）…」。"""
     return "、".join(source.label() for source in SOURCES)

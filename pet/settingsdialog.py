@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -53,7 +53,7 @@ from .config import (
     pets_dir,
     set_autostart,
 )
-from .importers import can_import, example_links, sites_hint
+from .importers import can_import, example_links, market_sites, sites_hint
 from .library import PetLibrary
 from .logs import get_logger, log_file
 from .package import PetError, PetPackage
@@ -115,6 +115,14 @@ QPushButton#step {
 }
 QPushButton#step:hover { background: #3a4453; }
 QLabel#version { color: #6b7280; font-size: 12px; }
+QFrame#siteCard {
+    background: #262b33; border: 1px solid #333a44; border-radius: 12px;
+}
+QFrame#siteCard:hover { background: #2c3541; border-color: #4a5666; }
+QLabel#siteTitle { font-size: 15px; font-weight: 600; }
+QLabel#siteHost { color: #8b95a5; font-size: 12px; }
+QLabel#siteBlurb { color: #b9c2d0; }
+QLabel#siteLink { font-size: 12px; }
 QLabel#hint { color: #6b7280; font-size: 12px; }
 QLabel#infoTitle { font-size: 17px; font-weight: 600; }
 QLabel#infoText { color: #b9c2d0; }
@@ -240,6 +248,82 @@ class FlowLayout(QLayout):
             x += hint.width() + self._spacing
             line_height = max(line_height, hint.height())
         return y + line_height - rect.y() + margins.bottom()
+
+
+def site_icon(letter: str, color: str, size: int = 40) -> QPixmap:
+    """画站点图标：圆角方块 + 首字母（不联网，也不依赖站点 favicon）。"""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setPen(Qt.PenStyle.NoPen)
+    r, g, b = _rgb(color)
+    painter.setBrush(QColor(r, g, b, 46))
+    painter.drawRoundedRect(0, 0, size, size, size * 0.3, size * 0.3)
+    painter.setBrush(QColor(color))
+    painter.drawRoundedRect(size * 0.06, size * 0.06, size * 0.88, size * 0.88, size * 0.26, size * 0.26)
+    font = painter.font()
+    font.setBold(True)
+    font.setPixelSize(int(size * 0.52))
+    painter.setFont(font)
+    painter.setPen(QColor("#10141a"))
+    painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, letter.upper()[:1])
+    painter.end()
+    return pixmap
+
+
+class SiteCard(QFrame):
+    """「市场」里的一个站点卡片：图标 + 名字 + 域名，点一下就打开站点。"""
+
+    def __init__(self, source, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("siteCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(f"在浏览器里打开 {source.market_home()}")
+        self.url = source.market_home()
+        self.source = source
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(6)
+
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        self.icon_label = QLabel()
+        self.icon_label.setPixmap(site_icon(source.market_title(), source.accent, 38))
+        self.icon_label.setFixedSize(38, 38)
+        head.addWidget(self.icon_label)
+
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        self.title_label = QLabel(source.market_title())
+        self.title_label.setObjectName("siteTitle")
+        text.addWidget(self.title_label)
+        self.host_label = QLabel(source.market_host())
+        self.host_label.setObjectName("siteHost")
+        text.addWidget(self.host_label)
+        head.addLayout(text, 1)
+        layout.addLayout(head)
+
+        self.blurb_label = QLabel(source.blurb)
+        self.blurb_label.setObjectName("siteBlurb")
+        self.blurb_label.setWordWrap(True)
+        self.blurb_label.setMinimumHeight(34)
+        layout.addWidget(self.blurb_label)
+
+        hint = QLabel("打开站点 ↗")
+        hint.setObjectName("siteLink")
+        hint.setStyleSheet(f"color: {source.accent};")
+        layout.addWidget(hint)
+
+    def open_site(self) -> None:
+        if self.url:
+            QDesktopServices.openUrl(QUrl(self.url))
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt 命名
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.open_site()
+        super().mouseReleaseEvent(event)
 
 
 class PetPreview(QWidget):
@@ -378,9 +462,11 @@ class SettingsDialog(QDialog):
 
         self.tabs = QTabWidget()
         self.pets_page = self._build_pets_tab()
+        self.market_page = self._build_market_tab()
         self.basic_page = self._build_basic_tab()
         self.info_page = self._build_info_tab()
         self.tabs.addTab(self.pets_page, "宠物")
+        self.tabs.addTab(self.market_page, "市场")
         self.tabs.addTab(self.basic_page, "基本")
         self.tabs.addTab(self.info_page, "信息")
         root.addWidget(self.tabs, 1)
@@ -499,6 +585,49 @@ class SettingsDialog(QDialog):
         )
         self.desc_label.setMinimumHeight(self.fontMetrics().lineSpacing() * 3)
         right.addWidget(self.desc_label)
+        return page
+
+    # -- tab：市场 -----------------------------------------------------
+    def _build_market_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
+
+        title = QLabel("宠物市场")
+        title.setObjectName("infoTitle")
+        layout.addWidget(title)
+
+        hint = QLabel(
+            "点下面的卡片会在浏览器里打开对应站点；找到喜欢的宠物后复制宠物页链接，"
+            "回到「宠物 → 导入… → 从链接导入…」粘贴即可安装。"
+        )
+        hint.setObjectName("infoText")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        layout.addSpacing(4)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(12)
+        self.site_cards: list[SiteCard] = []
+        for index, source in enumerate(market_sites()):
+            card = SiteCard(source, page)
+            self.site_cards.append(card)
+            grid.addWidget(card, index // 2, index % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        layout.addLayout(grid)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        import_button = QPushButton("从链接导入…")
+        import_button.setObjectName("primary")
+        import_button.clicked.connect(self._on_import_url)
+        actions.addWidget(import_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+        layout.addStretch(1)
         return page
 
     # -- tab：基本 -----------------------------------------------------

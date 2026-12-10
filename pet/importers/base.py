@@ -104,6 +104,14 @@ class PetSource:
 
     #: 展示用的站点名字，例如 ``"Pets Codex"``。
     name: str = ""
+    #: 设置页「市场」tab 里的短名字（同名的站点靠它区分）。
+    title: str = ""
+    #: 站点主页（点市场卡片 / 图标时跳转）。
+    home: str = ""
+    #: 市场卡片的强调色 ``#rrggbb``（画图标底色用）。
+    accent: str = "#3d7cf4"
+    #: 市场卡片上的一句话介绍。
+    blurb: str = ""
     #: 认领的域名（小写，`www.` 变体可一起列上）。
     hosts: frozenset[str] = frozenset()
     #: 给用户看的链接示例。
@@ -120,6 +128,27 @@ class PetSource:
         if not host:
             return False
         return host in self.hosts or host.removeprefix("www.") in self.hosts
+
+    def market_title(self) -> str:
+        """市场用的短名字：没配 ``title`` 时退回 ``name`` 或首个域名。"""
+        if self.title:
+            return self.title
+        if self.name:
+            return self.name
+        hosts = sorted(h for h in self.hosts if not h.startswith("www."))
+        return hosts[0] if hosts else "宠物站"
+
+    def market_home(self) -> str:
+        """市场卡片点开后的地址：没配 ``home`` 时用 ``https://<首个域名>``。"""
+        if self.home:
+            return self.home
+        hosts = sorted(h for h in self.hosts if not h.startswith("www."))
+        return f"https://{hosts[0]}" if hosts else ""
+
+    def market_host(self) -> str:
+        """市场卡片上显示的域名（去掉 ``www.``）。"""
+        hosts = sorted(h for h in self.hosts if not h.startswith("www."))
+        return hosts[0] if hosts else ""
 
     def label(self) -> str:
         """``"Pets Codex（petscodex.com）"`` 这样的展示名。"""

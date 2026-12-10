@@ -226,7 +226,7 @@ def test_size_step_buttons_stop_at_bounds(controller):
     assert dialog.size_plus.isEnabled()
 
 
-def test_settings_split_into_three_tabs(controller):
+def test_settings_split_into_tabs(controller):
     from PySide6.QtWidgets import QPushButton
 
     controller.open_settings()
@@ -234,6 +234,7 @@ def test_settings_split_into_three_tabs(controller):
 
     assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
         "宠物",
+        "市场",
         "基本",
         "信息",
     ]
@@ -260,6 +261,55 @@ def test_settings_split_into_three_tabs(controller):
     # 信息页只有说明与按钮
     buttons = [b.text() for b in dialog.info_page.findChildren(QPushButton)]
     assert "项目主页" in buttons and "反馈问题…" in buttons
+
+
+def test_market_tab_lists_supported_sites(controller):
+    from pet.importers import market_sites
+
+    controller.open_settings()
+    dialog = controller._dialog
+
+    sites = market_sites()
+    assert len(sites) == 4
+    assert len(dialog.site_cards) == len(sites)
+    for card, source in zip(dialog.site_cards, sites):
+        assert card.title_label.text() == source.market_title()
+        assert card.host_label.text() == source.market_host()
+        assert card.url == source.market_home()
+        assert card.blurb_label.text() == source.blurb
+        # 图标不是空的（本地画的字母徽标）
+        assert not card.icon_label.pixmap().isNull()
+
+    hosts = {card.host_label.text() for card in dialog.site_cards}
+    assert hosts == {"petscodex.com", "codex-pets.net", "codexpets.org", "petdex.dev"}
+
+
+def test_market_cards_open_site(controller):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtTest import QTest
+    from PySide6.QtCore import Qt
+
+    controller.open_settings()
+    dialog = controller._dialog
+
+    opened: list[str] = []
+    original = QDesktopServices.openUrl
+    QDesktopServices.openUrl = lambda url: opened.append(url.toString()) or True
+    try:
+        for card in dialog.site_cards:
+            QTest.mouseClick(card, Qt.MouseButton.LeftButton)
+    finally:
+        QDesktopServices.openUrl = original
+
+    assert opened == [card.url for card in dialog.site_cards]
+
+
+def test_market_tab_can_start_link_import(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+    buttons = [b.text() for b in dialog.market_page.findChildren(type(dialog.ok_button))]
+    assert "从链接导入…" in buttons
 
 
 def test_info_tab_lists_project_author_and_issue(controller):

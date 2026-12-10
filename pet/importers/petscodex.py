@@ -116,6 +116,10 @@ class PetsCodex(PetSource):
     """petscodex.com：服务端渲染的详情页 + 固定图集接口。"""
 
     name = "Pets Codex"
+    title = "Pets Codex"
+    home = SITE_ORIGIN
+    accent = "#3d7cf4"
+    blurb = "老牌 Codex 宠物站，宠物数量多、更新勤，详情页直接给图集。"
     hosts = SITE_HOSTS
     example = "https://petscodex.com/pets/cozy-roco-abu"
     accepts_bare_slug = True
