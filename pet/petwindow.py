@@ -25,6 +25,9 @@ class PetWindow(QWidget):
     settingsRequested = Signal()
     petResized = Signal(int)
     positionChanged = Signal()
+    # 窗口每移动一次就发（拖拽 / 散步的每一步），给气泡这类「跟随」用；
+    # 刻意和 positionChanged 分开：那个会写配置，不能每像素都发。
+    moved = Signal()
     hiddenByUser = Signal()
 
     def __init__(self, pet_height: int, always_on_top: bool = True, parent: QWidget | None = None):
@@ -323,6 +326,10 @@ class PetWindow(QWidget):
             self.play(DEFAULT_STATE, loop=True)
         self.positionChanged.emit()
         self._schedule_ambient()
+
+    def moveEvent(self, event) -> None:  # noqa: N802 - Qt 命名
+        super().moveEvent(event)
+        self.moved.emit()
 
     # -- 绘制 ---------------------------------------------------------
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt 命名

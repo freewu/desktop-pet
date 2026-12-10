@@ -719,10 +719,75 @@ def test_bubble_follows_pet_window(controller, qapp):
     controller._on_bubble_preview("跟着我走")
     first = controller.bubble.geometry().topLeft()
     controller.window.move(controller.window.x() + 80, controller.window.y())
-    # 拖拽 / 散步结束时宠物窗口会发 positionChanged，气泡据此重新摆放
-    controller.window.positionChanged.emit()
+    # 窗口每移动一次（拖拽 / 散步的每一步）都会发 moved，气泡据此重新摆放
     qapp.processEvents()
     moved = controller.bubble.geometry().topLeft()
     assert moved != first
     assert moved.x() - first.x() == 80
+    controller.bubble.hide_now()
+
+
+def test_interaction_tab_has_bubble_style_controls(controller):
+    from pet.config import DEFAULT_BUBBLE_BG, DEFAULT_BUBBLE_OPACITY
+
+    controller.open_settings()
+    dialog = controller._dialog
+
+    assert dialog.bubble_color.property("color") == DEFAULT_BUBBLE_BG
+    assert dialog.bubble_opacity.value() == DEFAULT_BUBBLE_OPACITY
+
+    dialog.bubble_opacity.setValue(55)
+    settings = dialog.result_settings()
+    assert settings.bubble_opacity == 55
+    assert settings.bubble_bg == DEFAULT_BUBBLE_BG
+
+    dialog._paint_bubble_color("#1e90ff")
+    settings = dialog.result_settings()
+    assert settings.bubble_bg == "#1E90FF"
+
+
+def test_bubble_style_preview_is_live_and_rolls_back(controller):
+    from pet.config import DEFAULT_BUBBLE_BG, DEFAULT_BUBBLE_OPACITY
+
+    controller.open_settings()
+    dialog = controller._dialog
+
+    dialog._paint_bubble_color("#123456")
+    dialog.bubble_opacity.setValue(40)
+    # 立刻作用在气泡上（还没点确定，配置没变）
+    assert controller.bubble.background == "#123456"
+    assert controller.bubble.opacity_percent == 40
+    assert controller.settings.bubble_bg == DEFAULT_BUBBLE_BG
+
+    # 取消 / 直接关闭 → 回到配置里的样式
+    dialog.reject()
+    assert controller.bubble.background == DEFAULT_BUBBLE_BG
+    assert controller.bubble.opacity_percent == DEFAULT_BUBBLE_OPACITY
+
+
+def test_bubble_follows_pet_while_walking(controller, qapp):
+    """散步时窗口每走一步都发 moved，气泡要一路跟着（不能停在原地）。"""
+    from PySide6.QtCore import QRect
+
+    controller.window.show()
+    controller.window.move(200, 200)
+    qapp.processEvents()
+    controller.bubble.show_message("散步中", 10, QRect(200, 200, 168, 168))
+    start = controller.bubble.geometry().topLeft()
+
+    for _ in range(8):
+        controller.window._walk_direction = 1
+        controller.window._walk_remaining = 10
+        controller.window._walk_step()
+        qapp.processEvents()
+        # 每一步都要跟住：气泡中心与宠物中心保持一致
+        assert (
+            abs(
+                controller.bubble.geometry().center().x()
+                - controller.window.frameGeometry().center().x()
+            )
+            <= 2
+        )
+
+    assert controller.bubble.geometry().topLeft().x() > start.x()
     controller.bubble.hide_now()

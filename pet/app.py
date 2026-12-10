@@ -40,7 +40,8 @@ class PetApplication(QObject):
         self.window.petResized.connect(self._on_pet_resized)
         self.window.petResized.connect(lambda *_: self._reposition_bubble())
         self.window.positionChanged.connect(self._remember_position)
-        self.window.positionChanged.connect(self._reposition_bubble)
+        # 散步 / 拖拽的每一步都会发 moved（positionChanged 只在松手时发，且会写配置）
+        self.window.moved.connect(self._reposition_bubble)
         self.window.hiddenByUser.connect(self._on_window_hidden)
 
         self.tray = PetTray(self.library)
@@ -52,6 +53,7 @@ class PetApplication(QObject):
 
         # 宠物头顶的对话气泡（本地接口 / 预览按钮共用）
         self.bubble = SpeechBubble()
+        self._apply_bubble_style()
         self._bridge: BridgeServer | None = None
         self._bridge_status = ""
 
@@ -178,6 +180,14 @@ class PetApplication(QObject):
             bridge.stop()
             bridge.deleteLater()
 
+    def _on_bubble_style_preview(self, background: str, opacity: int) -> None:
+        """设置页调气泡颜色 / 透明度：立刻生效（不写配置）。"""
+        self.bubble.set_style(background, opacity)
+
+    def _apply_bubble_style(self) -> None:
+        """把配置里的底色 / 不透明度同步给气泡。"""
+        self.bubble.set_style(self.settings.bubble_bg, self.settings.bubble_opacity)
+
     def _on_bridge_message(self, text: str, seconds: int) -> None:
         geometry = self._pet_geometry()
         if geometry is None:
@@ -229,6 +239,7 @@ class PetApplication(QObject):
         dialog = SettingsDialog(self.library, self.settings, bridge_status=self._bridge_status)
         dialog.accepted.connect(lambda: self.apply_settings(dialog.result_settings()))
         dialog.bubblePreview.connect(self._on_bubble_preview)
+        dialog.bubbleStylePreview.connect(self._on_bubble_style_preview)
         dialog.petChanged.connect(self._on_pet_changed)
         dialog.heightPreviewed.connect(self._on_height_previewed)
         dialog.finished.connect(self._on_dialog_finished)
@@ -261,6 +272,8 @@ class PetApplication(QObject):
             self.window.set_pet_height(self._preview_base_height)
             self.window.ensure_on_screen()
         self._preview_base_height = None
+        # 气泡颜色 / 透明度也是预览；取消或直接关闭时按配置回滚
+        self._apply_bubble_style()
         if self._dialog is not None:
             self._dialog.deleteLater()
             self._dialog = None
@@ -274,6 +287,7 @@ class PetApplication(QObject):
         self.window.set_always_on_top(new_settings.always_on_top)
         self.window.set_wander(new_settings.wander)
         self.window.set_click_through(new_settings.click_through)
+        self._apply_bubble_style()
         self.window.ensure_on_screen()
         self.window.show()
 

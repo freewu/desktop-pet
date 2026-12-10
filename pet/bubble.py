@@ -1,7 +1,7 @@
-"""宠物头顶的卡通对话气泡：圆角白底 + 小尾巴，自动淡出。
+"""宠物头顶的卡通对话气泡：圆角底色 + 小尾巴，自动淡出。
 
 窗口本身无边框、透明、不抢焦点、**鼠标穿透**（点了就落到桌面上，
-不会挡住宠物或别的窗口）。
+不会挡住宠物或别的窗口）。底色与不透明度可在设置页「交互」里调整。
 """
 
 from __future__ import annotations
@@ -44,6 +44,37 @@ MIN_TEXT_WIDTH = 60
 #: 气泡尾巴的宽度。
 TAIL_WIDTH = 22
 
+#: 边框宽度（自绘用）。
+BORDER = 1.5
+
+#: 默认底色与不透明度（百分比）。
+DEFAULT_BG = "#FFFFFF"
+DEFAULT_OPACITY = 96
+
+#: 底色不透明度可调范围（百分比）。
+MIN_OPACITY = 30
+MAX_OPACITY = 100
+
+
+def normalize_color(value: str, fallback: str = DEFAULT_BG) -> str:
+    """把任意字符串收敛成 ``#RRGGBB``（认不出来就用 fallback）。"""
+    color = QColor(str(value or "").strip())
+    if not color.isValid():
+        return fallback
+    return color.name(QColor.NameFormat.HexRgb).upper()
+
+
+def clamp_opacity(value: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_OPACITY
+    return max(MIN_OPACITY, min(MAX_OPACITY, number))
+
+
+def _luminance(color: QColor) -> float:
+    return 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue()
+
 
 class SpeechBubble(QWidget):
     """显示一行 / 多行文字的卡通气泡，``show_message()`` 后自动消失。"""
@@ -69,8 +100,10 @@ class SpeechBubble(QWidget):
         self.setGraphicsEffect(shadow)
 
         self._text = ""
-        self._lines: list[str] = []
         self._anchor: QRect | None = None
+        self._bg = QColor(DEFAULT_BG)
+        self._opacity = DEFAULT_OPACITY
+        self._text_flags = int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft)
 
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
@@ -84,14 +117,27 @@ class SpeechBubble(QWidget):
         self._font = QFont()
         self._font.setPointSizeF(max(9.0, self._font.pointSizeF()))
 
+    # -- 外观 ---------------------------------------------------------
+    @property
+    def background(self) -> str:
+        return self._bg.name(QColor.NameFormat.HexRgb).upper()
+
+    @property
+    def opacity_percent(self) -> int:
+        return self._opacity
+
+    def set_style(self, background: str | None = None, opacity: int | None = None) -> None:
+        """设置底色与不透明度（百分比）；正在显示的气泡会立刻重绘。"""
+        if background is not None:
+            self._bg = QColor(normalize_color(background))
+        if opacity is not None:
+            self._opacity = clamp_opacity(opacity)
+        self.update()
+
     # -- 对外接口 -----------------------------------------------------
     @property
     def text(self) -> str:
         return self._text
-
-    @property
-    def lines(self) -> list[str]:
-        return list(self._lines)
 
     def show_message(self, text: str, seconds: float = 6.0, anchor: QRect | None = None) -> None:
         """显示气泡；``anchor`` 是宠物窗口的几何（气泡会摆在它正上方）。"""
@@ -129,32 +175,39 @@ class SpeechBubble(QWidget):
         self._fade.stop()
         self.hide()
 
-    # -- 内部 ---------------------------------------------------------
-    def _on_fade_finished(self) -> None:
-        if self.windowOpacity() <= 0.01:
-            self.hide()
-            self.setWindowOpacity(1.0)
+    # -- 排版 ---------------------------------------------------------
+    def text_area(self) -> QRect:
+        """真正画文字的矩形（去掉边框、留白和尾巴）。"""
+        body = QRectF(self.rect()).adjusted(BORDER, BORDER, -BORDER, -(TAIL_HEIGHT + BORDER))
+        return body.adjusted(PADDING_X, PADDING_Y, -PADDING_X, -PADDING_Y).toAlignedRect()
+
+    def _measure(self, width: int) -> tuple[int, int]:
+        """按给定文字区宽度算出（需要的宽度, 需要的高度）。"""
+        metrics = QFontMetrics(self._font)
+        rect = metrics.boundingRect(
+            QRect(0, 0, width, 100_000), self._text_flags, self._text
+        )
+        return rect.width(), max(metrics.lineSpacing(), rect.height())
 
     def _layout_text(self) -> None:
         metrics = QFontMetrics(self._font)
-        max_width = min(MAX_TEXT_WIDTH, metrics.horizontalAdvance("字") * 26)
-        rect = metrics.boundingRect(
-            QRect(0, 0, max_width, 10_000),
-            int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft),
-            self._text,
-        )
-        text_width = max(MIN_TEXT_WIDTH, min(max_width, rect.width()))
-        # 用固定宽度再排一次，拿到实际行数与高度（中英文混排都稳妥）
-        final = metrics.boundingRect(
-            QRect(0, 0, text_width, 10_000),
-            int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft),
-            self._text,
-        )
-        self._lines = []
-        line_height = metrics.lineSpacing()
+        max_width = max(MIN_TEXT_WIDTH, min(MAX_TEXT_WIDTH, metrics.horizontalAdvance("字") * 26))
+        # 先按「词换行」量一遍；单个超长单词（URL、英文长串）会把宽度撑爆，
+        # 这时改用「任意字符换行」，否则文字会被裁掉。
+        # 注意每次都从 WordWrap 开始判断（不能沿用上一次的 flags，否则会漏判）。
+        align = int(Qt.AlignmentFlag.AlignLeft)
+        self._text_flags = int(Qt.TextFlag.TextWordWrap) | align
+        need_width, _need_height = self._measure(max_width)
+        if need_width > max_width:
+            self._text_flags = int(Qt.TextFlag.TextWrapAnywhere) | align
+            need_width, _need_height = self._measure(max_width)
+        text_width = max(MIN_TEXT_WIDTH, min(max_width, need_width))
+        # 宽度定下来后重量一次高度，保证最后一行的行距也算进去
+        _width, need_height = self._measure(text_width)
+        # +2 给边框和字体抗锯齿留一点余量，避免最后一行被切掉一像素
         self.resize(
-            text_width + PADDING_X * 2,
-            max(line_height, final.height()) + PADDING_Y * 2 + TAIL_HEIGHT,
+            text_width + PADDING_X * 2 + int(BORDER * 2),
+            need_height + PADDING_Y * 2 + TAIL_HEIGHT + int(BORDER * 2) + 2,
         )
         self.update()
 
@@ -171,15 +224,34 @@ class SpeechBubble(QWidget):
         return QPoint(x, y)
 
     # -- 绘制 ---------------------------------------------------------
+    def _body_color(self) -> QColor:
+        color = QColor(self._bg)
+        color.setAlpha(int(round(255 * self._opacity / 100)))
+        return color
+
+    def _border_color(self) -> QColor:
+        dark = _luminance(self._bg) < 128
+        color = QColor(255, 255, 255) if dark else QColor(0, 0, 0)
+        color.setAlpha(52 if dark else 56)
+        return color
+
+    def _text_color(self) -> QColor:
+        return QColor(24, 28, 36) if _luminance(self._bg) >= 140 else QColor(246, 248, 252)
+
+    def _on_fade_finished(self) -> None:
+        if self.windowOpacity() <= 0.01:
+            self.hide()
+            self.setWindowOpacity(1.0)
+
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt 命名
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
-        body = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -(TAIL_HEIGHT + 1.5))
+        body = QRectF(self.rect()).adjusted(BORDER, BORDER, -BORDER, -(TAIL_HEIGHT + BORDER))
         path = QPainterPath()
         path.addRoundedRect(body, 14, 14)
-        # 尾巴：底边中间向下的小三角，圆角用不到，直接连线
+        # 尾巴：底边中间向下的小三角
         center = body.center().x()
         tail = QPainterPath()
         tail.moveTo(center - TAIL_WIDTH / 2, body.bottom() - 1)
@@ -188,15 +260,16 @@ class SpeechBubble(QWidget):
         tail.closeSubpath()
         path = path.united(tail)
 
-        painter.setPen(QPen(QColor(196, 204, 216), 1.4))
-        painter.setBrush(QColor(255, 255, 255, 246))
+        painter.setPen(QPen(self._border_color(), BORDER))
+        painter.setBrush(self._body_color())
         painter.drawPath(path)
 
-        painter.setPen(QColor(32, 38, 48))
+        painter.setPen(self._text_color())
         painter.setFont(self._font)
+        area = self.text_area()
         painter.drawText(
-            body.adjusted(PADDING_X, PADDING_Y, -PADDING_X, -PADDING_Y),
-            int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            area,
+            self._text_flags | int(Qt.AlignmentFlag.AlignVCenter),
             self._text,
         )
         painter.end()

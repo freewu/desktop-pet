@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QRect
 from PySide6.QtTest import QTest
 
-from pet.bubble import MAX_TEXT_WIDTH, PADDING_X, SpeechBubble
+from pet.bubble import BORDER, MAX_TEXT_WIDTH, PADDING_X, SpeechBubble
 
 
 def _anchor(x: int = 400, y: int = 500, w: int = 168, h: int = 168) -> QRect:
@@ -43,7 +43,7 @@ def test_bubble_sits_above_anchor(qapp):
 def test_bubble_wraps_long_text(qapp):
     bubble = SpeechBubble()
     bubble.show_message("这是一段很长很长的消息，" * 6, 5, _anchor())
-    assert bubble.width() <= MAX_TEXT_WIDTH + PADDING_X * 2
+    assert bubble.width() <= MAX_TEXT_WIDTH + PADDING_X * 2 + int(BORDER * 2)
     # 换行后高度明显高于单行
     bubble.show_message("短", 5, _anchor())
     single = bubble.height()
@@ -89,4 +89,74 @@ def test_bubble_clamped_on_screen(qapp):
     bubble.show_message("clamp", 5, QRect(area.left(), area.top(), 40, 40))
     assert bubble.geometry().left() >= area.left()
     assert bubble.geometry().top() >= area.top()
+    bubble.hide_now()
+
+
+def test_bubble_text_is_not_clipped(qapp):
+    """各种长度的文字都要完整放进文字区（曾经因为少算一次行距被切掉一行）。"""
+    from PySide6.QtGui import QFontMetrics
+
+    bubble = SpeechBubble()
+    samples = [
+        "你好",
+        "构建完成 ✅",
+        "这是一段很长很长的消息，" * 6,
+        "长" * 500,
+        "a" * 200,  # 单个超长单词：必须按任意字符换行，否则横向被裁
+        "https://example.com/" + "x" * 120,
+        "第一行\n第二行\n第三行",
+    ]
+    for text in samples:
+        bubble.show_message(text, 5)
+        area = bubble.text_area()
+        needed = QFontMetrics(bubble._font).boundingRect(
+            0, 0, area.width(), 100_000, bubble._text_flags, text
+        )
+        assert needed.width() <= area.width(), text[:16]
+        assert needed.height() <= area.height(), text[:16]
+    bubble.hide_now()
+
+
+def test_bubble_background_and_opacity_are_adjustable(qapp):
+    bubble = SpeechBubble()
+    bubble.set_style("#1e90ff", 40)
+    assert bubble.background == "#1E90FF"
+    assert bubble.opacity_percent == 40
+    assert bubble._body_color().alpha() == 102  # 40% → 102
+
+    # 深色底自动换成浅色文字，保证可读
+    assert bubble._text_color().lightness() > 200
+    bubble.set_style("#ffffff", 100)
+    assert bubble._text_color().lightness() < 80
+    bubble.hide_now()
+
+
+def test_bubble_style_values_are_sanitized(qapp):
+    from pet.bubble import DEFAULT_OPACITY, MAX_OPACITY, MIN_OPACITY
+
+    bubble = SpeechBubble()
+    bubble.set_style("not-a-color", 500)
+    assert bubble.background == "#FFFFFF"
+    assert bubble.opacity_percent == MAX_OPACITY
+    bubble.set_style(None, 1)
+    assert bubble.opacity_percent == MIN_OPACITY
+    bubble.set_style(None, None)
+    assert bubble.opacity_percent == MIN_OPACITY
+    bubble.set_style("#ABC", DEFAULT_OPACITY)
+    assert bubble.background == "#AABBCC"  # Qt 的 #ABC 简写补全
+    bubble.hide_now()
+
+
+def test_bubble_paints_selected_background(qapp):
+    from PySide6.QtGui import QColor
+
+    bubble = SpeechBubble()
+    bubble.set_style("#1e90ff", 100)
+    bubble.show_message("颜色", 5, _anchor(200, 300))
+    image = bubble.grab().toImage()
+    # 取气泡内部靠左上的背景区（远离文字与阴影）
+    sample = image.pixelColor(6, 10)
+    assert abs(sample.blue() - 0xFF) <= 24
+    assert sample.blue() > sample.red()
+    assert sample.alpha() > 200
     bubble.hide_now()

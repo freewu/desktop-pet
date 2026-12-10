@@ -163,10 +163,19 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   - 线程：`ThreadingHTTPServer` 跑在守护线程里，收到消息只 `emit messageReceived(str, int)`；
     窗口操作（气泡）在主线程。`stop()` 走 `shutdown()` + `server_close()` + `join(5)`。
   - 气泡是独立的 `Qt.Tool` 窗口：无边框、透明、置顶、`WA_ShowWithoutActivating` +
-    `WA_TransparentForMouseEvents` + `NoFocus`，所以不抢焦点也不挡点击；白底圆角 + 尾巴自绘，
-    位置在宠物正上方（放不下就落脚下，再按屏幕边界 clamp）。宠物窗口 `positionChanged` /
-    `petResized` 时跟着重新摆放；到 `bubble_seconds`（2–120 秒）后淡出隐藏。
-    宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
+    `WA_TransparentForMouseEvents` + `NoFocus`，所以不抢焦点也不挡点击；圆角 + 尾巴自绘，
+    位置在宠物正上方（放不下就落脚下，再按屏幕边界 clamp）。
+  - **跟随靠 `PetWindow.moved`**（`moveEvent` 里发），不能挂在 `positionChanged` 上：
+    那个信号只在拖拽松手 / 散步结束时发，而且会写配置（不能每像素写盘）。
+    散步的每一步都会触发 `moved` → `PetApplication._reposition_bubble()`，气泡才跟得上。
+  - 排版（`_layout_text()`）：先用 `QFontMetrics.boundingRect` 量出文字尺寸，
+    **宽度与高度都要留余量**（行距 + 边框 + 2 px），否则最后一行会被裁掉；
+    单个超长单词（URL、英文长串）先按 `TextWordWrap` 量，超出最大宽度就改用
+    `TextWrapAnywhere`，并且**每次都从 WordWrap 重新判断**（沿用上一次的 flags 会漏判）。
+  - 外观：`bubble_bg`（任意 `#RRGGBB`，坏值回退白）+ `bubble_opacity`（30–100%），
+    深色底按亮度自动切浅色文字；设置页调色时发 `bubbleStylePreview` 实时生效，
+    取消 / 关闭设置页由 `_apply_bubble_style()` 按配置回滚。
+  - 宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -303,7 +312,12 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   `pet/bubble.py`（`SpeechBubble`：白底圆角 + 尾巴自绘、自动淡出、鼠标穿透、不抢焦点）。
 - `PetApplication` 新增 `bubble` 与 `_sync_bridge()`：按配置起停接口、端口冲突只在设置页提示、
   退出时收掉；气泡跟随宠物拖拽 / 散步 / 缩放重新定位，宠物隐藏时忽略消息。
-- 配置新增 `bridge_port`（0 = 关闭）/ `bridge_token` / `bubble_seconds`，加载时校验端口与时长范围。
+- 配置新增 `bridge_port`（0 = 关闭）/ `bridge_token` / `bubble_seconds` /
+  `bubble_bg` / `bubble_opacity`，加载时校验端口、时长、颜色与不透明度范围。
+- 修气泡文字被裁：`_layout_text()` 之前少算行距、单行文字底部被切掉一像素；超长单词
+  （URL / 英文长串）也不换行直接横向裁掉，现在按 `TextWrapAnywhere` 处理。
+- 气泡底色与不透明度可调（设置页「交互」：色块按钮 + 30–100% 滑块，实时预览、取消回滚）。
+- 气泡跟随改用 `PetWindow.moved`，散步时每一步都跟住（原来只在拖拽松手时定位）。
 - 测试新增 `tests/test_bridge.py`（14 项：token 校验、bearer、纯文本、seconds、空 body、
   404、health、截断、无 token、端口占用、stop 后复用端口、body 过大）与
   `tests/test_bubble.py`（8 项：显示 / 忽略空文本 / 位于上方 / 换行 / 跟随 / 自动隐藏 /

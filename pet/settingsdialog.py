@@ -28,6 +28,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
+    QColorDialog,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -67,11 +68,15 @@ from . import (
 from .animations import DEFAULT_STATE, state_color, state_label
 from .config import (
     DEFAULT_BRIDGE_PORT,
+    DEFAULT_BUBBLE_BG,
+    DEFAULT_BUBBLE_OPACITY,
     DEFAULT_BUBBLE_SECONDS,
     MAX_BRIDGE_PORT,
+    MAX_BUBBLE_OPACITY,
     MAX_BUBBLE_SECONDS,
     MAX_PET_HEIGHT,
     MIN_BRIDGE_PORT,
+    MIN_BUBBLE_OPACITY,
     MIN_BUBBLE_SECONDS,
     MIN_PET_HEIGHT,
     AppSettings,
@@ -80,6 +85,7 @@ from .config import (
     set_autostart,
 )
 from .importers import can_import, example_links, market_sites, sites_hint
+from .bubble import normalize_color
 from .favicons import PAGE_BYTES, cached_icon, fetch_icon
 from .library import PetLibrary
 from .logs import get_logger, log_file
@@ -136,6 +142,7 @@ QPushButton {
 }
 QPushButton:hover { background: #3a4453; }
 QPushButton:disabled { color: #6b7280; }
+QPushButton#colorSwatch { padding: 0; }
 QPushButton#step {
     padding: 0px; font-size: 15px; font-weight: 700; border-radius: 9px;
     min-height: 22px; color: #cfd6e2;
@@ -498,6 +505,8 @@ class SettingsDialog(QDialog):
     heightPreviewed = Signal(int)
     # 「预览气泡」按钮：不改配置，直接让桌面上的宠物说一句
     bubblePreview = Signal(str)
+    # 改气泡底色 / 不透明度时实时生效（确定前不写配置）
+    bubbleStylePreview = Signal(str, int)
 
     def __init__(
         self,
@@ -913,8 +922,34 @@ class SettingsDialog(QDialog):
         seconds_row.addStretch(1)
         bubble_layout.addLayout(seconds_row)
 
+        style_row = QHBoxLayout()
+        style_row.setSpacing(8)
+        style_row.addWidget(QLabel("背景色"))
+        self.bubble_color = QPushButton()
+        self.bubble_color.setObjectName("colorSwatch")
+        self.bubble_color.setFixedSize(64, 26)
+        self.bubble_color.setToolTip("选择气泡底色")
+        self.bubble_color.clicked.connect(self._pick_bubble_color)
+        style_row.addWidget(self.bubble_color)
+        style_row.addSpacing(8)
+        style_row.addWidget(QLabel("不透明度"))
+        self.bubble_opacity = QSpinBox()
+        self.bubble_opacity.setRange(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY)
+        self.bubble_opacity.setValue(
+            self._settings.bubble_opacity or DEFAULT_BUBBLE_OPACITY
+        )
+        self.bubble_opacity.setSuffix(" %")
+        self.bubble_opacity.setFixedWidth(110)
+        self.bubble_opacity.setToolTip("30% 很透（像玻璃），100% 完全不透明")
+        style_row.addWidget(self.bubble_opacity)
+        reset_button = QPushButton("恢复默认")
+        reset_button.clicked.connect(self._reset_bubble_style)
+        style_row.addWidget(reset_button)
+        style_row.addStretch(1)
+        bubble_layout.addLayout(style_row)
+
         bubble_hint = QLabel(
-            "气泡出现在宠物正上方，不抢焦点也不挡鼠标；拖走宠物时会跟着一起走。"
+            "气泡出现在宠物正上方，不抢焦点也不挡鼠标；宠物走动 / 拖拽时会跟着一起走。"
         )
         bubble_hint.setObjectName("hint")
         bubble_hint.setWordWrap(True)
@@ -922,11 +957,43 @@ class SettingsDialog(QDialog):
         layout.addWidget(bubble_box)
         layout.addStretch(1)
         # 控件都建好之后再同步一遍启用状态与命令提示
+        self._paint_bubble_color(normalize_color(self._settings.bubble_bg or DEFAULT_BUBBLE_BG))
+        self.bubble_opacity.valueChanged.connect(lambda _value: self._preview_style())
         self._on_bridge_toggled(self.bridge_check.isChecked())
         self.bridge_token.textChanged.connect(self._refresh_bridge_hint)
         self.bubble_seconds.valueChanged.connect(self._refresh_bridge_hint)
         self.bridge_port.valueChanged.connect(self._refresh_bridge_hint)
         return page
+
+    def _bubble_bg(self) -> str:
+        """当前选择的底色（存在按钮的 property 里，避免再多一个成员变量）。"""
+        value = self.bubble_color.property("color")
+        return normalize_color(value if isinstance(value, str) else DEFAULT_BUBBLE_BG)
+
+    def _paint_bubble_color(self, color: str) -> None:
+        self.bubble_color.setProperty("color", color)
+        # 按钮里画个色块 + 十六进制值，深色主题下也看得清
+        text_color = "#10141a" if QColor(color).lightness() > 140 else "#f4f6fa"
+        self.bubble_color.setText(color.upper())
+        self.bubble_color.setStyleSheet(
+            f"QPushButton#colorSwatch {{ background: {color}; color: {text_color};"
+            f" border: 1px solid #4a5666; border-radius: 6px; font-size: 11px; }}"
+        )
+
+    def _pick_bubble_color(self) -> None:
+        color = QColorDialog.getColor(QColor(self._bubble_bg()), self, "气泡背景色")
+        if color.isValid():
+            self._paint_bubble_color(normalize_color(color.name(QColor.NameFormat.HexRgb)))
+            self._preview_style()
+
+    def _reset_bubble_style(self) -> None:
+        self._paint_bubble_color(DEFAULT_BUBBLE_BG)
+        self.bubble_opacity.setValue(DEFAULT_BUBBLE_OPACITY)
+        self._preview_style()
+
+    def _preview_style(self) -> None:
+        """改颜色 / 透明度时立刻让桌面上的气泡跟着变（不改配置）。"""
+        self.bubbleStylePreview.emit(self._bubble_bg(), self.bubble_opacity.value())
 
     def _on_bridge_toggled(self, enabled: bool) -> None:
         self.bridge_port.setEnabled(enabled)
@@ -965,6 +1032,7 @@ class SettingsDialog(QDialog):
         self.bridge_state.setText("token 已复制到剪贴板")
 
     def _on_preview_bubble(self) -> None:
+        self._preview_style()
         self.bubblePreview.emit(
             f"你好，我是桌面宠物！气泡会停留 {self.bubble_seconds.value()} 秒～"
         )
@@ -1360,6 +1428,8 @@ class SettingsDialog(QDialog):
         settings.bridge_port = self.bridge_port.value() if self.bridge_check.isChecked() else 0
         settings.bridge_token = self.bridge_token.text().strip()
         settings.bubble_seconds = self.bubble_seconds.value()
+        settings.bubble_bg = self._bubble_bg()
+        settings.bubble_opacity = self.bubble_opacity.value()
         settings.pet_height = self.size_slider.value()
         settings.always_on_top = self.top_check.isChecked()
         settings.wander = self.wander_check.isChecked()

@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths
+from PySide6.QtGui import QColor
 
 from .logs import get_logger
 
@@ -26,6 +27,10 @@ MAX_BRIDGE_PORT = 65535
 DEFAULT_BUBBLE_SECONDS = 6
 MIN_BUBBLE_SECONDS = 2
 MAX_BUBBLE_SECONDS = 120
+DEFAULT_BUBBLE_BG = "#FFFFFF"
+DEFAULT_BUBBLE_OPACITY = 96
+MIN_BUBBLE_OPACITY = 30
+MAX_BUBBLE_OPACITY = 100
 
 
 def app_data_dir() -> Path:
@@ -73,6 +78,8 @@ class AppSettings:
     bridge_port: int = 0
     bridge_token: str = ""
     bubble_seconds: int = DEFAULT_BUBBLE_SECONDS
+    bubble_bg: str = DEFAULT_BUBBLE_BG
+    bubble_opacity: int = DEFAULT_BUBBLE_OPACITY
 
     # -- 读写 ---------------------------------------------------------
     @classmethod
@@ -111,6 +118,15 @@ class AppSettings:
         settings.bubble_seconds = max(
             MIN_BUBBLE_SECONDS, min(MAX_BUBBLE_SECONDS, settings.bubble_seconds)
         )
+        settings.bubble_opacity = max(
+            MIN_BUBBLE_OPACITY, min(MAX_BUBBLE_OPACITY, settings.bubble_opacity)
+        )
+        # 底色必须是能解析的颜色，坏值退回默认白，免得气泡画不出来
+        if not QColor(settings.bubble_bg).isValid():
+            logger.warning("配置里的气泡底色非法，已改回默认：%r", settings.bubble_bg)
+            settings.bubble_bg = DEFAULT_BUBBLE_BG
+        else:
+            settings.bubble_bg = QColor(settings.bubble_bg).name(QColor.NameFormat.HexRgb).upper()
         return settings
 
     def save(self) -> None:
