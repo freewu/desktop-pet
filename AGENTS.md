@@ -172,6 +172,11 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
     **宽度与高度都要留余量**（行距 + 边框 + 2 px），否则最后一行会被裁掉；
     单个超长单词（URL、英文长串）先按 `TextWordWrap` 量，超出最大宽度就改用
     `TextWrapAnywhere`，并且**每次都从 WordWrap 重新判断**（沿用上一次的 flags 会漏判）。
+  - **阴影必须自绘，不能用 `QGraphicsEffect`**（`SHADOW` 常量）：给顶层透明窗口挂
+    `QGraphicsDropShadowEffect` 后，效果会把源图缓存住，气泡**显示中**改底色 / 不透明度时
+    `update()` 刷不到屏幕上（实测：一直显示旧的白底；`widget.grab()` 却是新颜色，所以
+    offscreen 测试抓不到这个 bug）。现在沿路径一圈圈描边画出渐变阴影，窗口四周留
+    `SHADOW` 边距，`body_rect()` / `text_area()` 都基于它计算。
   - 外观：`bubble_bg`（任意 `#RRGGBB`，坏值回退白）+ `bubble_opacity`（30–100%），
     深色底按亮度自动切浅色文字；设置页调色时发 `bubbleStylePreview` 实时生效，
     取消 / 关闭设置页由 `_apply_bubble_style()` 按配置回滚。
@@ -206,6 +211,11 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
    测试图集用 `QImage` 现造（1536×1872 / 1536×2288），不要提交二进制 fixture。
 6. 后台下载线程的测试：`worker.wait()` 后还要 `processEvents()` 让 queued 信号送达；
    同时 mock 掉 `QMessageBox.*`（offscreen 下模态框不会自动关闭）。
+7. **透明窗口的「看着对不对」offscreen 测不出来**：`widget.grab()` 是重新渲染一遍 widget，
+   走不到平台的合成 / 效果缓存路径（气泡改色不生效就是这么漏掉的）。
+   取舍：能用「结构性断言」就别抓像素——例如断言 `bubble.graphicsEffect() is None`
+   直接把根因锁住；真要抓像素，用 `QScreen.grabWindow(0, x, y, w, h)` 在真机型上跑
+   一次（脚本里 `show()` + `processEvents()` 循环几十帧再截图）。
 7. 日志测试用 `DESKTOP_PET_LOG_DIR` 指到临时目录，**别让测试往仓库根目录写 `logs/`**；
    验证线程异常时直接调 `logs._make_thread_excepthook()` 返回的钩子，真起线程会让
    pytest 报 `PytestUnhandledThreadExceptionWarning`。
@@ -314,6 +324,8 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   退出时收掉；气泡跟随宠物拖拽 / 散步 / 缩放重新定位，宠物隐藏时忽略消息。
 - 配置新增 `bridge_port`（0 = 关闭）/ `bridge_token` / `bubble_seconds` /
   `bubble_bg` / `bubble_opacity`，加载时校验端口、时长、颜色与不透明度范围。
+- 修气泡改色 / 改透明度**显示中不生效**：根因是 `QGraphicsDropShadowEffect` 缓存源图，
+  改为自绘渐变阴影（`SHADOW=8`，窗口留出边距），并在测试里禁止挂 graphics effect。
 - 修气泡文字被裁：`_layout_text()` 之前少算行距、单行文字底部被切掉一像素；超长单词
   （URL / 英文长串）也不换行直接横向裁掉，现在按 `TextWrapAnywhere` 处理。
 - 气泡底色与不透明度可调（设置页「交互」：色块按钮 + 30–100% 滑块，实时预览、取消回滚）。

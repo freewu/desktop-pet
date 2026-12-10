@@ -24,7 +24,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
 )
-from PySide6.QtWidgets import QGraphicsDropShadowEffect, QWidget
+from PySide6.QtWidgets import QWidget
 
 from .logs import get_logger
 
@@ -46,6 +46,9 @@ TAIL_WIDTH = 22
 
 #: 边框宽度（自绘用）。
 BORDER = 1.5
+
+#: 阴影外扩像素（自绘阴影，留给窗口四周的边距）。
+SHADOW = 8
 
 #: 默认底色与不透明度（百分比）。
 DEFAULT_BG = "#FFFFFF"
@@ -93,11 +96,8 @@ class SpeechBubble(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(24)
-        shadow.setOffset(0, 4)
-        shadow.setColor(QColor(0, 0, 0, 120))
-        self.setGraphicsEffect(shadow)
+        # 阴影不用 QGraphicsEffect：它会把源图缓存住，气泡显示中改底色 / 不透明度
+        # 时 update() 不会真正刷新到屏幕上（Windows 上实测改不动），所以自己画。
 
         self._text = ""
         self._anchor: QRect | None = None
@@ -176,9 +176,15 @@ class SpeechBubble(QWidget):
         self.hide()
 
     # -- 排版 ---------------------------------------------------------
+    def body_rect(self) -> QRectF:
+        """气泡主体的圆角矩形（窗口里去掉阴影边距、边框与尾巴）。"""
+        return QRectF(self.rect()).adjusted(
+            SHADOW + BORDER, SHADOW + BORDER, -(SHADOW + BORDER), -(TAIL_HEIGHT + SHADOW + BORDER)
+        )
+
     def text_area(self) -> QRect:
         """真正画文字的矩形（去掉边框、留白和尾巴）。"""
-        body = QRectF(self.rect()).adjusted(BORDER, BORDER, -BORDER, -(TAIL_HEIGHT + BORDER))
+        body = self.body_rect()
         return body.adjusted(PADDING_X, PADDING_Y, -PADDING_X, -PADDING_Y).toAlignedRect()
 
     def _measure(self, width: int) -> tuple[int, int]:
@@ -206,19 +212,20 @@ class SpeechBubble(QWidget):
         _width, need_height = self._measure(text_width)
         # +2 给边框和字体抗锯齿留一点余量，避免最后一行被切掉一像素
         self.resize(
-            text_width + PADDING_X * 2 + int(BORDER * 2),
-            need_height + PADDING_Y * 2 + TAIL_HEIGHT + int(BORDER * 2) + 2,
+            text_width + PADDING_X * 2 + int(BORDER * 2) + SHADOW * 2,
+            need_height + PADDING_Y * 2 + TAIL_HEIGHT + int(BORDER * 2) + SHADOW * 2 + 2,
         )
         self.update()
 
     def _target_pos(self, anchor: QRect) -> QPoint:
         screen = QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()
         area = screen.availableGeometry() if screen is not None else QRect(0, 0, 1920, 1080)
+        # 窗口比气泡大一圈（阴影边距），贴到宠物头顶时要减掉那圈，尾巴才刚好碰到
         x = anchor.center().x() - self.width() // 2
-        y = anchor.top() - self.height() + 2
+        y = anchor.top() - self.height() + SHADOW + 2
         # 上方放不下就落到宠物脚下
         if y < area.top():
-            y = anchor.bottom() - 2
+            y = anchor.bottom() - SHADOW - 2
         x = max(area.left(), min(x, area.right() - self.width()))
         y = max(area.top(), min(y, area.bottom() - self.height()))
         return QPoint(x, y)
@@ -243,22 +250,38 @@ class SpeechBubble(QWidget):
             self.hide()
             self.setWindowOpacity(1.0)
 
-    def paintEvent(self, event) -> None:  # noqa: N802 - Qt 命名
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-
-        body = QRectF(self.rect()).adjusted(BORDER, BORDER, -BORDER, -(TAIL_HEIGHT + BORDER))
+    def _bubble_path(self) -> QPainterPath:
+        """圆角主体 + 底边中间的三角尾巴，合成一条路径。"""
+        body = self.body_rect()
         path = QPainterPath()
         path.addRoundedRect(body, 14, 14)
-        # 尾巴：底边中间向下的小三角
         center = body.center().x()
         tail = QPainterPath()
         tail.moveTo(center - TAIL_WIDTH / 2, body.bottom() - 1)
         tail.lineTo(center, body.bottom() + TAIL_HEIGHT)
         tail.lineTo(center + TAIL_WIDTH / 2, body.bottom() - 1)
         tail.closeSubpath()
-        path = path.united(tail)
+        return path.united(tail)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt 命名
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+
+        path = self._bubble_path()
+
+        # 阴影：沿路径一圈圈描边，越往外越淡（不用 QGraphicsEffect，见 __init__ 注释）
+        if SHADOW > 0:
+            painter.save()
+            painter.translate(0, 3)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for step in range(SHADOW, 0, -1):
+                alpha = int(46 * (1 - (step / (SHADOW + 1))) ** 2)
+                if alpha <= 0:
+                    continue
+                painter.setPen(QPen(QColor(0, 0, 0, alpha), step * 2))
+                painter.drawPath(path)
+            painter.restore()
 
         painter.setPen(QPen(self._border_color(), BORDER))
         painter.setBrush(self._body_color())

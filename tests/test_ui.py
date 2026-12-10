@@ -687,7 +687,9 @@ def test_bridge_message_shows_bubble_above_pet(controller, qapp):
         assert controller.bubble.isVisible()
         assert controller.bubble.text == "构建完成 ✅"
         geometry, pet = controller.bubble.geometry(), controller.window.frameGeometry()
-        assert geometry.bottom() <= pet.top() + 6
+        from pet.bubble import SHADOW
+
+        assert geometry.bottom() <= pet.top() + SHADOW + 6
     finally:
         controller._stop_bridge()
         controller.bubble.hide_now()

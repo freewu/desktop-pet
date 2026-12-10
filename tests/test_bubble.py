@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QRect
 from PySide6.QtTest import QTest
 
-from pet.bubble import BORDER, MAX_TEXT_WIDTH, PADDING_X, SpeechBubble
+from pet.bubble import BORDER, MAX_TEXT_WIDTH, PADDING_X, SHADOW, SpeechBubble
 
 
 def _anchor(x: int = 400, y: int = 500, w: int = 168, h: int = 168) -> QRect:
@@ -34,7 +34,8 @@ def test_bubble_sits_above_anchor(qapp):
     bubble.show_message("hi", 5, anchor)
     geometry = bubble.geometry()
     # 整体在宠物上沿之上（尾巴贴着宠物头顶，允许少量重叠）
-    assert geometry.bottom() <= anchor.top() + 4
+    # 窗口四周有阴影边距，尾巴下沿会落到宠物头顶附近
+    assert geometry.bottom() <= anchor.top() + SHADOW + 4
     # 水平居中对齐宠物
     assert abs(geometry.center().x() - anchor.center().x()) <= 2
     bubble.hide_now()
@@ -43,7 +44,7 @@ def test_bubble_sits_above_anchor(qapp):
 def test_bubble_wraps_long_text(qapp):
     bubble = SpeechBubble()
     bubble.show_message("这是一段很长很长的消息，" * 6, 5, _anchor())
-    assert bubble.width() <= MAX_TEXT_WIDTH + PADDING_X * 2 + int(BORDER * 2)
+    assert bubble.width() <= MAX_TEXT_WIDTH + PADDING_X * 2 + int(BORDER * 2) + SHADOW * 2
     # 换行后高度明显高于单行
     bubble.show_message("短", 5, _anchor())
     single = bubble.height()
@@ -154,9 +155,43 @@ def test_bubble_paints_selected_background(qapp):
     bubble.set_style("#1e90ff", 100)
     bubble.show_message("颜色", 5, _anchor(200, 300))
     image = bubble.grab().toImage()
-    # 取气泡内部靠左上的背景区（远离文字与阴影）
-    sample = image.pixelColor(6, 10)
+    # 取气泡主体内部靠左上的背景区（避开文字与四周阴影）
+    body = bubble.body_rect()
+    # 取主体顶部中间（远离四角抗锯齿、文字与阴影）
+    sample = image.pixelColor(int(body.center().x()), int(body.top() + 5))
     assert abs(sample.blue() - 0xFF) <= 24
     assert sample.blue() > sample.red()
     assert sample.alpha() > 200
+    bubble.hide_now()
+
+
+def test_bubble_has_no_graphics_effect(qapp):
+    """阴影必须自绘：QGraphicsEffect 会缓存源图，显示中改底色/不透明度刷不动屏幕。"""
+    bubble = SpeechBubble()
+    assert bubble.graphicsEffect() is None
+    bubble.hide_now()
+
+
+def test_style_change_repaints_while_visible(qapp):
+    def body_pixel(bubble):
+        from PySide6.QtGui import QColor
+
+        image = bubble.grab().toImage()
+        body = bubble.body_rect()
+        return image.pixelColor(int(body.center().x()), int(body.top() + 5)), QColor
+
+    bubble = SpeechBubble()
+    bubble.set_style("#FFFFFF", 96)
+    bubble.show_message("显示中改样式", 10, _anchor())
+    white, _ = body_pixel(bubble)
+
+    bubble.set_style("#FF0000", 40)
+    qapp.processEvents()
+    red, _ = body_pixel(bubble)
+
+    assert red.green() < white.green() - 100  # 白 → 红：绿/蓝掉下去
+    assert red.blue() < white.blue() - 100
+    assert red.alpha() < white.alpha()  # 40% 比 96% 更透
+    # 文字区不受影响：还是完整显示
+    assert bubble.text_area().height() > 0
     bubble.hide_now()
