@@ -251,8 +251,13 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   「桌面宠物 v<version>」、设置页左下角那行灰色小字（悬停显示日志文件路径）。
 - 设置页「市场」tab 直接遍历 `pet.importers.market_sites()`，卡片内容来自每个插件的
   `title` / `home` / `accent` / `blurb`（`market_title()` / `market_home()` /
-  `market_host()` 提供兜底）；图标是本地画的字母徽标（`site_icon()`），**不抓 favicon**，
-  也就没有网络依赖。新增站点只填这几个类属性，市场页会自动多出一张卡片。
+  `market_host()` 提供兜底）。新增站点只填这几个类属性，市场页会自动多出一张卡片。
+- **市场图标 = 站点自己的 favicon**（`pet/favicons.py`）：先读缓存
+  `<配置目录>/cache/favicons/<host>.<ico|png|svg|webp|gif>`，没有才在 `QThread` 里抓
+  （首页 `<link rel="icon">` 按 `sizes` 从大到小 → `/favicon.ico` → `/favicon.png`，
+  单张 ≤ 256 KB）；**字节下载在线程、解码在主线程**（`QPixmap` 不能跨线程），
+  解码失败或抓不到就保留本地画的字母徽标（`site_icon()`）。缓存文件删掉即可下次重抓。
+  `DESKTOP_PET_OFFLINE=1` 时只读缓存、完全不联网（`tests/conftest.py` 默认置位）。
 - 项目元信息（主页 / Issue / 作者 / 协议）集中在 `pet/__init__.py` 的
   `PROJECT_URL` / `ISSUES_URL` / `RELEASES_URL` / `AUTHOR` / `AUTHOR_EMAIL` /
   `LICENSE_NAME`，设置页「信息」tab 直接引用，改地址只改一处。
@@ -270,9 +275,11 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 ### 未发版（等指令再改版本号）
 
 - 设置页新增「市场」tab：把支持链接导入的四个站点（Pets Codex / Codex Pets /
-  CodexPets / PetDex）做成卡片，显示名称、域名、一句话介绍和本地绘制的字母图标，
+  CodexPets / PetDex）做成卡片，显示名称、域名、一句话介绍和**站点自己的 favicon**，
   点卡片用浏览器打开站点；底部还有「从链接导入…」直达入口。站点信息来自插件的
   `title` / `home` / `accent` / `blurb` 类属性。
+- 新增 `pet/favicons.py`：缓存优先 + 后台抓取 + 首页 `<link rel="icon">` 解析，
+  抓不到或解码失败退回本地字母徽标；`DESKTOP_PET_OFFLINE=1` 时离线（只读缓存）。
 - 设置页改成三个 tab：「宠物」（列表 + 预览 + 导入 / 导出）、「基本」（大小、行为、
   开机自启、打开宠物 / 日志目录）、「信息」（版本、项目介绍、项目地址、
   提交 Issue、开发者、协议、日志路径；按钮会用浏览器打开对应页面）。

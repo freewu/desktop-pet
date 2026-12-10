@@ -5,7 +5,17 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import (
+    QObject,
+    QPoint,
+    QRect,
+    QSize,
+    Qt,
+    QThread,
+    QTimer,
+    QUrl,
+    Signal,
+)
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -54,6 +64,7 @@ from .config import (
     set_autostart,
 )
 from .importers import can_import, example_links, market_sites, sites_hint
+from .favicons import PAGE_BYTES, cached_icon, fetch_icon
 from .library import PetLibrary
 from .logs import get_logger, log_file
 from .package import PetError, PetPackage
@@ -290,7 +301,8 @@ class SiteCard(QFrame):
         head = QHBoxLayout()
         head.setSpacing(10)
         self.icon_label = QLabel()
-        self.icon_label.setPixmap(site_icon(source.market_title(), source.accent, 38))
+        self._placeholder_icon = site_icon(source.market_title(), source.accent, 38)
+        self.icon_label.setPixmap(self._placeholder_icon)
         self.icon_label.setFixedSize(38, 38)
         head.addWidget(self.icon_label)
 
@@ -315,6 +327,24 @@ class SiteCard(QFrame):
         hint.setObjectName("siteLink")
         hint.setStyleSheet(f"color: {source.accent};")
         layout.addWidget(hint)
+
+    def set_icon_bytes(self, data: bytes) -> bool:
+        """用 favicon 的原始字节换掉占位图标；解码失败就保留占位图。"""
+        pixmap = QPixmap()
+        if not data or not pixmap.loadFromData(data):
+            logger.warning("favicon 解码失败（%s，%d B）", self.host_label.text(), len(data or b""))
+            return False
+        if pixmap.isNull():
+            return False
+        self.icon_label.setPixmap(
+            pixmap.scaled(
+                38,
+                38,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+        return True
 
     def open_site(self) -> None:
         if self.url:
@@ -399,6 +429,26 @@ class PetPreview(QWidget):
         painter.drawPixmap(x, y, target_w, target_h, self._pixmap)
 
 
+class _FaviconWorker(QThread):
+    """后台抓站点 favicon（网络 + 写缓存），拿到字节后回主线程解码。"""
+
+    loaded = Signal(str, bytes)
+
+    def __init__(self, home: str, parent: QObject | None = None):
+        super().__init__(parent)
+        self._home = home
+
+    def run(self) -> None:  # noqa: D102 - QThread 入口
+        try:
+            got = fetch_icon(self._home)
+        except Exception as exc:  # noqa: BLE001 - 图标拿不到不该影响设置页
+            logger.warning("抓取 favicon 失败（%s）：%s", self._home, exc, exc_info=exc)
+            return
+        if got is not None:
+            data, _suffix = got
+            self.loaded.emit(self._home, data)
+
+
 class _UrlImportWorker(QThread):
     """后台下载链接里的宠物（不碰 QPixmap，可以在子线程里跑）。"""
 
@@ -450,6 +500,8 @@ class SettingsDialog(QDialog):
         # 从链接导入时在后台线程里下载，避免卡住界面
         self._import_worker: _UrlImportWorker | None = None
         self._import_progress: QProgressDialog | None = None
+        # 市场页的 favicon：先读缓存，没有才开线程去抓
+        self._favicon_workers: list[_FaviconWorker] = []
 
         self._build_ui()
         self._reload_pets(select_id=self._settings.pet_id)
@@ -628,7 +680,35 @@ class SettingsDialog(QDialog):
         actions.addStretch(1)
         layout.addLayout(actions)
         layout.addStretch(1)
+        self._load_site_icons()
         return page
+
+    def _load_site_icons(self) -> None:
+        """市场卡片图标：有缓存直接解码，没有就开后台线程抓 favicon。"""
+        for card in self.site_cards:
+            home = card.url
+            if not home:
+                continue
+            data = cached_icon(home)
+            if data is not None:
+                if card.set_icon_bytes(data):
+                    continue
+            worker = _FaviconWorker(home, self)
+            worker.loaded.connect(self._on_favicon_loaded)
+            worker.finished.connect(lambda w=worker: self._forget_favicon_worker(w))
+            self._favicon_workers.append(worker)
+            worker.start()
+
+    def _on_favicon_loaded(self, home: str, data: bytes) -> None:
+        for card in self.site_cards:
+            if card.url == home and card.set_icon_bytes(data):
+                logger.debug("市场：%s 用上了真实 favicon", home)
+                return
+
+    def _forget_favicon_worker(self, worker: _FaviconWorker) -> None:
+        if worker in self._favicon_workers:
+            self._favicon_workers.remove(worker)
+        worker.deleteLater()
 
     # -- tab：基本 -----------------------------------------------------
     def _build_basic_tab(self) -> QWidget:
@@ -975,10 +1055,7 @@ class SettingsDialog(QDialog):
         }
         self._reload_pets(outcome.entry.id)
         title = titles.get(outcome.action, "导入完成")
-        if outcome.action == "existing":
-            QMessageBox.information(self, title, outcome.message)
-        else:
-            QMessageBox.information(self, title, outcome.message)
+        QMessageBox.information(self, title, outcome.message)
 
     def _on_export_zip(self) -> None:
         entry = self._library.get(self._selected_id())
@@ -1085,10 +1162,13 @@ class SettingsDialog(QDialog):
             progress.deleteLater()
 
     def _wait_for_import(self) -> None:
-        """关闭设置页前等下载线程结束，避免 QThread 被销毁时还在跑。"""
+        """关闭设置页前等下载 / favicon 线程结束，避免 QThread 被销毁时还在跑。"""
         worker = self._import_worker
         if worker is not None and worker.isRunning():
             worker.wait(15_000)
+        for icon_worker in list(self._favicon_workers):
+            if icon_worker.isRunning():
+                icon_worker.wait(5_000)
 
     def done(self, result: int) -> None:
         self._wait_for_import()

@@ -30,6 +30,8 @@ def isolated_home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("DESKTOP_PET_HOME", str(home))
+    # 测试里一律不联网：市场页的 favicon 抓取会被这个开关挡住（只读缓存）
+    monkeypatch.setenv("DESKTOP_PET_OFFLINE", "1")
     monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
     monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
     return home

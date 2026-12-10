@@ -434,3 +434,75 @@ def test_settings_preview_has_no_tags_for_broken_pet(controller, tmp_path):
 
     assert dialog._current_package is None
     assert dialog.state_tags == {}
+
+
+def _png_bytes(color: str, size: int = 32) -> bytes:
+    """纯色 PNG（favicon 用，中心像素颜色等于 color）。"""
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtGui import QColor, QImage
+
+    image = QImage(size, size, QImage.Format.Format_ARGB32)
+    image.fill(QColor(color))
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(buffer.data())
+
+
+def _center_color(card):
+    from PySide6.QtGui import QColor
+
+    pixmap = card.icon_label.pixmap()
+    center = pixmap.toImage().pixelColor(pixmap.width() // 2, pixmap.height() // 2)
+    return QColor(center).name()
+
+
+def test_market_uses_favicon_from_cache(controller):
+    from pet.favicons import save_icon
+
+    save_icon("https://petdex.dev", _png_bytes("#f59e0b"), ".png")
+
+    controller.open_settings()
+    dialog = controller._dialog
+    card = next(c for c in dialog.site_cards if c.url == "https://petdex.dev")
+    # 缓存命中：直接就是缓存里那张图的颜色，不是占位字母徽标的底色
+    assert _center_color(card) == "#f59e0b"
+
+
+def test_market_fetches_favicon_when_cache_missing(controller, monkeypatch):
+    from pet import favicons
+
+    icon = _png_bytes("#22c55e")
+    home_html = b'<html><head><link rel="icon" href="/static/icon.png"></head></html>'
+    calls: list[str] = []
+
+    def fake_fetch(url, *, timeout=0, max_bytes=0):
+        calls.append(url)
+        if url.endswith("/static/icon.png"):
+            return icon, "image/png"
+        if url == "https://codexpets.org":
+            return home_html, "text/html"
+        raise AssertionError(f"不该请求 {url}")
+
+    monkeypatch.delenv(favicons.OFFLINE_ENV, raising=False)
+    monkeypatch.setattr(favicons, "fetch_bytes", fake_fetch)
+
+    controller.open_settings()
+    dialog = controller._dialog
+    for worker in list(dialog._favicon_workers):
+        worker.wait(5_000)
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.processEvents()
+
+    card = next(c for c in dialog.site_cards if c.url == "https://codexpets.org")
+    assert _center_color(card) == "#22c55e"
+    # 抓过一次后写进缓存，下次不再联网
+    assert (favicons.favicon_dir() / "codexpets.org.png").is_file()
+
+    def forbid(url, **_kwargs):
+        raise AssertionError("不应该再联网")
+
+    monkeypatch.setattr(favicons, "fetch_bytes", forbid)
+    assert favicons.fetch_icon("https://codexpets.org") is not None
+
