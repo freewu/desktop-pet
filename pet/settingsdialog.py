@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -16,7 +17,14 @@ from PySide6.QtCore import (
     QUrl,
     Signal,
 )
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QGuiApplication,
+    QIcon,
+    QPainter,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -30,6 +38,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLayout,
+    QLineEdit,
     QLayoutItem,
     QListWidget,
     QListWidgetItem,
@@ -39,6 +48,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSlider,
+    QSpinBox,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -56,7 +66,13 @@ from . import (
 )
 from .animations import DEFAULT_STATE, state_color, state_label
 from .config import (
+    DEFAULT_BRIDGE_PORT,
+    DEFAULT_BUBBLE_SECONDS,
+    MAX_BRIDGE_PORT,
+    MAX_BUBBLE_SECONDS,
     MAX_PET_HEIGHT,
+    MIN_BRIDGE_PORT,
+    MIN_BUBBLE_SECONDS,
     MIN_PET_HEIGHT,
     AppSettings,
     is_autostart_enabled,
@@ -480,8 +496,16 @@ class SettingsDialog(QDialog):
     petChanged = Signal(str)
     # 拖动「大小」滑块时实时通知外面缩放桌面上的宠物（确定前不写配置）
     heightPreviewed = Signal(int)
+    # 「预览气泡」按钮：不改配置，直接让桌面上的宠物说一句
+    bubblePreview = Signal(str)
 
-    def __init__(self, library: PetLibrary, settings: AppSettings, parent: QWidget | None = None):
+    def __init__(
+        self,
+        library: PetLibrary,
+        settings: AppSettings,
+        parent: QWidget | None = None,
+        bridge_status: str = "",
+    ):
         super().__init__(parent)
         self.setWindowTitle("桌面宠物 · 设置")
         self.setModal(False)
@@ -491,6 +515,8 @@ class SettingsDialog(QDialog):
 
         self._library = library
         self._settings = settings.copy()
+        # 本地接口的现状（启动失败原因 / 正在监听的地址），显示在「交互」tab
+        self._bridge_status = bridge_status
         self._current_package: PetPackage | None = None
         self._previous_entry = None
         self._icon_queue: list[QListWidgetItem] = []
@@ -516,10 +542,12 @@ class SettingsDialog(QDialog):
         self.pets_page = self._build_pets_tab()
         self.market_page = self._build_market_tab()
         self.basic_page = self._build_basic_tab()
+        self.interaction_page = self._build_interaction_tab()
         self.info_page = self._build_info_tab()
         self.tabs.addTab(self.pets_page, "宠物")
         self.tabs.addTab(self.market_page, "市场")
         self.tabs.addTab(self.basic_page, "基本")
+        self.tabs.addTab(self.interaction_page, "交互")
         self.tabs.addTab(self.info_page, "信息")
         root.addWidget(self.tabs, 1)
 
@@ -795,6 +823,151 @@ class SettingsDialog(QDialog):
         layout.addLayout(extra_row)
         layout.addStretch(1)
         return page
+
+    # -- tab：交互 -----------------------------------------------------
+    def _build_interaction_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
+
+        title = QLabel("让别的程序跟宠物说话")
+        title.setObjectName("infoTitle")
+        layout.addWidget(title)
+
+        intro = QLabel(
+            "开启本地接口后，任何本机程序都能往宠物头顶的对话气泡里推消息"
+            "（构建完成、下载结束、脚本跑完了…）。接口只监听 127.0.0.1，"
+            "外部机器连不上；再配一个 access token，防止本机其它网页乱发消息。"
+        )
+        intro.setObjectName("infoText")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        layout.addSpacing(4)
+
+        # 接口
+        server_box = QGroupBox("本地接口（HTTP）")
+        server_layout = QVBoxLayout(server_box)
+        server_layout.setSpacing(8)
+
+        self.bridge_check = QCheckBox("启用本地接口")
+        self.bridge_check.setChecked(self._settings.bridge_port > 0)
+        self.bridge_check.toggled.connect(self._on_bridge_toggled)
+        server_layout.addWidget(self.bridge_check)
+
+        port_row = QHBoxLayout()
+        port_row.setSpacing(8)
+        port_row.addWidget(QLabel("监听端口"))
+        self.bridge_port = QSpinBox()
+        self.bridge_port.setRange(MIN_BRIDGE_PORT, MAX_BRIDGE_PORT)
+        self.bridge_port.setValue(self._settings.bridge_port or DEFAULT_BRIDGE_PORT)
+        self.bridge_port.setFixedWidth(110)
+        self.bridge_port.setToolTip("改完点「确定」后生效（会重启接口）")
+        port_row.addWidget(self.bridge_port)
+        self.bridge_state = QLabel()
+        self.bridge_state.setObjectName("hint")
+        port_row.addWidget(self.bridge_state, 1)
+        server_layout.addLayout(port_row)
+
+        token_row = QHBoxLayout()
+        token_row.setSpacing(8)
+        token_row.addWidget(QLabel("Access token"))
+        self.bridge_token = QLineEdit(self._settings.bridge_token)
+        self.bridge_token.setPlaceholderText("留空则不做校验（仅本机可访问）")
+        self.bridge_token.setToolTip("请求需要带 X-Access-Token 头，或 Authorization: Bearer <token>")
+        token_row.addWidget(self.bridge_token, 1)
+        generate_button = QPushButton("随机生成")
+        generate_button.clicked.connect(self._generate_token)
+        token_row.addWidget(generate_button)
+        copy_button = QPushButton("复制")
+        copy_button.clicked.connect(self._copy_token)
+        token_row.addWidget(copy_button)
+        server_layout.addLayout(token_row)
+
+        self.bridge_hint = QLabel()
+        self.bridge_hint.setObjectName("hint")
+        self.bridge_hint.setWordWrap(True)
+        self.bridge_hint.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        server_layout.addWidget(self.bridge_hint)
+        layout.addWidget(server_box)
+
+        # 气泡
+        bubble_box = QGroupBox("对话气泡")
+        bubble_layout = QVBoxLayout(bubble_box)
+        bubble_layout.setSpacing(8)
+        seconds_row = QHBoxLayout()
+        seconds_row.setSpacing(8)
+        seconds_row.addWidget(QLabel("驻留时长"))
+        self.bubble_seconds = QSpinBox()
+        self.bubble_seconds.setRange(MIN_BUBBLE_SECONDS, MAX_BUBBLE_SECONDS)
+        self.bubble_seconds.setValue(self._settings.bubble_seconds or DEFAULT_BUBBLE_SECONDS)
+        self.bubble_seconds.setSuffix(" 秒")
+        self.bubble_seconds.setFixedWidth(110)
+        self.bubble_seconds.setToolTip("一条消息在气泡里停留多久，到时间自动淡出")
+        seconds_row.addWidget(self.bubble_seconds)
+        preview_button = QPushButton("预览气泡")
+        preview_button.clicked.connect(self._on_preview_bubble)
+        seconds_row.addWidget(preview_button)
+        seconds_row.addStretch(1)
+        bubble_layout.addLayout(seconds_row)
+
+        bubble_hint = QLabel(
+            "气泡出现在宠物正上方，不抢焦点也不挡鼠标；拖走宠物时会跟着一起走。"
+        )
+        bubble_hint.setObjectName("hint")
+        bubble_hint.setWordWrap(True)
+        bubble_layout.addWidget(bubble_hint)
+        layout.addWidget(bubble_box)
+        layout.addStretch(1)
+        # 控件都建好之后再同步一遍启用状态与命令提示
+        self._on_bridge_toggled(self.bridge_check.isChecked())
+        self.bridge_token.textChanged.connect(self._refresh_bridge_hint)
+        self.bubble_seconds.valueChanged.connect(self._refresh_bridge_hint)
+        self.bridge_port.valueChanged.connect(self._refresh_bridge_hint)
+        return page
+
+    def _on_bridge_toggled(self, enabled: bool) -> None:
+        self.bridge_port.setEnabled(enabled)
+        self.bridge_token.setEnabled(enabled)
+        if enabled and not self.bridge_token.text().strip():
+            self._generate_token()
+        if not enabled:
+            self.bridge_state.setText("接口未开启")
+        else:
+            port = self._settings.bridge_port
+            if port > 0:
+                self.bridge_state.setText(self._bridge_status or f"运行中：127.0.0.1:{port}")
+            else:
+                self.bridge_state.setText("点「确定」后开始监听")
+        self._refresh_bridge_hint()
+
+    def _refresh_bridge_hint(self) -> None:
+        port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
+        token = self.bridge_token.text().strip() or "<token>"
+        self.bridge_hint.setText(
+            f'curl -X POST http://127.0.0.1:{port}/say '
+            f'-H "X-Access-Token: {token}" '
+            f'-H "Content-Type: application/json" '
+            f'-d \'{{"text": "构建完成 ✅", "seconds": {self.bubble_seconds.value()}}}\''
+        )
+
+    def _generate_token(self) -> None:
+        self.bridge_token.setText(secrets.token_hex(16))
+        self._refresh_bridge_hint()
+
+    def _copy_token(self) -> None:
+        token = self.bridge_token.text().strip()
+        if not token:
+            return
+        QGuiApplication.clipboard().setText(token)
+        self.bridge_state.setText("token 已复制到剪贴板")
+
+    def _on_preview_bubble(self) -> None:
+        self.bubblePreview.emit(
+            f"你好，我是桌面宠物！气泡会停留 {self.bubble_seconds.value()} 秒～"
+        )
 
     # -- tab：信息 -----------------------------------------------------
     def _build_info_tab(self) -> QWidget:
@@ -1184,6 +1357,9 @@ class SettingsDialog(QDialog):
     def result_settings(self) -> AppSettings:
         settings = self._settings.copy()
         settings.pet_id = self._selected_id()
+        settings.bridge_port = self.bridge_port.value() if self.bridge_check.isChecked() else 0
+        settings.bridge_token = self.bridge_token.text().strip()
+        settings.bubble_seconds = self.bubble_seconds.value()
         settings.pet_height = self.size_slider.value()
         settings.always_on_top = self.top_check.isChecked()
         settings.wander = self.wander_check.isChecked()

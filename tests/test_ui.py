@@ -236,6 +236,7 @@ def test_settings_split_into_tabs(controller):
         "宠物",
         "市场",
         "基本",
+        "交互",
         "信息",
     ]
     # 宠物：列表 + 预览 + 导入导出
@@ -579,3 +580,149 @@ def test_import_existing_pet_also_becomes_current(controller, monkeypatch, tmp_p
     assert messages[-1] == "已经在库里了"
     assert dialog._selected_id() == "again"
     assert controller.current_pet_id == "again"
+
+
+def _free_port() -> int:
+    import socket
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+def test_interaction_tab_has_port_token_and_dwell(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+
+    assert dialog.tabs.tabText(dialog.tabs.indexOf(dialog.interaction_page)) == "交互"
+    assert dialog.bridge_port.value() >= 1024
+    assert dialog.bubble_seconds.value() >= 2
+    # 默认接口是关的，端口 / token 控件跟着禁用
+    assert dialog.bridge_check.isChecked() is False
+    assert dialog.bridge_port.isEnabled() is False
+    # 命令提示里带端口和 token 占位
+    assert "127.0.0.1" in dialog.bridge_hint.text()
+    assert "/say" in dialog.bridge_hint.text()
+
+
+def test_interaction_tab_generates_token_when_enabled(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+
+    dialog.bridge_check.setChecked(True)
+    token = dialog.bridge_token.text()
+    assert len(token) == 32
+    assert dialog.bridge_port.isEnabled() is True
+    assert token in dialog.bridge_hint.text()
+
+    # 再点一次「随机生成」会换一个
+    dialog._generate_token()
+    assert dialog.bridge_token.text() != token
+
+
+def test_interaction_settings_roundtrip(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+
+    dialog.bridge_check.setChecked(True)
+    dialog.bridge_port.setValue(9527)
+    dialog.bridge_token.setText("abc123")
+    dialog.bubble_seconds.setValue(9)
+
+    settings = dialog.result_settings()
+    assert settings.bridge_port == 9527
+    assert settings.bridge_token == "abc123"
+    assert settings.bubble_seconds == 9
+
+    # 关掉接口后端口回到 0（不监听），其余设置保留
+    dialog.bridge_check.setChecked(False)
+    settings = dialog.result_settings()
+    assert settings.bridge_port == 0
+    assert settings.bubble_seconds == 9
+
+
+def test_preview_button_shows_bubble(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+
+    dialog.bubble_seconds.setValue(7)
+    dialog._on_preview_bubble()
+    assert controller.bubble.isVisible()
+    assert "7 秒" in controller.bubble.text
+    controller.bubble.hide_now()
+
+
+def test_bridge_message_shows_bubble_above_pet(controller, qapp):
+    import json
+    import urllib.request
+
+    from pet.config import AppSettings
+
+    port = _free_port()
+    settings = AppSettings.load()
+    settings.bridge_port = port
+    settings.bridge_token = "tok"
+    settings.bubble_seconds = 5
+    controller.settings = settings
+    controller._sync_bridge()
+    try:
+        assert controller._bridge is not None and controller._bridge.running
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/say",
+            data=json.dumps({"text": "构建完成 ✅", "seconds": 4}).encode("utf-8"),
+            method="POST",
+            headers={"X-Access-Token": "tok"},
+        )
+        assert urllib.request.urlopen(request, timeout=5).status == 200
+        for _ in range(50):
+            qapp.processEvents()
+            if controller.bubble.isVisible():
+                break
+            qapp.processEvents()
+            import time
+
+            time.sleep(0.02)
+        assert controller.bubble.isVisible()
+        assert controller.bubble.text == "构建完成 ✅"
+        geometry, pet = controller.bubble.geometry(), controller.window.frameGeometry()
+        assert geometry.bottom() <= pet.top() + 6
+    finally:
+        controller._stop_bridge()
+        controller.bubble.hide_now()
+
+
+def test_bridge_port_conflict_is_reported(controller, qapp):
+    import socket
+
+    from pet.config import AppSettings
+
+    blocker = socket.socket()
+    blocker.bind(("127.0.0.1", 0))
+    blocker.listen(1)
+    port = blocker.getsockname()[1]
+    try:
+        settings = AppSettings.load()
+        settings.bridge_port = port
+        controller.settings = settings
+        controller._sync_bridge()
+        assert controller._bridge is None
+        assert "启动失败" in controller._bridge_status
+    finally:
+        blocker.close()
+        controller._stop_bridge()
+
+
+def test_bubble_follows_pet_window(controller, qapp):
+    controller.window.move(120, 200)
+    controller._on_bubble_preview("跟着我走")
+    first = controller.bubble.geometry().topLeft()
+    controller.window.move(controller.window.x() + 80, controller.window.y())
+    # 拖拽 / 散步结束时宠物窗口会发 positionChanged，气泡据此重新摆放
+    controller.window.positionChanged.emit()
+    qapp.processEvents()
+    moved = controller.bubble.geometry().topLeft()
+    assert moved != first
+    assert moved.x() - first.x() == 80
+    controller.bubble.hide_now()

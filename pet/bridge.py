@@ -1,0 +1,248 @@
+"""本地 HTTP 接口：把外部消息推到宠物的对话气泡里。
+
+只监听 ``127.0.0.1``，别的地方连不上；再加一个可选的 access token，
+避免本机其它程序（或浏览器里的网页）随手就让宠物说话。
+
+用法（``bridge_token`` 为空时不校验）::
+
+    curl -X POST http://127.0.0.1:8765/say \\
+         -H "X-Access-Token: <token>" \\
+         -H "Content-Type: application/json" \\
+         -d '{"text": "构建完成 ✅", "seconds": 8}'
+
+也可以直接发纯文本 body，或 ``GET /health`` 看接口活没活。
+
+线程模型：``http.server`` 跑在自己的守护线程里，收到消息后只 emit Qt 信号，
+真正的窗口操作（气泡）在主线程做。
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import threading
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from PySide6.QtCore import QObject, Signal
+
+from . import __version__
+from .logs import get_logger
+
+logger = get_logger("bridge")
+
+#: 绑定的地址：只对本机开放。
+BIND_HOST = "127.0.0.1"
+
+#: 请求体上限，防止一次塞进来几 MB 文本把气泡撑爆。
+MAX_BODY_BYTES = 8 * 1024
+
+#: 气泡文本上限（字符）。
+MAX_TEXT_CHARS = 500
+
+#: 单条消息允许的驻留时长范围（秒）；0 表示用配置里的默认值。
+MIN_SECONDS = 1
+MAX_SECONDS = 120
+
+
+class BridgeError(Exception):
+    """接口启动失败（端口被占用 / 无权限等）。"""
+
+
+def _extract_text(payload: dict) -> str:
+    for key in ("text", "message", "msg", "say"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _extract_seconds(payload: dict) -> int:
+    value = payload.get("seconds", payload.get("duration", 0))
+    try:
+        seconds = int(float(value))
+    except (TypeError, ValueError):
+        return 0
+    return max(0, min(MAX_SECONDS, seconds))
+
+
+class BridgeServer(QObject):
+    """监听本地端口，把收到的文本通过 ``messageReceived`` 抛给主线程。"""
+
+    messageReceived = Signal(str, int)
+
+    def __init__(self, token: str = "", port: int = 0, parent: QObject | None = None):
+        super().__init__(parent)
+        self._token = token or ""
+        self._port = int(port)
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+
+    # -- 生命周期 -----------------------------------------------------
+    @property
+    def port(self) -> int:
+        """实际监听的端口（启动前是配置值，启动后可能是系统分配的临时端口）。"""
+        server = self._server
+        if server is not None:
+            try:
+                return int(server.server_address[1])
+            except (IndexError, TypeError) as exc:
+                logger.warning("读取监听端口失败：%s", exc, exc_info=exc)
+        return self._port
+
+    @property
+    def running(self) -> bool:
+        return self._server is not None
+
+    @property
+    def token(self) -> str:
+        return self._token
+
+    def start(self) -> int:
+        """开始监听，返回实际端口；起不来抛 :class:`BridgeError`。"""
+        if self._server is not None:
+            return self.port
+        try:
+            server = ThreadingHTTPServer((BIND_HOST, self._port), self._make_handler())
+        except OSError as exc:
+            logger.warning("本地接口启动失败（端口 %s）：%s", self._port, exc, exc_info=exc)
+            raise BridgeError(f"端口 {self._port} 无法监听：{exc}") from exc
+        server.daemon_threads = True
+        self._server = server
+        self._thread = threading.Thread(
+            target=self._serve, name="DesktopPetBridge", daemon=True
+        )
+        self._thread.start()
+        logger.info("本地接口已启动：http://%s:%s/say", BIND_HOST, self.port)
+        return self.port
+
+    def stop(self) -> None:
+        server, thread = self._server, self._thread
+        self._server, self._thread = None, None
+        if server is None:
+            return
+        try:
+            server.shutdown()
+        except Exception as exc:  # noqa: BLE001 - 关服务失败不该影响退出
+            logger.warning("关闭本地接口失败：%s", exc, exc_info=exc)
+        try:
+            server.server_close()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("释放监听端口失败：%s", exc, exc_info=exc)
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=5)
+        logger.info("本地接口已停止")
+
+    # -- 内部 ---------------------------------------------------------
+    def _serve(self) -> None:
+        server = self._server
+        if server is None:
+            return
+        try:
+            server.serve_forever(poll_interval=0.2)
+        except Exception as exc:  # noqa: BLE001 - 线程里不能把异常抛给 Qt
+            logger.error("本地接口线程异常退出：%s", exc, exc_info=exc)
+
+    def _authorized(self, token: str | None, header: str | None) -> bool:
+        if not self._token:
+            return True
+        given = (token or "").strip()
+        if not given and header:
+            prefix = "bearer "
+            if header.lower().startswith(prefix):
+                given = header[len(prefix) :].strip()
+        return bool(given) and hmac.compare_digest(given, self._token)
+
+    def _make_handler(self) -> type[BaseHTTPRequestHandler]:
+        bridge = self
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = f"DesktopPet/{__version__}"
+            protocol_version = "HTTP/1.1"
+
+            # -- 工具 --------------------------------------------------
+            def log_message(self, fmt: str, *args) -> None:  # noqa: A003 - 覆盖基类
+                logger.debug("bridge: " + fmt, *args)
+
+            def _reply(self, status: HTTPStatus, payload: dict) -> None:
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                try:
+                    self.send_response(int(status))
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError) as exc:
+                    logger.debug("客户端提前断开：%s", exc)
+
+            def _authorize(self) -> bool:
+                if bridge._authorized(
+                    self.headers.get("X-Access-Token"),
+                    self.headers.get("Authorization"),
+                ):
+                    return True
+                self._reply(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "invalid token"})
+                return False
+
+            def _read_body(self) -> bytes:
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except (TypeError, ValueError):
+                    length = 0
+                if length <= 0:
+                    return b""
+                if length > MAX_BODY_BYTES:
+                    raise ValueError("请求体太大")
+                return self.rfile.read(length)
+
+            # -- 路由 --------------------------------------------------
+            def do_GET(self) -> None:  # noqa: N802 - 基类命名
+                if self.path.split("?")[0] not in ("/", "/health", "/status"):
+                    self._reply(HTTPStatus.NOT_FOUND, {"ok": False, "error": "unknown path"})
+                    return
+                self._reply(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "app": "DesktopPet",
+                        "version": __version__,
+                        "endpoints": ["POST /say"],
+                    },
+                )
+
+            def do_POST(self) -> None:  # noqa: N802
+                if self.path.split("?")[0] not in ("/", "/say", "/bubble"):
+                    self._reply(HTTPStatus.NOT_FOUND, {"ok": False, "error": "unknown path"})
+                    return
+                if not self._authorize():
+                    return
+                try:
+                    raw = self._read_body()
+                except ValueError as exc:
+                    self._reply(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": str(exc)})
+                    return
+                text, seconds = "", 0
+                if raw:
+                    try:
+                        payload = json.loads(raw.decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        payload = None
+                    if isinstance(payload, dict):
+                        text = _extract_text(payload)
+                        seconds = _extract_seconds(payload)
+                    else:
+                        text = raw.decode("utf-8", "replace").strip()
+                if not text:
+                    self._reply(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "error": "empty text"},
+                    )
+                    return
+                if len(text) > MAX_TEXT_CHARS:
+                    text = text[:MAX_TEXT_CHARS] + "…"
+                logger.info("收到气泡消息（%d 字，%s 秒）", len(text), seconds or "默认")
+                bridge.messageReceived.emit(text, seconds)
+                self._reply(HTTPStatus.OK, {"ok": True})
+
+        return Handler

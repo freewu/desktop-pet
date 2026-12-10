@@ -19,6 +19,14 @@ MIN_PET_HEIGHT = 80
 MAX_PET_HEIGHT = 420
 APP_DIR_NAME = "DesktopPet"
 
+# 交互（本地 HTTP 接口 + 对话气泡）
+DEFAULT_BRIDGE_PORT = 8765
+MIN_BRIDGE_PORT = 1024
+MAX_BRIDGE_PORT = 65535
+DEFAULT_BUBBLE_SECONDS = 6
+MIN_BUBBLE_SECONDS = 2
+MAX_BUBBLE_SECONDS = 120
+
 
 def app_data_dir() -> Path:
     """配置与导入宠物所在目录。
@@ -61,6 +69,10 @@ class AppSettings:
     pos_x: int = -1
     pos_y: int = -1
     extra_dirs: list[str] = field(default_factory=list)
+    # 交互：bridge_port = 0 表示不监听；bridge_token 为空表示本机不校验
+    bridge_port: int = 0
+    bridge_token: str = ""
+    bubble_seconds: int = DEFAULT_BUBBLE_SECONDS
 
     # -- 读写 ---------------------------------------------------------
     @classmethod
@@ -92,6 +104,13 @@ class AppSettings:
             else:
                 setattr(settings, key, str(value))
         settings.pet_height = max(MIN_PET_HEIGHT, min(MAX_PET_HEIGHT, settings.pet_height))
+        # 端口 0 是合法的「关闭」；其他越界值一律当作关闭，避免启动时报看不懂的错
+        if settings.bridge_port and not (MIN_BRIDGE_PORT <= settings.bridge_port <= MAX_BRIDGE_PORT):
+            logger.warning("配置里的监听端口越界，已关闭本地接口：%s", settings.bridge_port)
+            settings.bridge_port = 0
+        settings.bubble_seconds = max(
+            MIN_BUBBLE_SECONDS, min(MAX_BUBBLE_SECONDS, settings.bubble_seconds)
+        )
         return settings
 
     def save(self) -> None:

@@ -6,6 +6,8 @@ from PySide6.QtCore import QObject, QPoint, Qt
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 
+from .bridge import BridgeError, BridgeServer
+from .bubble import SpeechBubble
 from .config import AppSettings
 from .library import PetLibrary
 from .logs import get_logger
@@ -36,7 +38,9 @@ class PetApplication(QObject):
         self.window.contextMenuRequested.connect(self._show_pet_menu)
         self.window.settingsRequested.connect(self.open_settings)
         self.window.petResized.connect(self._on_pet_resized)
+        self.window.petResized.connect(lambda *_: self._reposition_bubble())
         self.window.positionChanged.connect(self._remember_position)
+        self.window.positionChanged.connect(self._reposition_bubble)
         self.window.hiddenByUser.connect(self._on_window_hidden)
 
         self.tray = PetTray(self.library)
@@ -45,6 +49,11 @@ class PetApplication(QObject):
         self.tray.settingsRequested.connect(self.open_settings)
         self.tray.resetPositionRequested.connect(self.reset_position)
         self.tray.quitRequested.connect(self.quit)
+
+        # 宠物头顶的对话气泡（本地接口 / 预览按钮共用）
+        self.bubble = SpeechBubble()
+        self._bridge: BridgeServer | None = None
+        self._bridge_status = ""
 
         self._dialog: SettingsDialog | None = None
         # 设置页拖动大小滑块时的「原高度」，取消 / 关闭时回滚用
@@ -72,6 +81,7 @@ class PetApplication(QObject):
             self.tray.hide()
             self.window.set_quit_on_close(True)
         self._started = True
+        self._sync_bridge()
 
     # -- 宠物切换 -----------------------------------------------------
     @property
@@ -137,6 +147,71 @@ class PetApplication(QObject):
             self.window.refresh_native_window()
         self.tray.set_pet_visible(self.window.isVisible() and not self._hidden_by_user)
 
+    # -- 本地接口 + 对话气泡 -------------------------------------------
+    def _sync_bridge(self) -> None:
+        """按当前配置起 / 停本地接口（端口或 token 变了就重启）。"""
+        port = int(self.settings.bridge_port)
+        token = self.settings.bridge_token or ""
+        bridge = self._bridge
+        if bridge is not None and bridge.running and bridge.port == port and bridge.token == token:
+            return
+        self._stop_bridge()
+        if port <= 0:
+            self._bridge_status = ""
+            return
+        bridge = BridgeServer(token=token, port=port, parent=self)
+        bridge.messageReceived.connect(self._on_bridge_message)
+        try:
+            bridge.start()
+        except BridgeError as exc:
+            self._bridge_status = f"启动失败：{exc}"
+            logger.warning("本地接口没起来：%s", exc, exc_info=exc)
+            bridge.deleteLater()
+            return
+        self._bridge = bridge
+        self._bridge_status = f"运行中：127.0.0.1:{bridge.port}"
+        logger.info("本地接口监听 127.0.0.1:%s", bridge.port)
+
+    def _stop_bridge(self) -> None:
+        bridge, self._bridge = self._bridge, None
+        if bridge is not None:
+            bridge.stop()
+            bridge.deleteLater()
+
+    def _on_bridge_message(self, text: str, seconds: int) -> None:
+        geometry = self._pet_geometry()
+        if geometry is None:
+            # 用户主动隐藏了宠物，就别莫名其妙弹出气泡
+            logger.debug("宠物已隐藏，忽略气泡消息：%s", text[:24])
+            return
+        self.bubble.show_message(text, seconds or self.settings.bubble_seconds, geometry)
+        self._raise_bubble()
+
+    def _on_bubble_preview(self, text: str) -> None:
+        # 预览时宠物可能被隐藏，退而用设置页的位置，至少让用户看见效果
+        geometry = self._pet_geometry()
+        if geometry is None and self._dialog is not None:
+            geometry = self._dialog.frameGeometry()
+        self.bubble.show_message(text, self.settings.bubble_seconds, geometry)
+        self._raise_bubble()
+
+    def _pet_geometry(self):
+        return self.window.frameGeometry() if self.window.isVisible() else None
+
+    def _raise_bubble(self) -> None:
+        """气泡要稳定浮在宠物上方（置顶窗口之间也要争一下层级）。"""
+        if self.bubble.isVisible():
+            self.bubble.raise_()
+
+    def _reposition_bubble(self) -> None:
+        if not self.bubble.isVisible():
+            return
+        geometry = self._pet_geometry()
+        if geometry is None:
+            self.bubble.hide_now()
+            return
+        self.bubble.follow(geometry)
+
     # -- 设置页 -------------------------------------------------------
     def show_settings_and_pet(self) -> None:
         """重复启动时：把宠物显示出来并弹出设置页。"""
@@ -151,8 +226,9 @@ class PetApplication(QObject):
             self._dialog.raise_()
             self._dialog.activateWindow()
             return
-        dialog = SettingsDialog(self.library, self.settings)
+        dialog = SettingsDialog(self.library, self.settings, bridge_status=self._bridge_status)
         dialog.accepted.connect(lambda: self.apply_settings(dialog.result_settings()))
+        dialog.bubblePreview.connect(self._on_bubble_preview)
         dialog.petChanged.connect(self._on_pet_changed)
         dialog.heightPreviewed.connect(self._on_height_previewed)
         dialog.finished.connect(self._on_dialog_finished)
@@ -201,6 +277,8 @@ class PetApplication(QObject):
         self.window.ensure_on_screen()
         self.window.show()
 
+        self._sync_bridge()
+
         if changed_pet:
             self.switch_pet(new_settings.pet_id, notify_errors=True)
         else:
@@ -224,6 +302,7 @@ class PetApplication(QObject):
         self.tray.set_pet_visible(True)
 
     def _on_window_hidden(self) -> None:
+        self.bubble.hide_now()
         self._hidden_by_user = True
         self.tray.set_pet_visible(False)
 
@@ -236,6 +315,8 @@ class PetApplication(QObject):
 
     def quit(self) -> None:
         self._remember_position()
+        self._stop_bridge()
+        self.bubble.hide_now()
         self.window.hide()
         self.tray.hide()
         if self._dialog is not None:

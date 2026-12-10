@@ -46,6 +46,9 @@ pet/
   tray.py               系统托盘图标与菜单
   app.py                控制器：窗口 + 托盘 + 设置页 + 配置的粘合层
   singleinstance.py     QLocalServer 单实例（重复启动时唤出设置页）
+  bridge.py             本地 HTTP 接口（127.0.0.1 + access token）→ 气泡消息
+  bubble.py             宠物头顶的卡通对话气泡（自绘 + 自动淡出 + 鼠标穿透）
+  favicons.py           站点 favicon 抓取与缓存（市场 tab 用）
 scripts/tasks.py        just doctor / clean / report / manifest / version 的实现（仅标准库）
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
 .github/workflows/release.yml  改版本号后自动三平台打包发版
@@ -149,6 +152,21 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 - **导入即当前**：文件夹 / `.zip` / 站点链接导入成功后，新宠物立刻成为「当前」
   （`_report_import()` → `_mark_current()`：列表加「（当前）」后缀、预览切过去、
   `petChanged` 信号让桌面直接换过去并写配置）；重复导入已存在的宠物也会切过去。
+- **本地接口 + 对话气泡**（`pet/bridge.py` + `pet/bubble.py`）：
+  - 只监听 `127.0.0.1`（`BIND_HOST`），端口 `bridge_port`（0 = 不监听，默认 8765）；
+    `bridge_token` 为空则不校验，非空时要求 `X-Access-Token` 或 `Authorization: Bearer`，
+    比较用 `hmac.compare_digest`。接口在 `PetApplication._sync_bridge()` 里按配置起停，
+    端口 / token 变了就重启；`BridgeError`（端口被占）只记录 + 在设置页提示，不抛给用户。
+  - 端点：`POST /say`（也接受 `/`、`/bubble`；JSON 里 `text`/`message`/`msg`/`say` + 可选
+    `seconds`，或纯文本 body）、`GET /health`（不需要 token）。body ≤ 8 KB，文本 ≤ 500 字
+    （超出截断加省略号），空文本 400、token 错 401、路径错 404、body 过大 413。
+  - 线程：`ThreadingHTTPServer` 跑在守护线程里，收到消息只 `emit messageReceived(str, int)`；
+    窗口操作（气泡）在主线程。`stop()` 走 `shutdown()` + `server_close()` + `join(5)`。
+  - 气泡是独立的 `Qt.Tool` 窗口：无边框、透明、置顶、`WA_ShowWithoutActivating` +
+    `WA_TransparentForMouseEvents` + `NoFocus`，所以不抢焦点也不挡点击；白底圆角 + 尾巴自绘，
+    位置在宠物正上方（放不下就落脚下，再按屏幕边界 clamp）。宠物窗口 `positionChanged` /
+    `petResized` 时跟着重新摆放；到 `bubble_seconds`（2–120 秒）后淡出隐藏。
+    宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -277,6 +295,20 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 
 ### 未发版（等指令再改版本号）
 
+- 设置页新增「交互」tab（tab 顺序：宠物 / 市场 / 基本 / 交互 / 信息）：
+  启用本地 HTTP 接口、监听端口（1024–65535，默认 8765）、access token
+  （可随机生成 / 复制，留空则不校验）、气泡驻留时长（2–120 秒）、命令提示与「预览气泡」按钮。
+- 新增 `pet/bridge.py`（`BridgeServer`：`POST /say` + `GET /health`，只绑 `127.0.0.1`，
+  token 用 `hmac.compare_digest` 比较，body ≤ 8 KB、文本 ≤ 500 字）与
+  `pet/bubble.py`（`SpeechBubble`：白底圆角 + 尾巴自绘、自动淡出、鼠标穿透、不抢焦点）。
+- `PetApplication` 新增 `bubble` 与 `_sync_bridge()`：按配置起停接口、端口冲突只在设置页提示、
+  退出时收掉；气泡跟随宠物拖拽 / 散步 / 缩放重新定位，宠物隐藏时忽略消息。
+- 配置新增 `bridge_port`（0 = 关闭）/ `bridge_token` / `bubble_seconds`，加载时校验端口与时长范围。
+- 测试新增 `tests/test_bridge.py`（14 项：token 校验、bearer、纯文本、seconds、空 body、
+  404、health、截断、无 token、端口占用、stop 后复用端口、body 过大）与
+  `tests/test_bubble.py`（8 项：显示 / 忽略空文本 / 位于上方 / 换行 / 跟随 / 自动隐藏 /
+  鼠标穿透 / 屏幕内 clamp），`test_ui.py` 再加 7 项（tab 结构、生成 token、配置往返、
+  预览气泡、接口消息 → 气泡、端口冲突提示、气泡跟随宠物）。
 - 导入宠物后（文件夹 / .zip / 链接，含重复导入）自动把**新导入的宠物设为当前**：
   列表标「（当前）」、预览切过去、桌面立即换过去并保存配置（`SettingsDialog._mark_current`
   → `petChanged` → `PetApplication._on_pet_changed`）。
