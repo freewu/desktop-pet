@@ -8,6 +8,7 @@
 ``petscodex.com``            :mod:`.petscodex`：详情页 HTML + 固定图集接口
 ``codex-pets.net``           :mod:`.codexpets_net`：hash 路由 SPA + ``/api/pets/<slug>``
 ``codexpets.org``            :mod:`.codexpets_org`：``/pets/<slug>/pet.json`` 标准包
+``petdex.dev``               :mod:`.petdex`：宠物页 JSON-LD → CDN 图集
 ===========================  ==========================================
 
 **新增站点**：写一个 :class:`~pet.importers.base.PetSource` 子类，声明
@@ -45,6 +46,7 @@ from .base import (
 )
 from .codexpets_net import CodexPetsNet
 from .codexpets_org import CodexPetsOrg
+from .petdex import PetDex
 from .petscodex import (  # noqa: F401 - 兼容旧调用方
     SHEET_ENDPOINT,
     SITE_HOSTS as PETSCODEX_HOSTS,
@@ -61,6 +63,7 @@ SOURCES: tuple[PetSource, ...] = (
     PetsCodex(),
     CodexPetsNet(),
     CodexPetsOrg(),
+    PetDex(),
 )
 
 

@@ -33,11 +33,14 @@ pet/
   library.py            宠物库：扫描 Codex 目录 / 已导入目录 / 自定义目录，导入文件夹
   config.py             配置读写（AppSettings）、开机自启
   resources.py          静态资源定位（_MEIPASS / 仓库根目录）与 app_icon()
+  petzip.py             宠物包 .zip 打包 / 解包（路径穿越防护、大小与文件数上限）
+  logs.py               本地日志 logs/<yyyy-mm-dd>.log + 全局异常钩子 / Qt 消息
   importers/            链接导入插件（按域名匹配，一个站点一个模块）
     base.py             插件基类 PetSource、RemotePet、下载 / 校验 / 写盘
     petscodex.py        petscodex.com 插件（详情页 HTML + 固定图集接口）
     codexpets_net.py    codex-pets.net 插件（hash 路由 SPA + /api/pets/<slug>）
     codexpets_org.py    codexpets.org 插件（/pets/<slug>/pet.json 标准包）
+    petdex.py           petdex.dev 插件（宠物页 JSON-LD + CDN 图集）
   petwindow.py          宠物窗口：无边框透明、置顶、穿透、拖拽、漫游、右键菜单
   settingsdialog.py     设置页：宠物列表、预览、大小、行为开关
   tray.py               系统托盘图标与菜单
@@ -99,6 +102,13 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
       Codex Pet 目录发布，取 `/pets/<slug>/pet.json`（`displayName` / `description` /
       `spritesheetPath`，无作者字段）+ `/pets/<slug>/spritesheet.webp`；`pet.json` 里
       的额外字段（`author` / `kind` 等）通过 `RemotePet.extra` 原样写回本地 `pet.json`。
+    - `petdex.dev`（Next.js，`https://petdex.dev/pets/<slug>`）：没有公开的 `pet.json`
+      （`/pets/<slug>/pet.json`、`/pets/<slug>/spritesheet.webp` 都是 404，
+      `/api/pets/<slug>` 要登录返回 401），所以只解析页面里的
+      `<script type="application/ld+json">`：`@id` 以 `#pet` 结尾的节点带
+      `name` / `description` / `creator.name` / `contentUrl` / `keywords` / `genre`。
+      图集在 CDN `assets.petdex.dev/pets/<slug>-<内容哈希>/sprite.webp`（目录名带哈希，
+      所以**不能**用 slug 拼路径，必须从页面里取）；宠物 id 仍用页面 slug。
   - 站点自报的 `spriteVersionNumber` 不采信：版本一律按实测行数推断，因为版本决定
     播放哪几行动画，量出来最准。
   - 按尺寸推断版本（行数 ≥ 11 即 v2）；写 `<配置目录>/pets/<slug>/`
@@ -109,6 +119,17 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
   - **新增站点**：写一个 `PetSource` 子类（声明 `hosts` / `example` / `slug_re`，
     实现 `parse()` 与 `fetch_remote()`），加进 `pet/importers/__init__.py` 的 `SOURCES`；
     设置页与错误提示会自动带上新域名（`sites_hint()` / `example_links()`），不需要改 UI。
+- **.zip 导入 / 导出**（`pet/petzip.py`）：`pack_pet()` 把宠物目录（`pet.json` +
+  图集 + 其他附带文件，忽略 `.DS_Store` / `Thumbs.db` / `__MACOSX`）打成 zip；
+  `unpack_pet()` 先校验成员路径（拒绝绝对路径 / `..`；单包 ≤ 64 MB、解包 ≤ 128 MB、
+  ≤ 64 个文件），再兼容「平铺」和「套一层目录」两种布局，落到
+  `<配置目录>/pets/<manifest id 或净化后的目录名>`（同 id 覆盖旧目录）。
+  设置页「导入…」下拉 + 「导出 .zip…」两个入口；内置宠物没有目录，导出按钮置灰。
+- **日志**（`pet/logs.py`）：`main()` 开头 `setup_logging()`，写
+  `logs/<yyyy-mm-dd>.log`（`DESKTOP_PET_LOG_DIR` 可覆盖；打包后是 exe 同目录，
+  源码运行时是 CWD，`logs/` 已忽略）。安装 `sys.excepthook` / `threading.excepthook` /
+  Qt 消息处理器，异常都带堆栈落盘；目录不可写时静默降级（不影响启动）。
+  导入 / 导出 / 切换宠物的失败分支用 `get_logger(...).warning(..., exc_info=exc)` 留痕。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -139,6 +160,11 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
    测试图集用 `QImage` 现造（1536×1872 / 1536×2288），不要提交二进制 fixture。
 6. 后台下载线程的测试：`worker.wait()` 后还要 `processEvents()` 让 queued 信号送达；
    同时 mock 掉 `QMessageBox.*`（offscreen 下模态框不会自动关闭）。
+7. 日志测试用 `DESKTOP_PET_LOG_DIR` 指到临时目录，**别让测试往仓库根目录写 `logs/`**；
+   验证线程异常时直接调 `logs._make_thread_excepthook()` 返回的钩子，真起线程会让
+   pytest 报 `PytestUnhandledThreadExceptionWarning`。
+8. 新增站点插件必须给 `parse()` / `fetch_remote()` 写**离线**用例（`fake_fetch` +
+   假 JSON / 假 HTML），`test_import_sources.py` 已有四个站点的四组用例。
 
 ---
 
@@ -209,6 +235,24 @@ python scripts/tasks.py version   # 打印当前版本号（CI 用）
 ---
 
 ## 8. 变更记录
+
+### 0.4.0（petdex.dev 插件、.zip 导入导出、本地日志）
+
+- **新增 petdex.dev 插件**（`pet/importers/petdex.py`）：只解析宠物页
+  `<script type="application/ld+json">` 里的 `#pet` 节点（`name` / `description` /
+  `creator.name` / `contentUrl` / `keywords` / `genre`），图集直接从
+  `assets.petdex.dev` CDN 下载（目录名带内容哈希，宠物 id 仍用页面 slug）。
+  站点既没有 `pet.json`、`/api/pets/<slug>` 又需要登录（401），所以完全不依赖它们。
+- **.zip 导入 / 导出**（`pet/petzip.py` + `PetLibrary.import_zip/export_pet`）：
+  设置页「导入…」展开成「从文件夹 / 从 .zip 文件 / 从链接导入…」；「导出 .zip…」
+  把选中宠物打包（内置宠物禁用）。解包有路径穿越 / 大小 / 文件数校验，兼容套一层
+  目录的包，同 id 覆盖旧目录。
+- **本地日志**（`pet/logs.py`）：`logs/<yyyy-mm-dd>.log` 记录启动、未捕获异常
+  （含线程）、Qt 警告，以及导入 / 导出 / 切换失败的堆栈；`DESKTOP_PET_LOG_DIR`
+  可改目录，目录不可写时静默降级。
+- 设置页去掉左上角的「宠物」标题，列表与按钮整体上移。
+- 测试新增 `tests/test_petzip.py`（13 项）、`tests/test_logs.py`（7 项）与 petdex
+  插件 12 项，全量 142 项。
 
 ### 0.3.1（预览状态改成彩色标签）
 

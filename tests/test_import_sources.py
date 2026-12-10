@@ -1,4 +1,4 @@
-"""插件式链接导入测试：域名匹配、codex-pets.net、codexpets.org（全部离线）。"""
+"""插件式链接导入测试：域名匹配、codex-pets.net、codexpets.org、petdex.dev（全部离线）。"""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from pet.animations import CELL_HEIGHT, CELL_WIDTH, COLUMNS  # noqa: E402
 from pet.importers import PetImportError, find_source, supported_hosts  # noqa: E402
 from pet.importers.codexpets_net import CodexPetsNet  # noqa: E402
 from pet.importers.codexpets_org import CodexPetsOrg  # noqa: E402
+from pet.importers.petdex import PetDex, parse_page  # noqa: E402
 
 NET_SLUG = "shockwave-tfp-04-worn-metal"
 NET_URL = f"https://codex-pets.net/#/pets/{NET_SLUG}"
@@ -26,6 +27,10 @@ ORG_SLUG = "otterumells"
 ORG_URL = f"https://codexpets.org/pets/{ORG_SLUG}"
 ORG_MANIFEST = f"https://codexpets.org/pets/{ORG_SLUG}/pet.json"
 ORG_SHEET = f"https://codexpets.org/pets/{ORG_SLUG}/spritesheet.webp"
+
+DEX_SLUG = "deepseek"
+DEX_URL = f"https://petdex.dev/pets/{DEX_SLUG}"
+DEX_ASSET = f"https://assets.petdex.dev/pets/{DEX_SLUG}-2e775a8fd69b/sprite.webp"
 
 
 def make_sheet(rows: int = 9) -> bytes:
@@ -51,11 +56,12 @@ def fake_fetch(pages: dict[str, tuple[bytes, str]]):
 
 
 # -- 注册表 -----------------------------------------------------------
-def test_supported_hosts_covers_three_sites():
+def test_supported_hosts_covers_every_site():
     hosts = supported_hosts()
     assert "petscodex.com" in hosts
     assert "codex-pets.net" in hosts
     assert "codexpets.org" in hosts
+    assert "petdex.dev" in hosts
     assert not any(host.startswith("www.") for host in hosts)
 
 
@@ -68,6 +74,8 @@ def test_supported_hosts_covers_three_sites():
         ("https://www.codex-pets.net/pets/shockwave-tfp-04-worn-metal", "Codex Pets"),
         (ORG_URL, "Codex Pets"),
         ("https://codexpets.org/pets/otterumells/", "Codex Pets"),
+        (DEX_URL, "Petdex"),
+        ("https://www.petdex.dev/pets/deepseek-2/", "Petdex"),
     ],
 )
 def test_find_source_matches_each_site(link, source_name):
@@ -96,6 +104,7 @@ def test_find_source_rejects_unknown_host(link):
         "https://codexpets.org/",  # 没有 slug
         "https://codex-pets.net/#/pets/",  # 没有 slug
         "https://codexpets.org/pets/../etc/passwd",
+        "https://petdex.dev/pets/",
         "https://petscodex.com/pets/Upper_Case",
     ],
 )
@@ -324,8 +333,151 @@ def test_codexpets_org_rejects_non_image_sheet(tmp_path):
         importers.import_from_url(ORG_URL, tmp_path, fetch=fetch)
 
 
+# -- petdex.dev（宠物页 JSON-LD + CDN 图集） --------------------------
+def dex_page(
+    slug: str = DEX_SLUG,
+    *,
+    sheet: str = DEX_ASSET,
+    name: str = "deepseek酱",
+    description: str = "蓝发鲸尾 Q 版女仆动态宠物",
+    author: str = "fightingshine",
+) -> bytes:
+    """造一个和真实宠物页同构的页面（JSON-LD 里带 #pet 节点）。"""
+    payload = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {"@type": "Organization", "name": "crafter.run"},
+            {"@type": "WebSite", "name": "petdex.dev"},
+            {
+                "@id": f"https://petdex.dev/pets/{slug}#pet",
+                "@type": ["CreativeWork", "ImageObject"],
+                "name": name,
+                "description": description,
+                "url": f"https://petdex.dev/pets/{slug}",
+                "image": sheet,
+                "contentUrl": sheet,
+                "keywords": "deepseek, blue-hair, maid",
+                "genre": "character",
+                "datePublished": "2026-07-13T07:59:24.976Z",
+                "creator": {
+                    "@type": "Person",
+                    "name": author,
+                    "url": "https://github.com/fightingshine",
+                },
+            },
+        ],
+    }
+    html = (
+        "<!doctype html><html><head>"
+        '<script type="application/ld+json">'
+        + json.dumps(payload, ensure_ascii=False)
+        + "</script></head><body><div>pet</div></body></html>"
+    )
+    return html.encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("link", "slug"),
+    [
+        (DEX_URL, DEX_SLUG),
+        (f"https://www.petdex.dev/pets/{DEX_SLUG}/", DEX_SLUG),
+        ("petdex.dev/pets/deepseek-2", "deepseek-2"),
+    ],
+)
+def test_petdex_parse(link, slug):
+    target = PetDex().parse(link)
+    assert target is not None
+    assert target.slug == slug
+    assert target.page_url == f"https://petdex.dev/pets/{slug}"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://petdex.dev/",
+        "https://petdex.dev/pets/",
+        "https://example.com/pets/deepseek",
+        DEX_SLUG,  # 裸 slug 留给 Pets Codex
+    ],
+)
+def test_petdex_parse_rejects(link):
+    assert PetDex().parse(link) is None
+
+
+def test_petdex_parse_page_reads_pet_node():
+    node = parse_page(dex_page().decode(), DEX_SLUG)
+
+    assert node["name"] == "deepseek酱"
+    assert node["contentUrl"] == DEX_ASSET
+
+
+def test_petdex_parse_page_skips_broken_json_ld():
+    html = (
+        '<script type="application/ld+json">{oops</script>'
+        + dex_page().decode()
+    )
+    assert parse_page(html, DEX_SLUG)["name"] == "deepseek酱"
+
+
+def test_petdex_parse_page_raises_without_pet_node():
+    with pytest.raises(PetImportError):
+        parse_page("<html><body>404</body></html>", DEX_SLUG)
+
+
+def test_petdex_fetch_remote_reads_json_ld():
+    fetch = fake_fetch({DEX_URL: (dex_page(), "text/html; charset=utf-8")})
+
+    remote = PetDex().fetch_remote(PetDex().parse(DEX_URL), fetch)
+
+    # 目录名带内容哈希，但宠物 id 必须是页面 slug
+    assert remote.slug == DEX_SLUG
+    assert remote.name == "deepseek酱"
+    assert remote.description.startswith("蓝发鲸尾")
+    assert remote.author == "fightingshine"
+    assert remote.kind == "character"
+    assert remote.sheet_url == DEX_ASSET
+    assert remote.extra["keywords"].startswith("deepseek")
+
+
+def test_petdex_fetch_remote_resolves_relative_sheet():
+    fetch = fake_fetch({DEX_URL: (dex_page(sheet="/img/sprite.webp"), "text/html")})
+
+    remote = PetDex().fetch_remote(PetDex().parse(DEX_URL), fetch)
+
+    assert remote.sheet_url == "https://petdex.dev/img/sprite.webp"
+
+
+def test_petdex_import_writes_pet_folder(tmp_path):
+    sheet = make_sheet(rows=9)
+    fetch = fake_fetch(
+        {
+            DEX_URL: (dex_page(), "text/html"),
+            DEX_ASSET: (sheet, "image/webp"),
+        }
+    )
+
+    folder = importers.import_from_url(DEX_URL, tmp_path, fetch=fetch)
+
+    manifest = json.loads((folder / "pet.json").read_text(encoding="utf-8"))
+    assert folder == tmp_path / DEX_SLUG
+    assert manifest["id"] == DEX_SLUG
+    assert manifest["displayName"] == "deepseek酱"
+    assert manifest["author"] == "fightingshine"
+    assert manifest["spriteVersionNumber"] == 1  # 9 行
+    assert manifest["spritesheetPath"] == "spritesheet.png"
+    assert manifest["source"] == DEX_URL
+    assert manifest["keywords"].startswith("deepseek")
+    assert (folder / "spritesheet.png").read_bytes() == sheet
+
+
+def test_petdex_rejects_page_without_sheet(tmp_path):
+    fetch = fake_fetch({DEX_URL: (dex_page(sheet=""), "text/html")})
+    with pytest.raises(PetImportError):
+        importers.import_from_url(DEX_URL, tmp_path, fetch=fetch)
+
+
 # -- 设置页 -----------------------------------------------------------
-@pytest.mark.parametrize("link", [NET_URL, ORG_URL])
+@pytest.mark.parametrize("link", [NET_URL, ORG_URL, DEX_URL])
 def test_settings_dialog_accepts_new_sites(controller, monkeypatch, link):
     controller.open_settings()
     dialog = controller._dialog

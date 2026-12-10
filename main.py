@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pet import APP_NAME, __version__  # noqa: E402
 from pet.app import PetApplication  # noqa: E402
+from pet.logs import get_logger, setup_logging  # noqa: E402
 from pet.resources import app_icon  # noqa: E402
 from pet.singleinstance import SingleInstance  # noqa: E402
 
@@ -35,6 +36,17 @@ def _set_windows_app_id() -> None:
 
 
 def main() -> int:
+    log_path = setup_logging()
+    logger = get_logger("main")
+    logger.info("日志文件：%s", log_path)
+    try:
+        return _run()
+    except Exception:
+        logger.exception("启动失败")
+        raise
+
+
+def _run() -> int:
     _set_windows_app_id()
     app = QApplication(sys.argv)
     app.setApplicationName("DesktopPet")
@@ -46,6 +58,7 @@ def main() -> int:
 
     guard = SingleInstance(app)
     if not guard.try_acquire():
+        get_logger("main").info("已有实例在运行，唤出设置页后退出")
         return 0
 
     controller = PetApplication(app)

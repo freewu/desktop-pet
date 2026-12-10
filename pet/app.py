@@ -8,10 +8,13 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 
 from .config import AppSettings
 from .library import PetLibrary
+from .logs import get_logger
 from .package import PetEntry, PetPackage
 from .petwindow import PetWindow
 from .settingsdialog import SettingsDialog
 from .tray import PetTray
+
+logger = get_logger("app")
 
 
 class PetApplication(QObject):
@@ -84,6 +87,7 @@ class PetApplication(QObject):
         entry = self.library.resolve(pet_id)
         package, problem = self._loadable_package(entry)
         if package is None:
+            logger.warning("宠物「%s」无法加载：%s", pet_id, problem)
             if self._current_entry is not None:
                 if notify_errors:
                     QMessageBox.warning(None, "无法切换宠物", problem)

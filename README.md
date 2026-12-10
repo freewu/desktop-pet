@@ -13,7 +13,10 @@
 - **Codex Pet 图集**：v1（8×9，1536×1872）/ v2（8×11，1536×2288），单元格 192×208，按行播放动画
 - **宠物库**：扫描已导入目录、`~/.codex/pets`、`~/.petdex/pets`、随程序附带的 `pets/` 以及自定义目录，支持文件夹导入
 - **链接导入（插件式）**：粘贴宠物站点链接自动下载精灵图并生成 `pet.json`；目前支持
-  `petscodex.com`、`codex-pets.net`（`#/pets/<slug>`）、`codexpets.org`，新增站点只需加一个插件
+  `petscodex.com`、`codex-pets.net`（`#/pets/<slug>`）、`codexpets.org`、`petdex.dev`，
+  新增站点只需加一个插件
+- **.zip 导入 / 导出**：把任意一只宠物打包成 `.zip` 发给别人，对方在设置页「导入… → 从 .zip 文件…」即可安装
+- **本地日志**：未捕获的异常、线程崩溃、导入 / 导出失败全部写到 `logs/<yyyy-mm-dd>.log`
 - **桌宠窗口**：无边框透明、可置顶、可鼠标穿透、拖拽移动、空闲漫游、点击 / 双击反应、滚轮缩放
 - **托盘菜单**：显示 / 隐藏、切换宠物、设置、重置位置、退出
 - **设置页**：宠物列表 + 实时预览（点彩色状态标签切换要预览的动画）、大小滑块（拖动即时缩放桌面宠物，
@@ -31,6 +34,8 @@
 | 滚轮 | 缩放宠物（80–420 px 高） |
 | 设置页拖动「大小」 | 桌面宠物实时跟着缩放，点「确定」才保存；取消 / 关闭会回滚 |
 | 设置页「预览状态」 | 点预览卡片下方的彩色状态标签，切换查看待机 / 挥手 / 跳跃等动画（每个状态一个颜色，不影响桌面上的宠物） |
+| 设置页「导入…」 | 一个按钮三个入口：从文件夹 / 从 .zip 文件 / 从链接导入 |
+| 设置页「导出 .zip…」 | 把选中的宠物打包成 `.zip`（内置宠物没有文件夹，按钮会自动禁用） |
 | 右键 | 弹出菜单（切换宠物 / 设置 / 隐藏 / 退出） |
 | 托盘单击 | 显示或隐藏宠物 |
 
@@ -82,11 +87,14 @@ pet/
   tray.py              托盘图标与菜单
   app.py               控制器：把窗口 / 托盘 / 设置页 / 配置串起来
   singleinstance.py    单实例保护
+  petzip.py            宠物包打包 / 解包（.zip 导入导出，含路径穿越防护）
+  logs.py              本地日志（logs/<yyyy-mm-dd>.log）与全局异常钩子
   importers/           链接导入插件（按域名匹配，一站一个模块）
     base.py            插件基类、下载 / 校验 / 生成 pet.json / 写盘
     petscodex.py       petscodex.com（详情页 HTML + 固定图集接口）
     codexpets_net.py   codex-pets.net（hash 路由 SPA + /api/pets/<slug>）
     codexpets_org.py   codexpets.org（/pets/<slug>/pet.json 标准包）
+    petdex.py          petdex.dev（宠物页 JSON-LD + assets.petdex.dev 图集）
 scripts/tasks.py       just doctor / clean / report / version 的实现（仅标准库）
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
 .github/workflows/release.yml  改版本号后三平台自动打包发版
@@ -107,7 +115,8 @@ mypet/
 
 - 图集为 8 列网格，单元格 192×208；9 行 = v1，11 行 = v2（多两行注视动画）
 - 没有 `pet.json` 时用目录名作为 id、作为显示名
-- 导入方式：设置页「导入…」选择宠物目录，会复制到 `<配置目录>/pets/<目录名>`
+- 导入方式：设置页「导入…」选择宠物目录（复制到 `<配置目录>/pets/<目录名>`）、
+  `.zip` 文件（解包到 `<配置目录>/pets/<pet.json 里的 id>`）或站点链接（见下）
 
 ### 从链接导入（插件式）
 
@@ -119,6 +128,7 @@ mypet/
 | Pets Codex | `https://petscodex.com/pets/cozy-roco-abu` | 详情页 HTML + `/pet-image.php` 图集接口 |
 | Codex Pets | `https://codex-pets.net/#/pets/shockwave-tfp-04-worn-metal` | `/api/pets/<slug>` JSON（取 `spritesheetUrl`） |
 | Codex Pets | `https://codexpets.org/pets/otterumells` | `/pets/<slug>/pet.json` + `/pets/<slug>/spritesheet.webp` |
+| Petdex | `https://petdex.dev/pets/deepseek` | 宠物页 JSON-LD（`#pet` 节点）+ `assets.petdex.dev` 上的 `sprite.webp` |
 
 `petscodex.com/zh/pets/<slug>` 中文链接和直接粘贴裸 slug 也照旧可用。流程：
 
@@ -133,12 +143,27 @@ mypet/
 实现 `parse()` 与 `fetch_remote()`，加进 `importers.SOURCES` 即可，
 下载 / 校验 / 写盘由 `base.write_pet_folder()` 统一处理。
 
+### 分享与备份（.zip）
+
+- 导出：设置页选中一只宠物 → 「导出 .zip…」。压缩包里放 `pet.json` + 精灵图
+  （顺手忽略 `.DS_Store` / `Thumbs.db` / `__MACOSX` 等系统垃圾）。
+- 导入：设置页「导入…」→「从 .zip 文件…」，解包到 `<配置目录>/pets/<id>`；
+  同 id 的旧目录会被替换。也兼容「外面套了一层文件夹」的压缩包。
+- 安全：拒绝绝对路径与 `..`（防路径穿越）、单包 ≤ 64 MB、解包后 ≤ 128 MB、最多 64 个文件。
+
+## 日志
+
+运行时日志写在 `logs/<yyyy-mm-dd>.log`（源码运行时是仓库根目录，打包后是 exe 同目录；
+`logs/` 不入库）。记录内容：启动版本、未捕获异常（含线程）、Qt 自身警告，
+以及导入 / 导出 / 切换宠物的失败原因。想换目录时设 `DESKTOP_PET_LOG_DIR`。
+
 ## 环境变量
 
 | 变量 | 作用 |
 | --- | --- |
 | `DESKTOP_PET_HOME` | 覆盖配置目录（默认系统配置目录下的 `DesktopPet`；测试也用它隔离） |
 | `CODEX_HOME` | 覆盖 Codex 目录（默认 `~/.codex`），宠物从 `$CODEX_HOME/pets` 读取 |
+| `DESKTOP_PET_LOG_DIR` | 覆盖日志目录（默认 `logs/`，测试也用它隔离） |
 | `QT_QPA_PLATFORM` | 设为 `offscreen` 可无窗口运行（测试 / CI 用） |
 
 ## 打包与发布
@@ -171,6 +196,7 @@ PyInstaller **不能交叉编译**：Windows / macOS / Linux 的产物必须分�
 ## 常见问题
 
 - **找不到宠物**：先确认 `~/.codex/pets/<名字>/` 里有精灵图；也可以在设置页点「导入…」。
+- **导入 / 切换失败想知道原因**：看 `logs/<yyyy-mm-dd>.log`，里面有完整堆栈。
 - **设置了开机自启但没生效**：目前仅 Windows 实现（写 `HKCU\...\Run`），其他平台返回 False。
 - **Linux 上不显示**：需要图形环境（`DISPLAY` / `WAYLAND_DISPLAY`），`just doctor` 会提示。
 - **鼠标穿透后点不到**：托盘菜单里关掉「鼠标穿透」，或从设置页取消勾选。

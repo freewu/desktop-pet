@@ -21,11 +21,13 @@ from PySide6.QtWidgets import (
     QLayoutItem,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QMessageBox,
     QProgressDialog,
     QPushButton,
     QSizePolicy,
     QSlider,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -41,10 +43,13 @@ from .config import (
 )
 from .importers import can_import, example_links, sites_hint
 from .library import PetLibrary
+from .logs import get_logger
 from .package import PetError, PetPackage
 from .resources import app_icon
 
 PET_ROLE = Qt.ItemDataRole.UserRole
+
+logger = get_logger("settings")
 
 STYLE = """
 QDialog { background: #1e2228; }
@@ -67,6 +72,18 @@ QFrame#previewCard {
 QLabel#petName { font-size: 20px; font-weight: 600; }
 QLabel#petMeta { color: #8b95a5; }
 QLabel#petDesc { color: #b9c2d0; }
+QToolButton {
+    background: #2f3742; border: 1px solid #3d4653; border-radius: 8px;
+    padding: 6px 12px; color: #e6e9ef;
+}
+QToolButton:hover { background: #3a4453; }
+QToolButton::menu-indicator { image: none; }
+QMenu {
+    background: #262b33; border: 1px solid #333a44; border-radius: 8px;
+    padding: 4px; color: #e6e9ef;
+}
+QMenu::item { padding: 6px 18px; border-radius: 6px; }
+QMenu::item:selected { background: #3a4453; }
 QPushButton {
     background: #2f3742; border: 1px solid #3d4653; border-radius: 8px;
     padding: 6px 14px; color: #e6e9ef;
@@ -318,9 +335,6 @@ class SettingsDialog(QDialog):
         # 左：宠物列表
         left = QVBoxLayout()
         left.setSpacing(8)
-        title = QLabel("宠物")
-        title.setStyleSheet("font-size: 15px; font-weight: 600;")
-        left.addWidget(title)
 
         self.list_widget = QListWidget()
         self.list_widget.setIconSize(QSize(40, 44))
@@ -332,16 +346,28 @@ class SettingsDialog(QDialog):
         buttons.setSpacing(8)
         self.refresh_button = QPushButton("刷新")
         self.refresh_button.clicked.connect(self._on_refresh)
-        self.import_button = QPushButton("导入宠物…")
-        self.import_button.clicked.connect(self._on_import)
         buttons.addWidget(self.refresh_button)
+
+        self.import_button = QToolButton()
+        self.import_button.setText("导入…")
+        self.import_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.import_button.setToolTip("从文件夹 / .zip 文件 / 链接导入宠物")
+        import_menu = QMenu(self.import_button)
+        folder_action = import_menu.addAction("从文件夹…")
+        folder_action.triggered.connect(self._on_import)
+        zip_action = import_menu.addAction("从 .zip 文件…")
+        zip_action.triggered.connect(self._on_import_zip)
+        link_action = import_menu.addAction("从链接导入…")
+        link_action.setToolTip("粘贴宠物站点上的链接，例如\n" + "\n".join(example_links()))
+        link_action.triggered.connect(self._on_import_url)
+        self.import_button.setMenu(import_menu)
         buttons.addWidget(self.import_button)
-        self.link_button = QPushButton("从链接导入…")
-        self.link_button.setToolTip(
-            "粘贴宠物站点上的链接，例如\n" + "\n".join(example_links())
-        )
-        self.link_button.clicked.connect(self._on_import_url)
-        buttons.addWidget(self.link_button)
+
+        self.export_button = QPushButton("导出 .zip…")
+        self.export_button.setToolTip("把当前选中的宠物打包成一个 .zip，方便发给别人")
+        self.export_button.clicked.connect(self._on_export_zip)
+        buttons.addWidget(self.export_button)
+        buttons.addStretch(1)
         left.addLayout(buttons)
         body.addLayout(left, 3)
 
@@ -508,6 +534,8 @@ class SettingsDialog(QDialog):
         self.preview.set_package(package)
         self._fill_state_tags(package)
         self.name_label.setText(entry.name)
+        exportable = not entry.meta.builtin and entry.meta.folder is not None
+        self.export_button.setEnabled(exportable)
         # 列表里其他宠物的精灵图不再占用内存
         if self._previous_entry is not None and self._previous_entry is not entry:
             self._previous_entry.dispose()
@@ -582,10 +610,54 @@ class SettingsDialog(QDialog):
         try:
             entry = self._library.import_folder(Path(folder), pets_dir())
         except PetError as exc:
+            logger.warning("导入文件夹失败（%s）：%s", folder, exc, exc_info=exc)
             QMessageBox.warning(self, "导入失败", str(exc))
             return
         self._reload_pets(entry.id)
         QMessageBox.information(self, "导入成功", f"已导入「{entry.name}」")
+
+    def _on_import_zip(self) -> None:
+        path, _filter = QFileDialog.getOpenFileName(
+            self, "选择宠物 .zip", "", "Zip 压缩包 (*.zip)"
+        )
+        if not path:
+            return
+        try:
+            entry = self._library.import_zip(Path(path), pets_dir())
+        except PetError as exc:
+            logger.warning("导入 zip 失败（%s）：%s", path, exc, exc_info=exc)
+            QMessageBox.warning(self, "导入失败", str(exc))
+            return
+        self._reload_pets(entry.id)
+        QMessageBox.information(self, "导入成功", f"已导入「{entry.name}」")
+
+    def _on_export_zip(self) -> None:
+        entry = self._library.get(self._selected_id())
+        if entry is None or entry.meta.builtin or entry.meta.folder is None:
+            QMessageBox.information(
+                self,
+                "无法导出",
+                "内置宠物没有对应的文件夹，没法导出 .zip。\n请先选一只自己安装的宠物。",
+            )
+            return
+        suggested = Path.home() / f"{entry.id}.zip"
+        path, _filter = QFileDialog.getSaveFileName(
+            self, "导出宠物 .zip", str(suggested), "Zip 压缩包 (*.zip)"
+        )
+        if not path:
+            return
+        try:
+            target = self._library.export_pet(entry, Path(path))
+        except (PetError, OSError) as exc:
+            logger.warning("导出 zip 失败（%s）：%s", path, exc, exc_info=exc)
+            QMessageBox.warning(self, "导出失败", str(exc))
+            return
+        size = target.stat().st_size / 1024 if target.exists() else 0
+        QMessageBox.information(
+            self,
+            "导出成功",
+            f"已导出「{entry.name}」\n{target}\n（{size:.0f} KB）",
+        )
 
     # -- 从链接导入 ---------------------------------------------------
     def _on_import_url(self) -> None:
@@ -639,12 +711,14 @@ class SettingsDialog(QDialog):
         try:
             entry = self._library.register_folder(folder)
         except PetError as exc:
+            logger.warning("链接导入后校验失败（%s）：%s", folder, exc, exc_info=exc)
             QMessageBox.warning(self, "导入失败", str(exc))
             return
         self._reload_pets(entry.id)
         QMessageBox.information(self, "导入成功", f"已从链接导入「{entry.name}」")
 
     def _on_link_failed(self, message: str) -> None:
+        logger.warning("链接导入失败：%s", message)
         self._close_progress()
         if not self.isVisible():
             return

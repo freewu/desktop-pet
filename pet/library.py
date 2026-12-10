@@ -17,6 +17,7 @@ from .package import (
     builtin_meta,
     find_sheet,
 )
+from .petzip import pack_pet, unpack_pet
 
 
 def codex_home() -> Path:
@@ -159,6 +160,26 @@ class PetLibrary:
     def import_from_url(self, url: str, dest_root: Path | None = None) -> PetEntry:
         """从链接导入宠物并返回条目（同步，会阻塞主线程）。"""
         return self.register_folder(self.download_pet(url, dest_root))
+
+    # -- zip 导入 / 导出 ----------------------------------------------
+    def import_zip(self, zip_path: Path, dest_root: Path | None = None) -> PetEntry:
+        """解包一个宠物 .zip 到宠物库并返回条目。
+
+        同名目录已存在时会被覆盖（方便“改一版重新导入”）；解包后依然要过
+        :meth:`register_folder` 的可见性校验。
+        """
+        target = Path(dest_root or pets_dir()).expanduser()
+        target.mkdir(parents=True, exist_ok=True)
+        folder = unpack_pet(Path(zip_path), target)
+        self.add_search_root(target)
+        return self.register_folder(folder)
+
+    def export_pet(self, entry: PetEntry, target: Path) -> Path:
+        """把已安装的宠物导出成 .zip，返回 zip 路径。"""
+        folder = entry.meta.folder
+        if entry.meta.builtin or folder is None:
+            raise PetError("内置宠物没有文件夹，无法导出")
+        return pack_pet(Path(folder), Path(target))
 
     def add_search_root(self, path: Path) -> None:
         """把目录加入本次会话的扫描范围（导入到自定义目录后仍然可见）。"""
