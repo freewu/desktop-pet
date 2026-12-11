@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QColorDialog,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -47,6 +48,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressDialog,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QSlider,
     QSpinBox,
@@ -66,6 +68,7 @@ from . import (
     __version__,
 )
 from .animations import DEFAULT_STATE, state_color, state_label
+from .bridge import ACTIONS as BRIDGE_ACTIONS
 from .config import (
     DEFAULT_BRIDGE_PORT,
     DEFAULT_BUBBLE_BG,
@@ -111,6 +114,8 @@ QListWidget {
 }
 /* 选中行只用淡底色标出，不画边框 / 焦点虚线框，名字本身不高亮 */
 QListWidget { outline: 0; }
+/* 交互页套了滚动区：跟对话框同底色，不要默认的灰底板 */
+QScrollArea#tabScroll, QScrollArea#tabScroll > QWidget > QWidget { background: transparent; }
 QListWidget::item { padding: 6px 4px; border-radius: 8px; border: none; outline: 0; }
 QListWidget::item:selected {
     background: #333c48; color: #e6e9ef; border: none; outline: 0;
@@ -507,6 +512,8 @@ class SettingsDialog(QDialog):
     bubblePreview = Signal(str)
     # 改气泡底色 / 不透明度时实时生效（确定前不写配置）
     bubbleStylePreview = Signal(str, int)
+    # 「让它做这个动作」：动作名（图集状态名）+ 是否循环，立刻让桌面上的宠物做一次
+    actionPreviewed = Signal(str, bool)
 
     def __init__(
         self,
@@ -518,7 +525,7 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("桌面宠物 · 设置")
         self.setModal(False)
-        self.setMinimumSize(QSize(900, 660))
+        self.setMinimumSize(QSize(900, 720))
         self.setStyleSheet(STYLE)
         self.setWindowIcon(app_icon())
 
@@ -837,17 +844,16 @@ class SettingsDialog(QDialog):
     def _build_interaction_tab(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(16, 12, 16, 10)
+        layout.setSpacing(8)
 
         title = QLabel("让别的程序跟宠物说话")
         title.setObjectName("infoTitle")
         layout.addWidget(title)
 
         intro = QLabel(
-            "开启本地接口后，任何本机程序都能往宠物头顶的对话气泡里推消息"
-            "（构建完成、下载结束、脚本跑完了…）。接口只监听 127.0.0.1，"
-            "外部机器连不上；再配一个 access token，防止本机其它网页乱发消息。"
+            "开启本地接口后，本机任何程序都能往宠物头顶的气泡里推消息（构建完成、下载结束…）。"
+            "只监听 127.0.0.1，外部机器连不上；再配一个 access token 更安全。"
         )
         intro.setObjectName("infoText")
         intro.setWordWrap(True)
@@ -857,7 +863,7 @@ class SettingsDialog(QDialog):
         # 接口
         server_box = QGroupBox("本地接口（HTTP）")
         server_layout = QVBoxLayout(server_box)
-        server_layout.setSpacing(8)
+        server_layout.setSpacing(6)
 
         self.bridge_check = QCheckBox("启用本地接口")
         self.bridge_check.setChecked(self._settings.bridge_port > 0)
@@ -905,7 +911,7 @@ class SettingsDialog(QDialog):
         # 气泡
         bubble_box = QGroupBox("对话气泡")
         bubble_layout = QVBoxLayout(bubble_box)
-        bubble_layout.setSpacing(8)
+        bubble_layout.setSpacing(6)
         seconds_row = QHBoxLayout()
         seconds_row.setSpacing(8)
         seconds_row.addWidget(QLabel("驻留时长"))
@@ -948,22 +954,67 @@ class SettingsDialog(QDialog):
         style_row.addStretch(1)
         bubble_layout.addLayout(style_row)
 
-        bubble_hint = QLabel(
-            "气泡出现在宠物正上方，不抢焦点也不挡鼠标；宠物走动 / 拖拽时会跟着一起走。"
-        )
+        bubble_hint = QLabel("气泡在宠物正上方，不抢焦点也不挡鼠标；宠物走动时会跟着走。")
         bubble_hint.setObjectName("hint")
         bubble_hint.setWordWrap(True)
         bubble_layout.addWidget(bubble_hint)
         layout.addWidget(bubble_box)
+
+        # 动作：选一个让桌面上的宠物立刻做（同时给出对应的 curl）
+        action_box = QGroupBox("动作")
+        action_layout = QVBoxLayout(action_box)
+        action_layout.setSpacing(6)
+
+        action_row = QHBoxLayout()
+        action_row.setSpacing(8)
+        action_row.addWidget(QLabel("动作"))
+        self.action_combo = QComboBox()
+        self.action_combo.setMinimumWidth(190)
+        self.action_combo.setToolTip("只列当前宠物图集里有的动作")
+        self.action_combo.currentIndexChanged.connect(lambda _index: self._refresh_action_hint())
+        action_row.addWidget(self.action_combo)
+        self.action_loop = QCheckBox("循环")
+        self.action_loop.setToolTip("勾上就一直播，直到下一次动作或点一下宠物")
+        self.action_loop.toggled.connect(lambda _checked: self._refresh_action_hint())
+        action_row.addWidget(self.action_loop)
+        self.action_button = QPushButton("让它做这个动作")
+        self.action_button.setToolTip("立刻让桌面上的宠物做一次（不改配置）")
+        self.action_button.clicked.connect(self._on_do_action)
+        action_row.addWidget(self.action_button)
+        action_row.addStretch(1)
+        action_layout.addLayout(action_row)
+
+        self.action_hint = QLabel()
+        self.action_hint.setObjectName("hint")
+        self.action_hint.setWordWrap(True)
+        self.action_hint.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        action_layout.addWidget(self.action_hint)
+
+        action_note = QLabel("点按钮立刻生效，不写配置；curl 跟着动作 / 循环 / 端口 / token 变。")
+        action_note.setObjectName("hint")
+        action_note.setWordWrap(True)
+        action_layout.addWidget(action_note)
+        layout.addWidget(action_box)
         layout.addStretch(1)
         # 控件都建好之后再同步一遍启用状态与命令提示
         self._paint_bubble_color(normalize_color(self._settings.bubble_bg or DEFAULT_BUBBLE_BG))
         self.bubble_opacity.valueChanged.connect(lambda _value: self._preview_style())
+        self._fill_action_combo()
         self._on_bridge_toggled(self.bridge_check.isChecked())
         self.bridge_token.textChanged.connect(self._refresh_bridge_hint)
         self.bubble_seconds.valueChanged.connect(self._refresh_bridge_hint)
         self.bridge_port.valueChanged.connect(self._refresh_bridge_hint)
-        return page
+
+        # 内容比一屏高（小屏幕上尤其明显）：套一层滚动区，宁出滚动条也不裁控件
+        scroll = QScrollArea()
+        scroll.setObjectName("tabScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(page)
+        return scroll
 
     def _bubble_bg(self) -> str:
         """当前选择的底色（存在按钮的 property 里，避免再多一个成员变量）。"""
@@ -1019,11 +1070,50 @@ class SettingsDialog(QDialog):
             f'-H "X-Access-Token: {token}" '
             f'-H "Content-Type: application/json" '
             f'-d \'{{"text": "构建完成 ✅", "seconds": {self.bubble_seconds.value()}}}\'\n'
-            f'# 做个动作（waving / jumping / running / waiting / review / failed …）\n'
-            f'curl -X POST http://127.0.0.1:{port}/action '
+            f'# 让宠物做动作的命令在下面「动作」里，跟着选中的动作一起生成'
+        )
+        self._refresh_action_hint()
+
+    # -- 动作 ---------------------------------------------------------
+    def _fill_action_combo(self) -> None:
+        """按当前宠物的图集填动作下拉；宠物加载失败时才退回全部动作。"""
+        package = self._current_package
+        names = list(package.state_names) if package is not None and package.state_names else []
+        if not names:
+            names = list(BRIDGE_ACTIONS)
+        keep = self.action_combo.currentData()
+        self.action_combo.blockSignals(True)
+        self.action_combo.clear()
+        for name in names:
+            self.action_combo.addItem(f"{state_label(name)}（{name}）", name)
+        index = self.action_combo.findData(keep) if keep else -1
+        self.action_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.action_combo.blockSignals(False)
+        self._refresh_action_hint()
+
+    def _current_action(self) -> str:
+        data = self.action_combo.currentData()
+        return str(data) if data else ""
+
+    def _on_do_action(self) -> None:
+        action = self._current_action()
+        if not action:
+            return
+        self.actionPreviewed.emit(action, self.action_loop.isChecked())
+
+    def _refresh_action_hint(self) -> None:
+        """按选中的动作 / 循环 / 端口 / token 现拼一条能直接贴的 curl。"""
+        port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
+        token = self.bridge_token.text().strip() or "<token>"
+        action = self._current_action() or DEFAULT_STATE
+        loop = self.action_loop.isChecked()
+        body = f'{{"action": "{action}"' + (', "loop": true}' if loop else "}")
+        self.action_hint.setText(
+            f'# {state_label(action)}（{"循环播放" if loop else "播一遍回待机"}）\n'
+            f"curl -X POST http://127.0.0.1:{port}/action "
             f'-H "X-Access-Token: {token}" '
             f'-H "Content-Type: application/json" '
-            f'-d \'{{"action": "jumping"}}\''
+            f"-d '{body}'"
         )
 
     def _generate_token(self) -> None:
@@ -1193,6 +1283,7 @@ class SettingsDialog(QDialog):
         self._current_package = package
         self.preview.set_package(package)
         self._fill_state_tags(package)
+        self._fill_action_combo()
         self.name_label.setText(entry.name)
         exportable = not entry.meta.builtin and entry.meta.folder is not None
         self.export_button.setEnabled(exportable)

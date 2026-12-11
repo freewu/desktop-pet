@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from pet.animations import DEFAULT_STATE  # noqa: E402
+from pet.animations import DEFAULT_STATE, state_label  # noqa: E402
 from pet.app import PetApplication  # noqa: E402
 from pet.config import AppSettings, pets_dir  # noqa: E402
 from pet.package import BuiltinPackage, builtin_meta  # noqa: E402
@@ -878,3 +878,118 @@ def test_bridge_say_can_override_bubble_style(controller, qapp):
     finally:
         controller._stop_bridge()
         controller.bubble.hide_now()
+
+
+# -- 交互 tab：「动作」下拉 + curl 示例 ---------------------------------
+def test_interaction_tab_has_action_picker(controller):
+    """动作下拉只列当前宠物图集里有的动作，并给出一条 /action 的 curl。"""
+    controller.open_settings()
+    dialog = controller._dialog
+
+    names = list(dialog._current_package.state_names)
+    items = [dialog.action_combo.itemData(row) for row in range(dialog.action_combo.count())]
+    assert items == names
+    # 显示成「中文名（状态名）」
+    assert dialog.action_combo.itemText(0) == f"{state_label(names[0])}（{names[0]}）"
+    assert dialog.action_combo.currentData() == names[0]
+    assert dialog.action_button.isEnabled() is True
+
+    hint = dialog.action_hint.text()
+    assert "/action" in hint and "127.0.0.1" in hint
+    assert f'"action": "{names[0]}"' in hint
+    # 只是预览按钮，不会顺手把接口打开
+    assert dialog.bridge_check.isChecked() is False
+
+
+def test_action_picker_lists_only_current_pet_states(controller, tmp_path):
+    """v1 宠物没有注视动作：下拉里不该出现 look-a / look-b。"""
+    entry = controller.library.import_folder(
+        _make_pet_dir(tmp_path / "v1pet", "v1-pet"), pets_dir()
+    )
+    controller.switch_pet(entry.id)
+    controller.open_settings()
+    dialog = controller._dialog
+
+    items = [dialog.action_combo.itemData(row) for row in range(dialog.action_combo.count())]
+    assert items == list(dialog._current_package.state_names)
+    assert "look-a" not in items and "look-b" not in items
+
+
+def test_action_picker_makes_desktop_pet_perform(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("jumping"))
+
+    dialog._on_do_action()
+    assert controller.window.state == "jumping"
+    # 没勾循环：播一遍就自己回待机
+    assert controller.window._loop is False
+
+
+def test_action_picker_loop_flag_is_passed(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("running"))
+    dialog.action_loop.setChecked(True)
+
+    dialog._on_do_action()
+    assert controller.window.state == "running"
+    assert controller.window._loop is True
+
+
+def test_action_picker_shows_hidden_pet(controller):
+    """宠物被隐藏时点动作按钮，应该把它请出来，而不是什么都看不见。"""
+    controller.window.hide()
+    controller._hidden_by_user = True
+
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("waving"))
+    dialog._on_do_action()
+
+    assert controller.window.isVisible() is True
+    assert controller.window.state == "waving"
+
+
+def test_action_curl_example_follows_selection(controller):
+    """curl 里的端口 / token / 动作 / loop 都跟着当前选择变。"""
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.bridge_check.setChecked(True)
+    dialog.bridge_token.setText("tkn-123")
+    dialog.bridge_port.setValue(9560)
+
+    dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("waving"))
+    hint = dialog.action_hint.text()
+    assert "127.0.0.1:9560/action" in hint
+    assert '"action": "waving"' in hint
+    assert "X-Access-Token: tkn-123" in hint
+    assert "loop" not in hint
+
+    dialog.action_loop.setChecked(True)
+    looped = dialog.action_hint.text()
+    assert '"loop": true' in looped
+    assert "循环" in looped
+
+    # /say 的示例仍然在接口那块，/action 只保留在「动作」里（不重复两条 curl）
+    assert dialog.bridge_hint.text().count("curl") == 1
+
+
+def test_action_picker_rebuilds_when_switching_pet(controller, tmp_path):
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("jumping"))
+
+    entry = controller.library.import_folder(
+        _make_pet_dir(tmp_path / "another", "another-pet"), pets_dir()
+    )
+    for row in range(dialog.list_widget.count()):
+        if dialog.list_widget.item(row).data(PET_ROLE) == entry.id:
+            dialog.list_widget.setCurrentRow(row)
+            break
+
+    items = [dialog.action_combo.itemData(row) for row in range(dialog.action_combo.count())]
+    assert items == list(dialog._current_package.state_names)
+    # 新宠物也有这个动作：保留用户原来的选择
+    assert dialog.action_combo.currentData() == "jumping"
+    assert f'"action": "jumping"' in dialog.action_hint.text()

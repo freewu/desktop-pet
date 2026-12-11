@@ -209,6 +209,16 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     深色底按亮度自动切浅色文字；设置页调色时发 `bubbleStylePreview` 实时生效，
     取消 / 关闭设置页由 `_apply_bubble_style()` 按配置回滚。
   - 宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
+- **设置页「交互 → 动作」**（`actionPreviewed(str, bool)` → `PetApplication._on_action_previewed`
+  → `PetWindow.perform_action`）：下拉只列**当前宠物图集里有的**动作（所以 v1 宠物看不到
+  `look-a` / `look-b`），可勾「循环」；点按钮立刻让桌面上的宠物做一次，不写配置。
+  旁边那条 curl 由 `_refresh_action_hint()` 现拼（动作 / 循环 / 端口 / token 四个值一起变），
+  与 `/action` 接口完全等价。宠物被隐藏时点按钮会先把它请出来（用户显式操作，不能没反应）。
+  接口那块只留 `/say` 一条 curl，`/action` 的示例统一放在「动作」里，别两处各写一份。
+- **交互页套了 `QScrollArea`**（`widgetResizable`，横向滚动条关闭）：内容比一屏高时出纵向
+  滚动条，宁滚不裁控件；设置页最小尺寸已调到 **900×720**，默认尺寸下刚好不出现滚动条。
+  往这个页面加控件后要重新量一次（对比 `viewport()` 与内容 `size()`，再看
+  `verticalScrollBar().isVisible()`）。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -346,7 +356,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `cover.png` 每次跑出来都不一样，`git status` 永远是脏的。改完连跑两次
     `just shots`，八张图 md5 应该完全一致。
   - 设置页截图按 `SCALE = 2` 超采样（`_grab_scaled()`：`QPainter.scale(2,2)` + `render()`，
-    存盘前把 `devicePixelRatio` 改回 1），所以文件是 1800×1320 的 2 倍图，
+    存盘前把 `devicePixelRatio` 改回 1），所以文件是 1800×1440 的 2 倍图（设置页最小 900×720），
     在高分屏上不糊；`bubble.png` / `cover.png` 是手工合成的，仍按逻辑尺寸。
   - 页面上的版本号（hero 的 `v0.6.0`、footer 的 `v0.6.0`、`/health` 示例里的版本）
     与 `pet/__init__.py` 的 `__version__` 一起改，别只改一处。
@@ -399,6 +409,26 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布（设置页「动作」+ 官网补内容）
+
+- 设置页「交互」tab 新增「动作」分组：动作下拉（只列当前宠物图集里有的动作）+「循环」
+  + 「让它做这个动作」按钮，点一下桌面上的宠物立刻动；旁边的 curl 示例跟着动作 / 循环 /
+  端口 / token 实时生成，与 `POST /action` 完全等价。接口那块只留 `/say` 一条 curl，
+  避免两处各写一份 /action 示例。宠物被隐藏时点按钮会先把它请出来。
+- 设置页最小尺寸 900×660 → **900×720**，交互页套 `QScrollArea`：屏幕不够高时出纵向
+  滚动条，宁滚不裁控件（默认尺寸下量过，不出现滚动条）。
+- 官网补内容：本地接口加了端点一览 / 鉴权写法 / 返回与错误码表 / Bash、PowerShell、
+  Python、Node 四段现成脚本 / CORS 说明； FAQ 扩到 14 条（拖丢了怎么找回、重复导入
+  去重、端口被占、开机自启平台差异、官网深色模式…）； 代码块支持一键复制（脚本注入，
+  没有 clipboard API 就不加按钮）。
+- 官网支持手动切配色：默认跟随系统，顶栏按钮循环「跟随系统 → 浅色 → 深色」并存
+  `localStorage`；`<head>` 同步脚本先上 `data-theme` 避免闪白；另加 `color-scheme`、
+  `prefers-reduced-motion`、`:focus-visible`、按 `media` 拆分的 `theme-color`。
+- `pet/animations.py` 去掉重复定义的 `state_label` / `state_color`（STATE_LABELS 前后
+  各写了一遘），并把常量放到函数前面。
+- 官网截图重拍（900×720 → 1800×1440）； 测试新增 7 项（动作下拉内容 / 只列当前宠物状态 /
+  点击执行 / loop 传递 / 隐藏时请出宠物 / curl 随选择变 / 换宠物重建），全量 242 项。
 
 ### 0.6.0（官网 + 市场 + 本地接口 + 动作指令 + Release 正文自动化）
 

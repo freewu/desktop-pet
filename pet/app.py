@@ -214,6 +214,18 @@ class PetApplication(QObject):
         if not self.window.perform_action(action, loop=loop):
             logger.info("当前宠物做不了这个动作：%s", action)
 
+    def _on_action_previewed(self, action: str, loop: bool) -> None:
+        """设置页「交互 → 动作」：立刻让桌面上的宠物做一次（不写配置）。
+
+        宠物被隐藏时先把窗口请出来：这是用户显式点的按钮，不是来消息，
+        什么都不发生只会让人以为功能坏了。
+        """
+        if not self.window.isVisible():
+            self._hidden_by_user = False
+            self._show_pet()
+        if not self.window.perform_action(action, loop=loop):
+            logger.info("当前宠物做不了这个动作：%s", action)
+
     def _on_bubble_preview(self, text: str) -> None:
         # 预览时宠物可能被隐藏，退而用设置页的位置，至少让用户看见效果
         geometry = self._pet_geometry()
@@ -257,6 +269,7 @@ class PetApplication(QObject):
         dialog.accepted.connect(lambda: self.apply_settings(dialog.result_settings()))
         dialog.bubblePreview.connect(self._on_bubble_preview)
         dialog.bubbleStylePreview.connect(self._on_bubble_style_preview)
+        dialog.actionPreviewed.connect(self._on_action_previewed)
         dialog.petChanged.connect(self._on_pet_changed)
         dialog.heightPreviewed.connect(self._on_height_previewed)
         dialog.finished.connect(self._on_dialog_finished)

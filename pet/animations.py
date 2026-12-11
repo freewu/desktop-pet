@@ -108,18 +108,6 @@ FALLBACK_COLORS: tuple[str, ...] = (
 )
 
 
-def state_label(state: str) -> str:
-    """状态的展示名：``idle`` → ``待机``，未知状态原样返回。"""
-    return STATE_LABELS.get(state, state)
-
-
-def state_color(state: str) -> str:
-    """状态的展示色；未知状态用名字哈希从兜底色表里稳定取一个。"""
-    known = STATE_COLORS.get(state)
-    if known:
-        return known
-    index = sum(ord(char) for char in state) % len(FALLBACK_COLORS)
-    return FALLBACK_COLORS[index]
 STATE_LABELS: dict[str, str] = {
     "idle": "待机",
     "running-right": "向右跑",

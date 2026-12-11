@@ -107,7 +107,8 @@
     <article class="card">
       <h3>🎬 也能让它做动作</h3>
       <p><code>/action</code> 支持挥手、跳跃、跑步、等待、思考、失败、注视，还能 <code>loop</code>
-      循环播放；动作名认中文别名，浏览器地址栏直接敲就能试。</p>
+      循环播放；动作名认中文别名，浏览器地址栏直接敲就能试。设置页「交互 → 动作」也不用敲命令：
+      选一个动作点一下就让它做，旁边直接给出对应的 curl。</p>
     </article>
     <article class="card">
       <h3>📦 导入 / 导出 .zip</h3>
@@ -140,7 +141,7 @@
     </figure>
     <figure>
       <a href="images/settings-interaction.png" data-zoom><img src="images/settings-interaction.png" alt="设置页：交互" loading="lazy"></a>
-      <figcaption><strong>交互</strong>：本地接口端口与 token、气泡时长 / 底色 / 不透明度</figcaption>
+      <figcaption><strong>交互</strong>：本地接口端口与 token、气泡时长 / 底色 / 不透明度、选动作立刻执行并生成 curl</figcaption>
     </figure>
     <figure>
       <a href="images/settings-info.png" data-zoom><img src="images/settings-info.png" alt="设置页：信息" loading="lazy"></a>
@@ -329,6 +330,10 @@ await fetch("http://127.0.0.1:8765/say", {
   },
   body: JSON.stringify({ text: "依赖装完了 ✅", seconds: 6 }),
 });</code></pre>
+  <p class="sub">
+    不想敲命令也行：设置页「交互 → 动作」里选一个动作、勾不勾「循环」，点「让它做这个动作」
+    立刻生效，旁边那条 curl 与按钮完全等价（端口 / token 也跟着设置页的值走）。
+  </p>
   <p class="sub">
     接口没有 CORS 头，所以<b>网页里的 fetch 调不通</b>（这是故意的：避免任意网页骚扰你的宠物）。
     服务端脚本、CI、命令行工具都不受影响；浏览器里最多能直接敲 <code>GET /action</code>。
