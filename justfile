@@ -66,6 +66,10 @@ clean:
 
 # ───────────────────────────── 发布 ─────────────────────────────
 
+# 重新生成官网截图（docs/images/*.png，离屏渲染）
+shots:
+    @{{ python }} scripts/screenshots.py
+
 # 生成 GitHub Release 正文（上一个 tag..HEAD 的提交汇总 + 安装说明，仅预览不发布）
 release-notes:
     @{{ bootstrap_python }} scripts/tasks.py release-notes

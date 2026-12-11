@@ -36,6 +36,9 @@
 - **应用图标**：`logo.png` 作为窗口 / 托盘默认图标，打包时也嵌入可执行文件（`logo.ico`）
 - **稳健性**：单实例保护、配置持久化（位置、大小、当前宠物、开关）、内置兜底宠物（无资源也能跑）
 
+> 官网（截图 / 下载 / 本地接口文档）：<https://freewu.github.io/desktop-pet/>
+> （源文件就是仓库里的 [`docs/`](docs/)，纯静态页，改了设置页外观记得跑 `just shots` 重拍截图）
+
 ## 交互
 
 | 操作 | 效果 |
@@ -64,6 +67,7 @@ just env      # 创建 .venv 并安装运行 + 开发依赖
 just dev      # 开发运行（前台，保留日志）
 just test     # pytest（离屏，无窗口）
 just release  # 打包单文件可执行程序到 dist/（同时生成 zip）
+just shots    # 重新生成官网截图 docs/images/*.png（离屏渲染）
 just release-notes  # 预览发版正文（本版本提交汇总，CI 发版时用同一份脚本）
 just clean    # 清理 build/ dist/ *.spec 与各类缓存
 ```
@@ -81,6 +85,7 @@ Windows 也可以直接双击 `run.bat` 或执行 `run.ps1`（用 `pythonw` 启�
 | `just test [args]` | 运行 pytest，参数原样透传（如 `just test -k library`） |
 | `just clean` | 删除构建产物与缓存 |
 | `just release` | 用 `scripts/build.py` 打包当前平台的单文件，并生成 `dist/*.zip` |
+| `just shots` | 重新生成官网截图（`docs/images/*.png`，离屏渲染设置页五个 tab + 气泡场景 + 分享封面） |
 | `just release-notes` | 预览 GitHub Release 正文（上个 tag..HEAD 的提交汇总 + 安装说明），写到 `dist/release-notes.md` |
 
 justfile 在 Windows 上用 PowerShell、macOS / Linux 上用 bash 执行，命令只调用跨平台工具，
@@ -117,6 +122,8 @@ pet/
     petdex.py          petdex.dev（宠物页 JSON-LD + assets.petdex.dev 图集）
 scripts/tasks.py       just doctor / clean / report / version / release-notes 的实现（仅标准库）
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
+scripts/screenshots.py 离屏渲染官网截图（设置页五个 tab + 气泡场景 + 分享封面）
+docs/                  官网（GitHub Pages 静态站，index.html / style.css / images/）
 .github/workflows/release.yml  改版本号后三平台自动打包发版
 tests/                 pytest，offscreen 后端
 ```
@@ -316,6 +323,20 @@ curl http://127.0.0.1:8765/health
 | `DESKTOP_PET_LOG_DIR` | 覆盖日志目录（默认 `logs/`，测试也用它隔离） |
 | `DESKTOP_PET_OFFLINE` | 置 `1` 时市场 favicon 只读缓存不联网（测试默认置位） |
 | `QT_QPA_PLATFORM` | 设为 `offscreen` 可无窗口运行（测试 / CI 用） |
+
+## 官网
+
+<https://freewu.github.io/desktop-pet/>。源文件在 `docs/`（GitHub Pages 直接发布这个
+目录，纯静态、无外部依赖、无构建步骤），内容：首屏、特性、截图、下载、本地接口文档、
+常见问题。
+
+截图不要手工替换——`docs/images/` 全部由脚本离屏渲染：
+
+```bash
+just shots   # 设置页五个 tab + 桌面场景（宠物 + 气泡）+ 1200×630 分享封面
+```
+
+改了设置页外观就重跑一次，`logo.png` 也随之从仓库根目录同步过去。
 
 ## 打包与发布
 

@@ -49,8 +49,15 @@ pet/
   bridge.py             本地 HTTP 接口（127.0.0.1 + access token）→ 气泡消息
   bubble.py             宠物头顶的卡通对话气泡（自绘 + 自动淡出 + 鼠标穿透）
   favicons.py           站点 favicon 抓取与缓存（市场 tab 用）
+docs/                  官网（GitHub Pages，纯静态、无外部依赖）
+  index.html           首页：特性 / 截图 / 下载 / 本地接口 / 常见问题
+  style.css            唯一样式表（浅色 + 系统深色模式）
+  404.html             404 页（跳回首页）
+  .nojekyll            关掉 Jekyll，直接按静态文件发布
+  images/              官网图片，**全部由 scripts/screenshots.py 生成，不要手工替换**
 scripts/tasks.py        just doctor / clean / report / manifest / version / release-notes 的实现
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
+scripts/screenshots.py 离屏渲染官网截图（设置页五个 tab + 宠物气泡场景 + 分享封面）
 .github/workflows/release.yml  改版本号后自动三平台打包发版
 tests/                  pytest（offscreen）
 justfile                入口命令定义
@@ -67,6 +74,7 @@ just env        # 创建 .venv 并安装 requirements.txt + requirements-dev.txt
 just dev        # 前台开发运行（保留控制台输出）
 just test       # pytest 离屏跑全部测试
 just clean      # 清理 build/ dist/ *.spec 与各类缓存
+just shots      # 重新生成官网截图 docs/images/*.png（离屏渲染，需本机有宠物）
 just release    # PyInstaller 单文件打包 + 生成 dist/*.zip，并打印产物大小
 just release-notes  # 预览发版正文（上个 tag..HEAD 提交汇总），写 dist/release-notes.md
 python scripts/tasks.py version          # 打印当前版本号（CI 用）
@@ -302,6 +310,20 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - macOS 产物若要分发为 `.app`，需要再加 `--windowed` 的 bundle 配置（后续可扩展）。
 - 实测（Windows 10 / Python 3.11 / PySide6 6.12）：`dist/DesktopPet.exe` 约 32 MB，
   zip 后约 32 MB（Qt 已压缩，zip 收益很小），双击可正常显示宠物与托盘。
+- **官网（GitHub Pages）**：源文件就是仓库里的 `docs/`，Pages 设置里选
+  「Deploy from a branch → main / docs」即可，不需要构建步骤。
+  - `docs/index.html` + `docs/style.css` 是纯静态页（无 CDN、无框架、无 JS 依赖，
+    只有截图点击放大的一小段内联脚本）；`.nojekyll` 关掉 Jekyll，避免 `_` 开头的
+    文件被吞；`404.html` 一行跳回首页。
+  - `docs/images/` **只能由 `scripts/screenshots.py` 生成**（`just shots`）：设置页五个
+    tab 各一张 `settings-<tab>.png`、桌面场景 `bubble.png`（渐变底 + 宠物 + 气泡）、
+    分享封面 `cover.png`（1200×630，og:image），`logo.png` 是从仓库根目录复制过去的。
+    手册替换的截图会和 UI 走偏，所以改完设置页外观就重跑一次 `just shots`。
+  - 脚本自己设 `DESKTOP_PET_OFFLINE=1`（市场页 favicon 退化成字母徽标）与
+    `QT_QPA_PLATFORM=offscreen`，跑完把窗口 / 托盘 / 设置页都关掉再退出，
+    不会留下后台进程，也不读写配置。
+  - 页面上的版本号（hero 的 `v0.6.0`、footer 的 `v0.6.0`、`/health` 示例里的版本）
+    与 `pet/__init__.py` 的 `__version__` 一起改，别只改一处。
 - 首次自动发版实测（`v0.2.1`）：windows-x86_64 38 MB / macos-arm64 53 MB /
   linux-x86_64 68 MB，三平台测试与打包全绿。注意：工作流生效前已经存在的版本号
   不会自动补发，需要 `gh workflow run release.yml` 手动跑一次。
@@ -352,7 +374,12 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 0.6.0（市场 + 本地接口 + 动作指令 + Release 正文自动化）
+### 0.6.0（官网 + 市场 + 本地接口 + 动作指令 + Release 正文自动化）
+
+- 新增官网 `docs/`（GitHub Pages 静态站）：首屏、特性、截图、下载、本地接口文档、
+  常见问题；浅色为主 + 系统深色模式，无外部依赖，截图点击放大。
+- 新增 `scripts/screenshots.py`（`just shots`）：离屏渲染设置页五个 tab、桌面场景
+  （宠物 + 气泡）与 1200×630 分享封面，输出到 `docs/images/`。
 
 Release 正文改为「本版本提交汇总」：`scripts/tasks.py release-notes` 生成
 （上一个 tag..HEAD 的提交标题 + 安装说明），工作流用 `body_path` 提交给
