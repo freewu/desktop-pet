@@ -9,6 +9,11 @@
 
 因为要读本机的宠物库，测试环境不一样：脚本自己设 ``DESKTOP_PET_OFFLINE=1``，
 不联网抓 favicon；市场页图标会退化成字母徽标（官网截图用离线版即可）。
+
+**字体坑**：``QT_QPA_PLATFORM=offscreen`` 下 Qt 用的是「没有字体目录」的基础字体库，
+``QFontDatabase.families() == 0`` —— 什么字（中文 / 英文都一样）都画成一排方框。
+所以这里必须用 ``QFontDatabase.addApplicationFont()`` 把系统字体文件显式喂进去，
+再把应用默认字体设成它（见 ``_load_fonts()``）；否则截图看着就是一堆「□□□」。
 """
 
 from __future__ import annotations
@@ -22,6 +27,49 @@ OUT = ROOT / "docs" / "images"
 
 TABS = ("pets", "market", "basic", "interaction", "info")
 
+#: 设置页截图的超采样倍数（1 倍在高分屏上发糊，网页上按逻辑尺寸显示 2 倍图更清楚）
+SCALE = 2
+
+#: 优先级从高到低的字体文件（含中文字形的优先）；找不到的自动跳过
+FONT_FILES = (
+    # Windows
+    "C:/Windows/Fonts/msyh.ttc",  # Microsoft YaHei
+    "C:/Windows/Fonts/msyhbd.ttc",  # Microsoft YaHei Bold
+    "C:/Windows/Fonts/msyhl.ttc",
+    "C:/Windows/Fonts/segoeui.ttf",
+    "C:/Windows/Fonts/segoeuib.ttf",
+    "C:/Windows/Fonts/seguiemj.ttf",  # Segoe UI Emoji（气泡里的 ✅ 靠它，否则是方框）
+    "C:/Windows/Fonts/seguisym.ttf",  # Segoe UI Symbol
+    # macOS
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Helvetica.ttc",
+    "/System/Library/Fonts/SFNS.ttf",
+    "/System/Library/Fonts/Apple Color Emoji.ttc",
+    "/Library/Fonts/Arial Unicode.ttf",
+    # Linux
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+)
+
+#: 加载后按这个顺序挑界面字体（先英文友好、再纯中文字体）
+FONT_FAMILIES = (
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    "PingFang SC",
+    "Noto Sans CJK SC",
+    "Noto Sans CJK JP",
+    "Source Han Sans SC",
+    "WenQuanYi Zen Hei",
+    "WenQuanYi Micro Hei",
+    "Segoe UI",
+    "DejaVu Sans",
+)
+
 # 页面上要展示的标语（对应设置页各 tab 的实际用途）
 BUBBLE_TEXT = "构建完成 ✅  用时 3.2s"
 BUBBLE_COLOR = "#1E90FF"
@@ -32,6 +80,39 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
+def _load_fonts(app) -> str:
+    """把系统字体文件注册进 Qt 并设为默认字体，返回实际用的字体名。
+
+    离屏平台自带的字体库里一个字体都没有（families() == 0），不显式加载的话
+    截图里的中文 / 英文全是方框。
+    """
+    from PySide6.QtGui import QFont, QFontDatabase
+
+    loaded: list[str] = []
+    for path in FONT_FILES:
+        if not Path(path).is_file():
+            continue
+        font_id = QFontDatabase.addApplicationFont(path)
+        if font_id < 0:
+            continue
+        families = QFontDatabase.applicationFontFamilies(font_id)
+        if families:
+            loaded.append(families[0])
+
+    available = set(QFontDatabase.families())
+    family = next((f for f in FONT_FAMILIES if f in available), None)
+    if family is None:
+        print("  ! 没找到可用的系统字体，截图里的文字会变成方框")
+        print(f"    （试过：{', '.join(FONT_FILES[:3])} …）")
+        return ""
+
+    font = QFont(family)
+    font.setPointSizeF(9.0)
+    app.setFont(font)
+    print(f"==> 字体：{family}（已加载 {len(loaded)} 个：{', '.join(loaded)}）")
+    return family
+
+
 def _qapp():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.setdefault("DESKTOP_PET_OFFLINE", "1")
@@ -40,6 +121,7 @@ def _qapp():
 
     app = QApplication.instance() or QApplication([])
     app.setApplicationName("DesktopPet")
+    _load_fonts(app)
     return app
 
 
@@ -60,6 +142,24 @@ def _desktop_background(width: int, height: int):
     return image
 
 
+def _grab_scaled(widget, scale: int = SCALE):
+    """把 widget 渲染成 `scale` 倍图（文字按逻辑尺寸排，图形重画一遍，不是放大模糊）。"""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QPainter, QPixmap
+
+    pixmap = QPixmap(widget.size() * scale)
+    pixmap.setDevicePixelRatio(scale)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+    painter.scale(scale, scale)
+    widget.render(painter, QPoint(0, 0))
+    painter.end()
+    pixmap.setDevicePixelRatio(1.0)  # 存成普通 PNG：像素就是 scale 倍，不需要再被按 DPR 缩
+    return pixmap
+
+
 def shoot_settings(payload) -> list[Path]:
     """设置页五个 tab 各截一张。"""
     saved: list[Path] = []
@@ -70,7 +170,7 @@ def shoot_settings(payload) -> list[Path]:
         payload["app"].processEvents()
         payload["app"].processEvents()
         target = OUT / f"settings-{name}.png"
-        pixmap = dialog.grab()
+        pixmap = _grab_scaled(dialog)
         pixmap.save(str(target), "PNG")
         saved.append(target)
         print(f"  ✓ {target.relative_to(ROOT)}  {pixmap.width()}×{pixmap.height()}")
@@ -134,7 +234,7 @@ def shoot_cover(payload) -> list[Path]:
     painter.drawPixmap(
         QPoint(width - pet.width() - 90, height - pet.height() - 60), pet
     )
-    font = QFont()
+    font = QFont(payload["app"].font())
     font.setPointSize(44)
     font.setBold(True)
     painter.setFont(font)

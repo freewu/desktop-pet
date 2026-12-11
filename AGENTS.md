@@ -322,6 +322,16 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 脚本自己设 `DESKTOP_PET_OFFLINE=1`（市场页 favicon 退化成字母徽标）与
     `QT_QPA_PLATFORM=offscreen`，跑完把窗口 / 托盘 / 设置页都关掉再退出，
     不会留下后台进程，也不读写配置。
+  - **必坑：offscreen 平台一个字体都没有**（`QFontDatabase.families()` 返回 0），
+    截图里的中文 / 英文 / ✅ 全会画成方框「□□□」。所以 `scripts/screenshots.py` 先用
+    `QFontDatabase.addApplicationFont()` 把系统字体文件（Windows `msyh.ttc` + `segoeui.ttf` +
+    `seguiemj.ttf`；macOS PingFang；Linux Noto CJK / 文泉驿）显式喂进去，再
+    `app.setFont()` 设成 `Microsoft YaHei UI` 之类。没找到字体时脚本会打警告。
+    验证办法：渲染几个汉字各取哈希，字符不同 = 字形不同（全一样就是都在画 tofu）；
+    或对照 `QT_QPA_PLATFORM=windows` 的渲染看墨迹像素数是否一致。
+  - 设置页截图按 `SCALE = 2` 超采样（`_grab_scaled()`：`QPainter.scale(2,2)` + `render()`，
+    存盘前把 `devicePixelRatio` 改回 1），所以文件是 1800×1320 的 2 倍图，
+    在高分屏上不糊；`bubble.png` / `cover.png` 是手工合成的，仍按逻辑尺寸。
   - 页面上的版本号（hero 的 `v0.6.0`、footer 的 `v0.6.0`、`/health` 示例里的版本）
     与 `pet/__init__.py` 的 `__version__` 一起改，别只改一处。
 - 首次自动发版实测（`v0.2.1`）：windows-x86_64 38 MB / macos-arm64 53 MB /
@@ -380,6 +390,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   常见问题；浅色为主 + 系统深色模式，无外部依赖，截图点击放大。
 - 新增 `scripts/screenshots.py`（`just shots`）：离屏渲染设置页五个 tab、桌面场景
   （宠物 + 气泡）与 1200×630 分享封面，输出到 `docs/images/`。
+- 修官网截图里的文字全是方框：offscreen 平台没有字体库，脚本现在显式加载系统字体
+  （中文 YaHei / PingFang / Noto CJK，emoji 字体让气泡里的 ✅ 也能显示），
+  并把设置页截图换成 2 倍超采样（1800×1320）。
 
 Release 正文改为「本版本提交汇总」：`scripts/tasks.py release-notes` 生成
 （上一个 tag..HEAD 的提交标题 + 安装说明），工作流用 `body_path` 提交给
