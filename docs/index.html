@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>桌面宠物 Desktop Pet · Codex Pet 桌宠</title>
 <meta name="description" content="桌面宠物：在桌面上养一只会走动的小宠物。支持 Codex Pet 图集、托盘切换、市场一键导入、本地 HTTP 接口说话与做动作。Windows / macOS / Linux 单文件，双击即用。">
-<meta name="theme-color" content="#1E90FF">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#1E90FF">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10151c">
+<meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
 <meta property="og:title" content="桌面宠物 Desktop Pet">
 <meta property="og:description" content="在桌面上养一只 Codex Pet：拖拽、漫游、托盘切换、市场导入、本地接口说话与做动作。">
@@ -13,6 +15,18 @@
 <link rel="icon" href="images/logo.png">
 <link rel="apple-touch-icon" href="images/logo.png">
 <link rel="stylesheet" href="style.css">
+<script>
+// 配色：默认跟随系统，手动切过就记在 localStorage 里（auto / light / dark）。
+// 放在 head 里同步执行，避免深色下先闪一下白屏。
+(function () {
+  try {
+    var mode = localStorage.getItem('theme');
+    if (mode === 'light' || mode === 'dark') {
+      document.documentElement.dataset.theme = mode;
+    }
+  } catch (e) { /* 隐私模式下 localStorage 可能不可用，跟随系统即可 */ }
+})();
+</script>
 </head>
 <body>
 
@@ -28,6 +42,8 @@
     <a href="#api">本地接口</a>
     <a href="#faq">常见问题</a>
     <a class="ghost" href="https://github.com/freewu/desktop-pet">GitHub</a>
+    <button type="button" class="theme-btn" id="theme-toggle" aria-live="polite"
+            title="配色：跟随系统 → 浅色 → 深色，点一下换一个">跟随系统</button>
   </nav>
 </header>
 
@@ -172,8 +188,33 @@ just release # 打包当前平台的单文件 + zip</code></pre>
   <h2>本地接口</h2>
   <p class="sub">
     设置页「交互」打开本地接口后，宠物在 <code>127.0.0.1:8765</code> 上监听：
-    让别的程序指挥它说话、做动作。只监听本机，可加 access token；请求体 ≤ 8 KB。
+    让别的程序指挥它说话、做动作。只监听本机，可选 access token；请求体 ≤ 8 KB，
+    单条文本 ≤ 500 字（超了自动截断并加省略号）。
   </p>
+
+  <h3>端点一览</h3>
+  <table>
+    <thead><tr><th>端点</th><th>作用</th><th>细节</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /say</code></td><td>头顶弹一句话</td>
+          <td>别名 <code>/</code>、<code>/bubble</code>；也接受纯文本 body</td></tr>
+      <tr><td><code>POST /action</code></td><td>做个动作</td>
+          <td>body 里放 <code>action</code> 与可选的 <code>loop</code></td></tr>
+      <tr><td><code>GET /action</code></td><td>做动作（方便地址栏 / webhook）</td>
+          <td><code>/action?action=waving&amp;loop=1</code></td></tr>
+      <tr><td><code>GET /health</code></td><td>探活，免 token</td>
+          <td>别名 <code>/status</code>；回版本、端点与可用动作</td></tr>
+    </tbody>
+  </table>
+
+  <h3>鉴权：token 怎么带</h3>
+  <p class="sub">
+    token 留空 = 不校验（反正只监听本机，日常够用）；填了就必须带。两种写法等价，
+    服务端用 <code>hmac.compare_digest</code> 比较，不会因为长度不同提前返回。
+  </p>
+  <pre><code># 二选一，效果一样
+-H "X-Access-Token: &lt;token&gt;"
+-H "Authorization: Bearer &lt;token&gt;"</code></pre>
 
   <h3><code>POST /say</code> · 让它说一句话</h3>
   <pre><code># 最简：样式全用设置页里的
@@ -187,17 +228,21 @@ curl -X POST http://127.0.0.1:8765/say \
      -H "Content-Type: application/json" \
      -d '{"text": "下载完成，共 128 个文件", "seconds": 8, "color": "#1E90FF", "opacity": 60}'
 
-# 纯文本 body 也行
+# 纯文本 body 也行（不用 JSON）
 curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: &lt;token&gt;" -d "喝水时间到"</code></pre>
   <table>
     <thead><tr><th>字段</th><th>说明</th></tr></thead>
     <tbody>
       <tr><td><code>text</code></td><td>要说的话（也可用 <code>message</code> / <code>msg</code> / <code>say</code> 作键名）</td></tr>
-      <tr><td><code>seconds</code></td><td>停留秒数 1–120；不传用设置页的「驻留时长」</td></tr>
+      <tr><td><code>seconds</code></td><td>停留秒数 1–120（也接受 <code>duration</code>）；不传用设置页的「驻留时长」</td></tr>
       <tr><td><code>color</code></td><td>气泡底色（也接受 <code>background</code> / <code>bg</code>）；不传用设置的背景色</td></tr>
       <tr><td><code>opacity</code></td><td>不透明度：<code>60</code> 或 <code>0.6</code> 都是 60%，范围 30–100；不传用设置的</td></tr>
     </tbody>
   </table>
+  <p class="sub">
+    文本、颜色、不透明度都是「只对这一条生效」：下一条不传就回到设置页的默认样式。
+    宠物被隐藏时消息会被丢弃（只写日志），不会攒着等你回来一起弹。
+  </p>
 
   <h3><code>POST /action</code> · 让它做个动作</h3>
   <pre><code># 蹦一下（播一遍自动回到待机）
@@ -210,21 +255,90 @@ curl -X POST http://127.0.0.1:8765/action \
      -H "Content-Type: application/json" \
      -d '{"action": "running", "loop": true}'
 
-# 中文别名 + 浏览器地址栏直接试
+# 中文别名
 curl -X POST http://127.0.0.1:8765/action -H "Content-Type: application/json" -d '{"action": "挥手"}'
+
+# GET 方式：地址栏直接敲（启用 token 时得用 curl 带 header，否则 401）
 curl "http://127.0.0.1:8765/action?action=waving&amp;loop=1" -H "X-Access-Token: &lt;token&gt;"</code></pre>
   <p class="sub">
     动作：<code>idle</code>、<code>waving</code>、<code>jumping</code>、<code>running</code>、
     <code>running-left</code>、<code>running-right</code>、<code>waiting</code>、
     <code>review</code>、<code>failed</code>、<code>look-a</code>、<code>look-b</code>
     （最后两个要 v2 图集）。别名如 <code>wave</code> / <code>jump</code> / <code>fail</code> /
-    <code>think</code>，中文如 挥手 / 跳跃 / 失败 / 思考 都能用。
+    <code>think</code>，中文如 挥手 / 跳跃 / 失败 / 思考 都能用；大小写、<code>_</code> 与
+    <code>-</code> 都做了归一。
+  </p>
+  <p class="sub">
+    图集里没有那一行（例如 v1 宠物没有 <code>look-a</code> / <code>look-b</code>）时接口
+    <strong>仍然回 200</strong>，只是不播——不把「宠物版本」泄漏成接口错误。
+    <code>loop</code> 也接受 <code>repeat</code> / <code>forever</code>，值写
+    <code>true</code> / <code>1</code> / <code>on</code> 都认。
+  </p>
+
+  <h3>返回与错误码</h3>
+  <table>
+    <thead><tr><th>状态</th><th>什么时候</th><th>body</th></tr></thead>
+    <tbody>
+      <tr><td><code>200</code></td><td>收到并已派发到主线程</td>
+          <td><code>{"ok": true}</code>；动作会带回 <code>action</code> / <code>loop</code></td></tr>
+      <tr><td><code>400</code></td><td><code>empty text</code> / <code>invalid json</code> /
+          <code>invalid color</code> / <code>unknown action</code></td>
+          <td>动作不认识时会附带全部可用动作列表</td></tr>
+      <tr><td><code>401</code></td><td>token 不对或没带</td><td><code>invalid token</code></td></tr>
+      <tr><td><code>404</code></td><td>路径不存在</td><td><code>unknown path</code></td></tr>
+      <tr><td><code>413</code></td><td>请求体 &gt; 8 KB</td><td>会先把 body 读掉再回，客户端不会看到连接被重置</td></tr>
+    </tbody>
+  </table>
+
+  <h3>直接抄的几段</h3>
+  <pre><code># Bash / zsh：扔进 ~/.bashrc，之后 make 完就能喊一声
+pet() {
+  curl -s -X POST http://127.0.0.1:8765/say \
+       -H "X-Access-Token: $DESKTOP_PET_TOKEN" \
+       -H "Content-Type: application/json" \
+       -d "{\"text\": \"$*\"}" &gt; /dev/null
+}
+make build &amp;&amp; pet "构建成功 ✅" || pet "构建失败 ❌"</code></pre>
+  <pre><code># PowerShell：注意用 UTF-8 字节，否则中文在 Windows PowerShell 5.1 会乱码
+$body = @{ text = "构建完成 ✅"; seconds = 6 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/say `
+  -Headers @{ "X-Access-Token" = $env:DESKTOP_PET_TOKEN } `
+  -ContentType "application/json; charset=utf-8" `
+  -Body ([Text.Encoding]::UTF8.GetBytes($body))</code></pre>
+  <pre><code># Python：只用标准库，不装依赖
+import json, os, urllib.request
+
+def pet_say(text, **extra):
+    request = urllib.request.Request(
+        "http://127.0.0.1:8765/say",
+        data=json.dumps({"text": text, **extra}).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "X-Access-Token": os.environ.get("DESKTOP_PET_TOKEN", ""),
+        },
+    )
+    urllib.request.urlopen(request, timeout=5).read()
+
+pet_say("测试全绿 ✅", seconds=6)</code></pre>
+  <pre><code>// Node.js 18+（fetch 已经内置）
+await fetch("http://127.0.0.1:8765/say", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "X-Access-Token": process.env.DESKTOP_PET_TOKEN || "",
+  },
+  body: JSON.stringify({ text: "依赖装完了 ✅", seconds: 6 }),
+});</code></pre>
+  <p class="sub">
+    接口没有 CORS 头，所以<b>网页里的 fetch 调不通</b>（这是故意的：避免任意网页骚扰你的宠物）。
+    服务端脚本、CI、命令行工具都不受影响；浏览器里最多能直接敲 <code>GET /action</code>。
   </p>
 
   <h3><code>GET /health</code> · 看接口活没活</h3>
   <pre><code>curl http://127.0.0.1:8765/health
 # {"ok": true, "app": "DesktopPet", "version": "0.6.0",
-#  "endpoints": ["POST /say", "POST /action"], "actions": [...]}</code></pre>
+#  "endpoints": ["POST /say", "POST /action"],
+#  "actions": ["idle", "waving", "jumping", "running", ...]}</code></pre>
 </section>
 
 <section id="sources" class="block">
@@ -246,29 +360,66 @@ curl "http://127.0.0.1:8765/action?action=waving&amp;loop=1" -H "X-Access-Token:
 <section id="faq" class="block alt">
   <h2>常见问题</h2>
   <dl class="faq">
-    <dt>宠物挡住我的鼠标 / 点不动别的东西？</dt>
-    <dd>设置页「基本」勾选「鼠标穿透」，宠物就不再接收点击；可以从托盘右键或设置页把它拖开。</dd>
+    <dt>宠物挡住鼠标，点不动别的东西？</dt>
+    <dd>设置页「基本」勾选「鼠标穿透」，宠物就不再接收点击；要收回控制权就把它取消勾选，
+    或者从托盘右键菜单/设置页操作。</dd>
+
+    <dt>宠物被我拖到看不见的地方了？</dt>
+    <dd>托盘右键 →「重置位置」，或者打开设置页点「确定」，宠物会被拉回屏幕内。
+    拔掉副屏、改过分辨率之后也走这条路：每次显示/换宠物都会做一次屏幕内校正。</dd>
+
+    <dt>换了一只宠物，桌面上突然什么都没有了？</dt>
+    <dd>已经防住了：新宠物加载失败、或图集整篇透明（裁切位置不对、空行）时，会保留当前
+    宠物并提示，不会把桌面换成一片空气。真遇到就翻 <code>logs/</code> 里的最新日志，
+    那里有带堆栈的原因。</dd>
+
+    <dt>同一只宠物导入两次会变成两份吗？</dt>
+    <dd>不会。判断「是不是同一只」看精灵图内容指纹（sha256），不看目录名：内容一样就直接
+    复用已有条目（提示「已经在库里了」），id 相同但内容变了才覆盖升级。</dd>
+
+    <dt>接口打开了，但别的机器 / 网页连不上？</dt>
+    <dd>故意的：只绑定 <code>127.0.0.1</code>，也不发 CORS 头，所以网页里的
+    <code>fetch</code> 会被浏览器拦掉。需要局域网访问请自己用反向代理；
+    网页只能直接敲 <code>GET /action</code>。</dd>
+
+    <dt>接口启动失败 / 端口被占用？</dt>
+    <dd>设置页「交互」里换个端口（1024–65535，默认 8765）。占用错误只在设置页提示，
+    不影响宠物本身运行；端口改成 0 就是不开启接口。</dd>
+
+    <dt>能开机自启吗？</dt>
+    <dd>Windows 可以，设置页勾上后会写 <code>HKCU\...\Run</code>。macOS / Linux 目前不写
+    登录项，需要自己加到「登录项」或 systemd user unit 里。</dd>
 
     <dt>macOS 提示「无法打开，因为无法验证开发者」？</dt>
-    <dd>右键 →「打开」一次即可；或者在终端执行 <code>xattr -dr com.apple.quarantine DesktopPet</code>。</dd>
+    <dd>右键 →「打开」一次即可；或者 <code>xattr -dr com.apple.quarantine DesktopPet</code>。</dd>
 
     <dt>Linux 上启动报 xcb 相关错误？</dt>
-    <dd>缺图形库，装一下即可：<code>sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1</code>。</dd>
+    <dd>缺图形库，装一下：
+    <code>sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1</code>。</dd>
 
     <dt>托盘图标不显示？</dt>
-    <dd>某些桌面环境没有系统托盘（或没装扩展）。这时关闭宠物窗口等于退出程序，避免进程留在后台。</dd>
+    <dd>某些桌面环境没有系统托盘（或没装扩展）。这时关闭宠物窗口等于退出程序，
+    避免进程留在后台；也可以直接右键宠物打开设置页。</dd>
 
     <dt>配置、宠物和日志在哪？</dt>
-    <dd>配置在系统配置目录下的 <code>DesktopPet</code>（Windows 是 <code>%APPDATA%\DesktopPet\DesktopPet</code>），
-    可用 <code>DESKTOP_PET_HOME</code> 覆盖；日志写在运行目录的 <code>logs/</code>，
-    可用 <code>DESKTOP_PET_LOG_DIR</code> 覆盖。</dd>
+    <dd>配置在系统配置目录下的 <code>DesktopPet</code>
+    （Windows 是 <code>%APPDATA%\DesktopPet\DesktopPet</code>），可用
+    <code>DESKTOP_PET_HOME</code> 覆盖；配置文件写坏会自动回退默认值（不会崩）。
+    日志写在运行目录的 <code>logs/&lt;日期&gt;.log</code>，可用 <code>DESKTOP_PET_LOG_DIR</code> 覆盖，
+    未捕获异常（含线程里的）都带堆栈落盘。</dd>
 
-    <dt>接口开了但别的机器连不上？</dt>
-    <dd>故意的：只绑定 <code>127.0.0.1</code>，不做公网暴露；需要在局域网访问请自行用反向代理。</dd>
+    <dt>能自己画一只宠物吗？怎么分享？</dt>
+    <dd>按 Codex Pet 格式准备 8 列精灵图（192×208 一格，9 行 = v1、11 行 = v2）加一个
+    <code>pet.json</code>，用「导入 → 从文件夹」加进来；「导出 .zip」能打包给别人，
+    对方导入即可复刻。去重按内容指纹，所以包名乱起也不会重复入库。</dd>
 
-    <dt>能自己画一只宠物吗？</dt>
-    <dd>可以。按 Codex Pet 的格式准备 8 列精灵图 + <code>pet.json</code>，用「导入 → 从文件夹」加进来，
-    「导出 .zip」还能打包分享给别人。</dd>
+    <dt>能不能一次导入好几只？</dt>
+    <dd>目前一次一只（文件夹 / 单个 .zip / 一条链接）。链接导入支持四个站点，
+    想加新站点是写一个 <code>PetSource</code> 子类的事，不用改界面。</dd>
+
+    <dt>官网为什么有时是深色？</dt>
+    <dd>配色默认跟随系统。顶栏右边的按钮可以在「跟随系统 → 浅色 → 深色」之间切，
+    选择会记在本机；截图都在浅色下拍的，所以用浅色看还原度最高。</dd>
   </dl>
 </section>
 
@@ -287,7 +438,8 @@ curl "http://127.0.0.1:8765/action?action=waving&amp;loop=1" -H "X-Access-Token:
       <a href="https://github.com/freewu/desktop-pet/issues">反馈问题</a> ·
       <a href="https://github.com/freewu/desktop-pet/blob/main/LICENSE">MIT 许可</a>
     </p>
-    <p class="fine">宠物素材版权归各站点原作者所有；本项目只负责播放与导入。</p>
+    <p class="fine">宠物素材版权归各站点原作者所有；本项目只负责播放与导入。
+    配色跟随系统，右上角可手动切换。</p>
   </div>
 </footer>
 
@@ -314,6 +466,70 @@ curl "http://127.0.0.1:8765/action?action=waving&amp;loop=1" -H "X-Access-Token:
   close.addEventListener('click', hide);
   box.addEventListener('click', function (event) { if (event.target === box) hide(); });
   document.addEventListener('keydown', function (event) { if (event.key === 'Escape') hide(); });
+})();
+
+// 配色切换：跟随系统 → 浅色 → 深色，循环；选择存 localStorage。
+(function () {
+  var root = document.documentElement;
+  var button = document.getElementById('theme-toggle');
+  if (!button) return;
+  var modes = ['auto', 'light', 'dark'];
+  var labels = { auto: '跟随系统', light: '浅色', dark: '深色' };
+
+  function current() {
+    var mode = root.dataset.theme;
+    return mode === 'light' || mode === 'dark' ? mode : 'auto';
+  }
+
+  function render() {
+    var mode = current();
+    button.textContent = labels[mode];
+    button.dataset.mode = mode;
+    button.title = '配色：' + labels[mode] + '（点一下换一个）';
+  }
+
+  button.addEventListener('click', function () {
+    var next = modes[(modes.indexOf(current()) + 1) % modes.length];
+    if (next === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = next;
+    try {
+      if (next === 'auto') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', next);
+    } catch (e) { /* 忽略：不影响当前页面的切换 */ }
+    render();
+  });
+
+  render();
+})();
+
+// 代码块「复制」按钮：只在前端有 clipboard API 时才加（file:// 下就没有）。
+(function () {
+  if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+
+  document.querySelectorAll('pre').forEach(function (pre) {
+    var code = pre.querySelector('code') || pre;
+    var wrap = document.createElement('div');
+    wrap.className = 'pre';
+    pre.parentNode.insertBefore(wrap, pre);
+    wrap.appendChild(pre);
+
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'copy';
+    button.textContent = '复制';
+    button.name = 'copy';
+    button.addEventListener('click', function () {
+      navigator.clipboard.writeText(code.textContent.replace(/\s+$/, '')).then(function () {
+        button.textContent = '已复制';
+        button.dataset.done = '1';
+        setTimeout(function () { button.textContent = '复制'; delete button.dataset.done; }, 1600);
+      }, function () {
+        button.textContent = '复制失败';
+        setTimeout(function () { button.textContent = '复制'; }, 1600);
+      });
+    });
+    wrap.appendChild(button);
+  });
 })();
 </script>
 

@@ -312,9 +312,19 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   zip 后约 32 MB（Qt 已压缩，zip 收益很小），双击可正常显示宠物与托盘。
 - **官网（GitHub Pages）**：源文件就是仓库里的 `docs/`，Pages 设置里选
   「Deploy from a branch → main / docs」即可，不需要构建步骤。
-  - `docs/index.html` + `docs/style.css` 是纯静态页（无 CDN、无框架、无 JS 依赖，
-    只有截图点击放大的一小段内联脚本）；`.nojekyll` 关掉 Jekyll，避免 `_` 开头的
-    文件被吞；`404.html` 一行跳回首页。
+  - `docs/index.html` + `docs/style.css` 是纯静态页（无 CDN、无框架、无依赖，
+    只有内联 `script` 做三件小事：截图点击放大、配色切换、代码块「复制」按钮）；
+    `.nojekyll` 关掉 Jekyll，避免 `_` 开头的文件被吞；`404.html` 一行跳回首页。
+  - **配色三态**：默认跟随系统（`@media (prefers-color-scheme: dark)`），顶栏按钮在
+    「跟随系统 → 浅色 → 深色」之间循环，选择存 `localStorage.theme`；`<head>` 里那段
+    同步脚本先给 `<html>` 加 `data-theme`，避免深色下先闪白。深色变量写两遍：
+    一份给 `html:not([data-theme="light"])`（跟随系统），一份给 `html[data-theme="dark"]`
+    （手动切换），改配色时两边都要改；`:root` 的 `color-scheme: light dark` 让滚动条 /
+    表单控件也跟主题。`<meta name="theme-color">` 也按 `media` 分成浅/深两条。
+  - 代码块的「复制」按钮是脚本注入的（HTML 里只写 `<pre>`），没有 `navigator.clipboard`
+    （例如 `file://`）就整个不加，所以本地双击打开也不会出现点了没反应的按钮。
+  - 无障碍 / 细节：`:focus-visible` 描边、`prefers-reduced-motion` 关掉过渡与平滑滚动、
+    `<img>` 全局 `max-width: 100%`；新增文字请同步 `og:description` / `meta description`。
   - `docs/images/` **只能由 `scripts/screenshots.py` 生成**（`just shots`）：设置页五个
     tab 各一张 `settings-<tab>.png`、桌面场景 `bubble.png`（渐变底 + 宠物 + 气泡）、
     分享封面 `cover.png`（1200×630，og:image），`logo.png` 是从仓库根目录复制过去的。
