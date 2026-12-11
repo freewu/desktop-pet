@@ -358,7 +358,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 设置页截图按 `SCALE = 2` 超采样（`_grab_scaled()`：`QPainter.scale(2,2)` + `render()`，
     存盘前把 `devicePixelRatio` 改回 1），所以文件是 1800×1440 的 2 倍图（设置页最小 900×720），
     在高分屏上不糊；`bubble.png` / `cover.png` 是手工合成的，仍按逻辑尺寸。
-  - 页面上的版本号（hero 的 `v0.6.0`、footer 的 `v0.6.0`、`/health` 示例里的版本）
+  - 页面上的版本号（hero 的 `v0.7.0`、footer 的 `v0.7.0`、`/health` 示例里的版本）
     与 `pet/__init__.py` 的 `__version__` 一起改，别只改一处。
 - 首次自动发版实测（`v0.2.1`）：windows-x86_64 38 MB / macos-arm64 53 MB /
   linux-x86_64 68 MB，三平台测试与打包全绿。注意：工作流生效前已经存在的版本号
@@ -410,7 +410,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发布（设置页「动作」+ 官网补内容）
+### 0.7.0（设置页「动作」+ 官网补内容）
 
 - 设置页「交互」tab 新增「动作」分组：动作下拉（只列当前宠物图集里有的动作）+「循环」
   + 「让它做这个动作」按钮，点一下桌面上的宠物立刻动；旁边的 curl 示例跟着动作 / 循环 /
@@ -425,8 +425,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - 官网支持手动切配色：默认跟随系统，顶栏按钮循环「跟随系统 → 浅色 → 深色」并存
   `localStorage`；`<head>` 同步脚本先上 `data-theme` 避免闪白；另加 `color-scheme`、
   `prefers-reduced-motion`、`:focus-visible`、按 `media` 拆分的 `theme-color`。
-- `pet/animations.py` 去掉重复定义的 `state_label` / `state_color`（STATE_LABELS 前后
-  各写了一遘），并把常量放到函数前面。
+- `pet/animations.py` 去掉重复定义的 `state_label` / `state_color`（`STATE_LABELS` 前后
+  各写了一遍），并把常量放到函数前面。
 - 官网截图重拍（900×720 → 1800×1440）； 测试新增 7 项（动作下拉内容 / 只列当前宠物状态 /
   点击执行 / loop 传递 / 隐藏时请出宠物 / curl 随选择变 / 换宠物重建），全量 242 项。
 
