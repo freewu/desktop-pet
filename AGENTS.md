@@ -329,6 +329,12 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `app.setFont()` 设成 `Microsoft YaHei UI` 之类。没找到字体时脚本会打警告。
     验证办法：渲染几个汉字各取哈希，字符不同 = 字形不同（全一样就是都在画 tofu）；
     或对照 `QT_QPA_PLATFORM=windows` 的渲染看墨迹像素数是否一致。
+    脚本自己也会跑一遍 `_glyphs_render()` 自检，字形全都一样就当场警告（无字体时
+    自检返回 False，加载后返回 True，可以拿来当回归开关）。
+  - **确定性**：`_freeze_pet(window)` 把宠物定在 `idle` 第一帧（碰一下 `_timer` /
+    `_index` 这两个私有成员），否则散步 / 随机小动作 / 帧定时器会让 `bubble.png`、
+    `cover.png` 每次跑出来都不一样，`git status` 永远是脏的。改完连跑两次
+    `just shots`，八张图 md5 应该完全一致。
   - 设置页截图按 `SCALE = 2` 超采样（`_grab_scaled()`：`QPainter.scale(2,2)` + `render()`，
     存盘前把 `devicePixelRatio` 改回 1），所以文件是 1800×1320 的 2 倍图，
     在高分屏上不糊；`bubble.png` / `cover.png` 是手工合成的，仍按逻辑尺寸。
@@ -392,7 +398,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   （宠物 + 气泡）与 1200×630 分享封面，输出到 `docs/images/`。
 - 修官网截图里的文字全是方框：offscreen 平台没有字体库，脚本现在显式加载系统字体
   （中文 YaHei / PingFang / Noto CJK，emoji 字体让气泡里的 ✅ 也能显示），
-  并把设置页截图换成 2 倍超采样（1800×1320）。
+  并把设置页截图换成 2 倍超采样（1800×1320）；再拿去重跑渲染产物 md5 一致
+  （宠物定格在 idle 第一帧，不再每次换帧）。
 
 Release 正文改为「本版本提交汇总」：`scripts/tasks.py release-notes` 生成
 （上一个 tag..HEAD 的提交标题 + 安装说明），工作流用 `body_path` 提交给

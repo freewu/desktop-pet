@@ -113,6 +113,26 @@ def _load_fonts(app) -> str:
     return family
 
 
+def _glyphs_render(app, chars: str = "桌面宠物") -> bool:
+    """真渲一遍这几个字：字形都一样 = 都在画方框（tofu），说明字体没生效。"""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QColor, QFont, QImage, QPainter
+
+    hashes = set()
+    font = QFont(app.font())
+    font.setPointSize(20)
+    for char in chars:
+        image = QImage(48, 48, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(QColor("white"))
+        painter = QPainter(image)
+        painter.setFont(font)
+        painter.setPen(QColor("black"))
+        painter.drawText(QRect(0, 0, 48, 48), int(0x84), char)  # AlignCenter
+        painter.end()
+        hashes.add(bytes(image.constBits()))
+    return len(hashes) == len(set(chars))
+
+
 def _qapp():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.setdefault("DESKTOP_PET_OFFLINE", "1")
@@ -122,6 +142,10 @@ def _qapp():
     app = QApplication.instance() or QApplication([])
     app.setApplicationName("DesktopPet")
     _load_fonts(app)
+    if not _glyphs_render(app):
+        print("  ! 自检失败：汉字字形全都一样，截图里的文字会是方框")
+        print("    换个字体文件放进来，或用真实平台跑：")
+        print("    QT_QPA_PLATFORM=windows python scripts/screenshots.py")
     return app
 
 
@@ -178,6 +202,21 @@ def shoot_settings(payload) -> list[Path]:
     return saved
 
 
+def _freeze_pet(window) -> None:
+    """把宠物定在 idle 第一帧，让每次跑出来的图完全一样（否则散步 / 随机小动作 / 帧定时器
+    会让 bubble.png、cover.png 每次都不一样）。
+
+    这里故意碰了 PetWindow 的私有 ``_timer``：截图是开发工具，不想为了它给运行时代码
+    加一个「定格」API。
+    """
+    window._stop_walk()
+    window.play("idle", loop=True)
+    window._timer.stop()
+    window._index = 0
+    window._render_frame()
+    window.update()
+
+
 def shoot_pet_and_bubble(payload) -> list[Path]:
     """桌面场景图：渐变底 + 宠物窗口截图 + 头顶气泡截图（官网首屏用的就是它）。"""
     from PySide6.QtCore import QPoint, QRect
@@ -188,6 +227,7 @@ def shoot_pet_and_bubble(payload) -> list[Path]:
     window.set_pet_height(260)
     window.show()
     payload["app"].processEvents()
+    _freeze_pet(window)
 
     pet = window.grab()
     anchor = QRect(0, 0, pet.width(), pet.height())
@@ -225,6 +265,7 @@ def shoot_cover(payload) -> list[Path]:
     window.set_pet_height(300)
     window.show()
     payload["app"].processEvents()
+    _freeze_pet(window)
     pet = window.grab()
 
     width, height = 1200, 630
