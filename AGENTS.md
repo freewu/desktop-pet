@@ -23,6 +23,9 @@
 
 ```
 main.py                 启动入口（QApplication + 单实例保护 + 控制器）
+README.md               英文 README（**默认门面**，GitHub 仓库首页显示的就是它）
+README.zh-CN.md         简体中文 README（结构与英文版一一对应）
+README.zh-TW.md         繁體中文 README（台灣用語，术语与 pet/locales/zh_TW.py 一致）
 logo.png                应用图标源文件（窗口 / 托盘默认图标，256×256 透明 PNG）
 logo.ico                由 logo.png 生成的多尺寸图标，仅给 PyInstaller 嵌入 exe 用
 pet/
@@ -435,6 +438,27 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - **发版取 tag 前先 `git fetch --tags`**：`previous_tag()` 只读本地 tag 列表，
   「已发布」判断也是这样，本机看不到新 tag 就会把上一版的内容也卷进正文。
 
+### README（三语言：英 / 简 / 繁）
+
+- **`README.md` 是英文版，也是默认门面**（GitHub 仓库首页展示的就是它）。另有两份译文：
+  `README.zh-CN.md`（简体）、`README.zh-TW.md`（繁體，台湾用语：資料夾 / 檔案 / 匯入 /
+  連結 / 設定 / 資訊 / 系統匣 / 滑鼠 / 日誌 / 介面 / 埠，与 `pet/locales/zh_TW.py` 保持一致）。
+  三份顶部都用同一行语言切换：`**English** · [简体中文] · [繁體中文]`（当前那门加粗）。
+- **三份结构必须一一对应**：章节顺序、表格行列、代码块内容、徽章、截图位置全一样，
+  只换文字。改一份就三份一起改，漏改一份等于文档不一致。
+- **徽章用 shields.io 静态徽章**（技术栈 / 平台 / 测试 / 许可），只有版本号用动态的
+  `img.shields.io/github/v/release/freewu/desktop-pet`。技术栈徽章写的是事实而非版本锁定
+  （`Python 3.10+`、`PySide6 Qt 6`），不需要跟 `requirements.txt` 同步；
+  **测试徽章里的数字（`tests-297 passed`）要跟 `just test` 的实际条数一起改**，
+  改测试数量时别忘了三份 README。
+- **截图只用 `docs/images/` 里由 `just shots` 生成的那几张**（`bubble.png` 做首屏、
+  `settings-*.png` 做两列截图表格、`logo.png` 做头顶图标），不要在 README 里引用外部图片、
+  也不要手工截屏替换。设置页截图是 1800×1440 的 2 倍图，README 里统一用
+  `width="430"`（表格）+ `width="760"`（首屏）缩放，改尺寸就三份一起改。
+- 截图与官网是**同一批文件**，所以改完设置页外观 → `just shots` → 三份 README 自动跟着变，
+  不用单独维护 README 图片。文案里的锚点链接（`#pets-and-sprite-sheets` /
+  `#宠物与图集` 等）用 GitHub 的锚点规则（去标点、空格转 `-`），改了标题记得同时改目录。
+
 ---
 
 ## 7. 提交与推送约定
@@ -443,7 +467,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   不要把未提交的改动留在工作区过夜 / 交付。
 - 提交信息：`<type>: <一句话中文说明>`，type 用 `feat` / `fix` / `docs` / `refactor` /
   `test` / `chore`；例：`feat: logo.png 作为应用图标`、`fix: 切换宠物后宠物消失`。
-- 一次提交只做一件事；文档（`AGENTS.md` / `README.md`）与对应代码**同一个提交**。
+- 一次提交只做一件事；文档（`AGENTS.md` / 三份 `README*.md`）与对应代码**同一个提交**。
 - 提交前先 `just test`，全绿再提交；提交后确认 `git status` 干净、
   `git log --oneline -1` 与 `origin/main` 一致。
 - 推送前先 `git pull --rebase`（多机开发时避免无谓的 merge commit）。
@@ -474,12 +498,28 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   图标源文件 `logo.png` 与 `logo.ico` 属于源码，必须提交。
 - 新功能 / 修复必须同时更新：
   - 本文件「4. 运行时行为要点」（行为变化）和「8. 变更记录」（用户可见变化）
-  - `README.md` 的功能 / 交互 / 命令表（用户可见变化）
+  - `README.md` / `README.zh-CN.md` / `README.zh-TW.md` 三份的功能 / 交互 / 命令表
+    （用户可见变化；三份**结构、章节顺序、表格行列必须一致**，只换文字）
   - 对应测试（`tests/`）；新增的坑写进「5. 测试约定」
 
 ---
 
 ## 8. 变更记录
+
+### 未发布
+
+- **README 重写为三语言**：`README.md` 改成英文版（仓库默认门面），新增 `README.zh-CN.md`
+  与 `README.zh-TW.md`；三份结构、章节、表格完全对应，顶部一行语言互切。
+- **徽章**：用 shields.io 静态徽章展示技术栈与许可——Python 3.10+、PySide6 (Qt 6)、
+  Windows / macOS / Linux、测试条数、五语言界面、MIT，另加动态的 GitHub 最新 Release。
+- **截图进 README**：首屏用 `docs/images/bubble.png`（桌面场景 + 气泡），设置页五个 tab
+  用两列 HTML 表格排版（`width="430"`，第三个跨列居中），并在截图区注明
+  「截图是简体中文界面，程序本身支持五种语言」、图片全部由 `just shots` 生成。
+- 顺手修掉旧 README 里已经不成立的描述（「骨骼风格 / 点击波纹 / 不透明度 / 动画速度」
+  那一段早就不存在了），正文按「特性 / 截图 / 下载 / 从源码跑 / 交互 / 图集与导入 /
+  本地接口 / 五语言 / 配置与日志 / 目录结构 / 开发命令 / 打包发布 / FAQ / 许可」重排；
+  接口细节（动作别名表、四种语言的现成脚本）不再在 README 里抄一遍，改为链到官网 `#api`。
+- 版本号不变（未发版）。
 
 ### 0.8.0（五语言界面 + 官网 i18n + 托盘切语言）
 
