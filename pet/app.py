@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 from .bridge import BridgeError, BridgeServer
 from .bubble import SpeechBubble
 from .config import AppSettings
-from .i18n import set_language, tr
+from .i18n import AUTO_CODE, set_language, tr
 from .library import PetLibrary
 from .logs import get_logger
 from .package import PetEntry, PetPackage
@@ -53,7 +53,9 @@ class PetApplication(QObject):
         self.tray.petSelected.connect(self.switch_pet)
         self.tray.settingsRequested.connect(self.open_settings)
         self.tray.resetPositionRequested.connect(self.reset_position)
+        self.tray.languageSelected.connect(self.select_language)
         self.tray.quitRequested.connect(self.quit)
+        self.tray.set_language(self.settings.language)
 
         # 宠物头顶的对话气泡（本地接口 / 预览按钮共用）
         self.bubble = SpeechBubble()
@@ -346,10 +348,23 @@ class PetApplication(QObject):
         """
         code = set_language(self.settings.language)
         logger.info("界面语言：%s", code)
+        self.tray.set_language(self.settings.language)
         self.tray.retranslate()
         self.window.retranslate()
         if self._current_entry is not None:
             self.tray.set_tooltip(f"{tr('桌面宠物')} · {self._current_entry.name}")
+
+    def select_language(self, code: str) -> None:
+        """托盘菜单里直接切语言：立刻生效并写配置，不用打开设置页。"""
+        code = code or AUTO_CODE
+        if code == self.settings.language:
+            return
+        self.settings.language = code
+        self.settings.save()
+        self._apply_language()
+        # 设置页正开着就把它的下拉拨过去，否则点「确定」会把语言又改回来
+        if self._dialog is not None and self._dialog.isVisible():
+            self._dialog.sync_language(code)
 
     # -- 托盘动作 -----------------------------------------------------
     def toggle_pet_visibility(self) -> None:

@@ -1583,6 +1583,16 @@ class SettingsDialog(QDialog):
         settings.language = self.language_combo.currentData() or AUTO_CODE
         return settings
 
+    def sync_language(self, code: str) -> None:
+        """外部（托盘菜单）换了语言：把下拉拨过去，免得点「确定」又把它改回去。
+
+        页面文字不重建（用户正站在里面），重新打开一次就是新语言。
+        """
+        index = self.language_combo.findData(code)
+        if index >= 0:
+            self.language_combo.setCurrentIndex(index)
+            self._settings.language = self.language_combo.currentData() or AUTO_CODE
+
     def accept(self) -> None:
         if self._current_package is None and self.list_widget.count() > 1:
             QMessageBox.warning(

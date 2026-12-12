@@ -1081,3 +1081,88 @@ def test_unknown_language_in_config_falls_back(controller):
     settings.language = "klingon"
     settings.save()
     assert AppSettings.load().language == "zh_CN"
+
+
+# -- 托盘里直接切语言 ------------------------------------------------------
+def _language_actions(tray):
+    """托盘「界面语言」子菜单里的动作（按菜单顺序）。"""
+    return list(tray._language_group.actions())
+
+
+def test_tray_language_menu_lists_all_languages(controller):
+    """托盘菜单里有一项「界面语言」子菜单：跟随系统 + 五种语言。"""
+    from pet.i18n import AUTO_CODE, LANGUAGES, tr
+
+    tray = controller.tray
+    titles = [action.text() for action in tray._menu.actions()]
+    assert tr("界面语言") in titles
+
+    codes = [action.data() for action in _language_actions(tray)]
+    assert codes == [AUTO_CODE] + [code for code, _ in LANGUAGES]
+    # 语言名用各自的母语，本身不翻译
+    labels = [action.text() for action in _language_actions(tray)][1:]
+    assert labels == [name for _, name in LANGUAGES]
+    # 每项都能勾选，且只有当前语言是勾上的
+    assert all(action.isCheckable() for action in _language_actions(tray))
+    checked = [action.data() for action in _language_actions(tray) if action.isChecked()]
+    assert checked == [controller.settings.language]
+
+
+def test_tray_language_selection_applies_immediately(controller):
+    """点托盘菜单里的 English：立刻生效并写配置，不用打开设置页。"""
+    from pet.config import AppSettings
+    from pet.i18n import current_language, tr
+
+    tray = controller.tray
+    english = next(a for a in _language_actions(tray) if a.data() == "en")
+    tray._language_group.triggered.emit(english)  # 等价于用户点这一项
+
+    assert current_language() == "en"
+    assert controller.settings.language == "en"
+    assert AppSettings.load().language == "en"
+    # 托盘自己的菜单 / 提示立刻换，勾选也跟着走
+    texts = [action.text() for action in tray._menu.actions() if action.text()]
+    assert tr("设置…") in texts and "设置…" not in texts
+    checked = [a.data() for a in _language_actions(tray) if a.isChecked()]
+    assert checked == ["en"]
+
+    back = next(a for a in _language_actions(tray) if a.data() == "zh_CN")
+    tray._language_group.triggered.emit(back)
+    assert current_language() == "zh_CN"
+    assert controller.settings.language == "zh_CN"
+
+
+def test_tray_language_selection_is_idempotent(controller):
+    """点已经选中的那一项不重复写配置（避免每次点都刷盘）。"""
+    tray = controller.tray
+    writes = []
+    original_save = controller.settings.save
+
+    def spy():
+        writes.append(True)
+        original_save()
+
+    controller.settings.save = spy
+    current = next(a for a in _language_actions(tray) if a.data() == controller.settings.language)
+    tray._language_group.triggered.emit(current)
+    assert writes == []
+    del controller.settings.save
+
+
+def test_tray_language_switch_syncs_open_settings_dialog(controller):
+    """设置页开着时从托盘换语言：下拉跟着拨过去，点「确定」不会把语言改回去。"""
+    controller.open_settings()
+    dialog = controller._dialog
+
+    tray = controller.tray
+    japanese = next(a for a in _language_actions(tray) if a.data() == "ja")
+    tray._language_group.triggered.emit(japanese)
+
+    assert dialog.language_combo.currentData() == "ja"
+    assert dialog.result_settings().language == "ja"
+    dialog.accept()
+    assert controller.settings.language == "ja"
+
+    back = controller.settings.copy()
+    back.language = "zh_CN"
+    controller.apply_settings(back)

@@ -90,7 +90,8 @@ window.SITE_I18N = (function () {
       'f.i18n.title': '🌐 五種語言介面',
       'f.i18n.body':
         '简体中文 / 繁體中文 / English / 日本語 / Español，預設跟隨系統，也能在設定頁\n' +
-        '「基本 → 介面語言」裡指定；切換之後托盤選單、右鍵選單、懸停提示立刻換語言，不用重新啟動。',
+        '「基本 → 介面語言」或托盤選單「介面語言」裡直接切；切換之後托盤選單、右鍵選單、\n' +
+        '懸停提示立刻換語言，不用重新啟動。',
       'f.robust.title': '🧰 壞天氣也能跑',
       'f.robust.body':
         '設定壞了回退預設值、寵物圖集壞了保留目前寵物、沒有寵物就用內建的「小團子」；\n' +
@@ -337,8 +338,9 @@ window.SITE_I18N = (function () {
       'f.i18n.title': '🌐 Five UI languages',
       'f.i18n.body':
         'Simplified Chinese / Traditional Chinese / English / Japanese / Spanish, following the\n' +
-        'system by default and selectable under «General → Language». The tray menu, the pet’s\n' +
-        'context menu and the tooltip switch language immediately — no restart.',
+        'system by default and selectable under «General → Language» or straight from the tray\n' +
+        'menu’s «Language» submenu. The tray menu, the pet’s context menu and the tooltip switch\n' +
+        'language immediately — no restart.',
       'f.robust.title': '🧰 Survives bad weather',
       'f.robust.body':
         'Broken config falls back to defaults, a broken atlas keeps the current pet, and with no\n' +
@@ -586,8 +588,9 @@ window.SITE_I18N = (function () {
       'f.i18n.title': '🌐 5 言語のインターフェース',
       'f.i18n.body':
         '简体中文 / 繁體中文 / English / 日本語 / Español。既定ではシステムに従い、設定画面\n' +
-        '「基本 → 表示言語」でも指定できます。切り替えるとトレイメニュー・右クリックメニュー・\n' +
-        'ツールチップがすぐ切り替わり、再起動は不要です。',
+        '「基本 → 表示言語」またはトレイメニューの「表示言語」から直接切り替えられます。\n' +
+        '切り替えるとトレイメニュー・右クリックメニュー・ツールチップがすぐ切り替わり、\n' +
+        '再起動は不要です。',
       'f.robust.title': '🧰 荒天でも動く',
       'f.robust.body':
         '設定が壊れれば既定値に戻し、図集が壊れれば現在のペットを維持し、ペットが 1 匹もなければ\n' +
@@ -833,8 +836,9 @@ window.SITE_I18N = (function () {
       'f.i18n.title': '🌐 Cinco idiomas de interfaz',
       'f.i18n.body':
         '简体中文 / 繁體中文 / English / 日本語 / Español, siguiendo el sistema por defecto y\n' +
-        'seleccionable en «General → Idioma». El menú de la bandeja, el menú contextual y el\n' +
-        'tooltip cambian de idioma al momento, sin reiniciar.',
+        'seleccionable en «General → Idioma» o directamente en el submenú «Idioma» de la\n' +
+        'bandeja. El menú de la bandeja, el menú contextual y el tooltip cambian de idioma al\n' +
+        'momento, sin reiniciar.',
       'f.robust.title': '🧰 Aguanta el mal tiempo',
       'f.robust.body':
         'Si la configuración está rota vuelve a los valores por defecto, si la hoja está rota mantiene\n' +

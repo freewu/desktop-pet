@@ -247,6 +247,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `tr()`，`i18n_check.collect_keys()` 专门扫这个字典）。
   - `just i18n`（`scripts/i18n_check.py`）报缺键 / 多余键 / 占位符不一致，
     `--list` / `--missing <语言>` / `--json` 三种输出。
+  - **托盘也能切语言**：菜单里的「界面语言」子菜单（`PetTray._sync_language_menu()`，
+    跟随系统 + 五种语言，`QActionGroup` 单选打勾）→ `languageSelected(str)` →
+    `PetApplication.select_language()`：立刻 `set_language()` + 写配置 + `_apply_language()`，
+    不用打开设置页。点已选中的那项不重复写盘。语言名用各自母语，本身不翻译；
+    「跟随系统（{name}）」里的 name 来自 `language_name(system_language())`。
+  - 从托盘换语言时如果设置页正开着，`SettingsDialog.sync_language()` 把它的下拉拨过去，
+    否则用户点「确定」会把语言又改回去（页面文字仍不重建）。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -461,7 +468,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发布（五语言界面 + 官网 i18n）
+### 未发布（五语言界面 + 官网 i18n + 托盘切语言）
 
 - 界面支持 **简体中文 / 繁體中文 / English / 日本語 / Español**：新增 `pet/i18n.py`
   （`tr()` + `normalize()` + `system_language()` + `set_language()`）与 `pet/locales/`
@@ -478,6 +485,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   4 倍塞进 1800×1440 —— 看着尺寸对，其实下半截（界面语言、确定 / 取消）全被裁掉。
   去掉 DPR 后重拍五张设置页截图，内容完整且两次 md5 一致。
 - 设置页截图脚本固定 `set_language("zh_CN")`，避免在别的语言环境里重跑导致截图抖动。
+- 托盘菜单也支持切语言：`切换宠物 / 设置 / 重置位置 / 界面语言 ▸ / 退出`，
+  子菜单是「跟随系统（当前系统语言）+ 五种语言」，当前那门打勾；选完立刻生效并写配置。
+  设置页开着时它的语言下拉会跟着拨过去，点「确定」不会把语言改回去。
 - **修官网切回简体中文无效**：`docs/i18n.js` 的 `apply()` 原来只在「有译文」时才改 DOM，
   而简体中文没有译文表（原文即译文），所以从英文切回 `zh_CN` 时节点一动不动，还是英文。
   现在每个被翻译的节点在 `WeakMap` 里留一份原文（`ORIGINALS`），缺译文就还原它；

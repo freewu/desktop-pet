@@ -7,7 +7,7 @@ from PySide6.QtGui import QAction, QActionGroup, QIcon, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from . import __version__
-from .i18n import tr
+from .i18n import AUTO_CODE, LANGUAGES, language_name, system_language, tr
 from .library import PetLibrary
 from .package import PetPackage
 from .resources import app_icon
@@ -20,6 +20,7 @@ class PetTray(QObject):
     petSelected = Signal(str)
     settingsRequested = Signal()
     resetPositionRequested = Signal()
+    languageSelected = Signal(str)
     quitRequested = Signal()
 
     def __init__(self, library: PetLibrary, parent: QWidget | None = None):
@@ -43,6 +44,14 @@ class PetTray(QObject):
 
         self._reset_action = self._menu.addAction(tr("重置宠物位置"))
         self._reset_action.triggered.connect(self.resetPositionRequested.emit)
+
+        # 语言：托盘里直接切，不用打开设置页（选项全是母语名，本身不用翻译）
+        self._language_menu = self._menu.addMenu(tr("界面语言"))
+        self._language_group = QActionGroup(self._language_menu)
+        self._language_group.setExclusive(True)
+        self._language_group.triggered.connect(self._on_language_action)
+        self._language_code = AUTO_CODE
+        self._sync_language_menu()
 
         self._menu.addSeparator()
         self._quit_action = self._menu.addAction(tr("退出"))
@@ -95,6 +104,37 @@ class PetTray(QObject):
         self._text_visible = visible
         self._visible_action.setText(tr("隐藏宠物") if visible else tr("显示宠物"))
 
+    # -- 语言 ---------------------------------------------------------
+    def set_language(self, code: str) -> None:
+        """记住配置里的语言代码（``auto`` = 跟随系统）并刷新勾选状态。"""
+        self._language_code = code or AUTO_CODE
+        self._sync_language_menu()
+
+    def _sync_language_menu(self) -> None:
+        """重建「界面语言」子菜单：跟随系统 + 五种语言，当前那门打勾。"""
+        self._language_menu.clear()
+        for action in list(self._language_group.actions()):
+            self._language_group.removeAction(action)
+
+        items = [(tr("跟随系统（{name}）", name=language_name(system_language())), AUTO_CODE)]
+        # LANGUAGES 是 (代码, 母语名)，这里要的是 (显示名, 代码)
+        items.extend((name, code) for code, name in LANGUAGES)
+        for label, code in items:
+            action = QAction(label, self._language_menu)
+            action.setCheckable(True)
+            action.setData(code)
+            action.setChecked(code == self._language_code)
+            self._language_group.addAction(action)
+            self._language_menu.addAction(action)
+
+    def _on_language_action(self, action: QAction) -> None:
+        code = action.data()
+        # 点已经选中的那项不动（避免白写一次配置）
+        if not code or code == self._language_code:
+            return
+        self._language_code = str(code)
+        self.languageSelected.emit(self._language_code)
+
     def retranslate(self) -> None:
         """语言切换后重刷菜单文字（宠物名不翻译，数量也不变，不用重建列表）。"""
         visible = getattr(self, "_text_visible", True)
@@ -102,6 +142,8 @@ class PetTray(QObject):
         self._pets_menu.setTitle(tr("切换宠物"))
         self._settings_action.setText(tr("设置…"))
         self._reset_action.setText(tr("重置宠物位置"))
+        self._language_menu.setTitle(tr("界面语言"))
+        self._sync_language_menu()
         self._quit_action.setText(tr("退出"))
         self._version_action.setText(self._version_text())
         self._tray.setToolTip(self._tooltip_with_version())
