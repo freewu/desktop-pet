@@ -416,7 +416,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 加 / 改官网文案：改 HTML 原文 **和** `docs/i18n.js` 里四份译文，键名保持一致，
     漏了某个键不会报错（回落简体），但 `node --check docs/i18n.js` 与
     「`data-i18n` 键集合 ⊆ 每份译文」这两条要过。
-  - 页面上的版本号（hero 的 `v0.7.0`、footer 的 `v0.7.0`、`/health` 示例里的版本）
+  - 页面上的版本号（hero 的 `v0.8.0`、footer 的 `v0.8.0`、`/health` 示例里的版本）
     与 `pet/__init__.py` 的 `__version__` 一起改，别只改一处。
 - 首次自动发版实测（`v0.2.1`）：windows-x86_64 38 MB / macos-arm64 53 MB /
   linux-x86_64 68 MB，三平台测试与打包全绿。注意：工作流生效前已经存在的版本号
@@ -468,7 +468,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发布（五语言界面 + 官网 i18n + 托盘切语言）
+### 0.8.0（五语言界面 + 官网 i18n + 托盘切语言）
 
 - 界面支持 **简体中文 / 繁體中文 / English / 日本語 / Español**：新增 `pet/i18n.py`
   （`tr()` + `normalize()` + `system_language()` + `set_language()`）与 `pet/locales/`
@@ -476,7 +476,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   源码文案仍是简体中文原文，缺译文自动回落；切语言后托盘菜单、宠物右键菜单、悬停提示
   立刻刷新，设置页重新打开一次生效。
 - 新增 `scripts/i18n_check.py` 与 `just i18n`：报缺键 / 多余键 / 占位符写错；
-  新增 `tests/test_i18n.py`（46 项）与 `tests/test_ui.py` 的 5 项语言用例。
+  新增 `tests/test_i18n.py`（46 项）与 `tests/test_ui.py` 的 9 项语言用例（含托盘 4 项），
+  全量 297 项。
 - 官网也支持五种语言：`docs/i18n.js` + 133 个 `data-i18n*` 键（另 9 条只给 JS 用的
   `theme.*` / `ui.copy*` / `meta.*`）+ 顶栏语言下拉，
   偏好存 `localStorage`，同时刷新 `<html lang>`、`<title>`、`description` 与 `og:*`。

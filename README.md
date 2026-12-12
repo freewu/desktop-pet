@@ -307,7 +307,7 @@ curl "http://127.0.0.1:8765/action?action=waving&loop=1" -H "X-Access-Token: <to
 ```bash
 curl http://127.0.0.1:8765/health
 
-{"ok": true, "app": "DesktopPet", "version": "0.7.0",
+{"ok": true, "app": "DesktopPet", "version": "0.8.0",
  "endpoints": ["POST /say", "POST /action"], "actions": ["idle", "waving", ...]}
 ```
 
