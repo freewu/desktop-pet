@@ -429,6 +429,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - 首次自动发版实测（`v0.2.1`）：windows-x86_64 38 MB / macos-arm64 53 MB /
   linux-x86_64 68 MB，三平台测试与打包全绿。注意：工作流生效前已经存在的版本号
   不会自动补发，需要 `gh workflow run release.yml` 手动跑一次。
+- `v0.8.0` 实测：windows-x86_64 39.1 MB / macos-arm64 53.8 MB / linux-x86_64 68.7 MB，
+  正文正确地取了上一个 tag `v0.7.0`（本机要 `git fetch --tags` 才有这个 tag，
+  否则本地预览会退化成 `v0.6.0` 起点——CI 里 `fetch-tags: true` 不受影响）。
+- **发版取 tag 前先 `git fetch --tags`**：`previous_tag()` 只读本地 tag 列表，
+  「已发布」判断也是这样，本机看不到新 tag 就会把上一版的内容也卷进正文。
 
 ---
 
