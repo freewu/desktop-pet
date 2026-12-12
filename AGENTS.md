@@ -300,6 +300,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
    `autouse` 的 `_restore_language` 夹具会在每个用例后把语言复位，别删。
 10. 导入相关改动必须跑 `tests/test_dedup.py`：内容重复 → `existing`、内容更新 →
    `updated`、两个不同 id 撞同一个目录名 → 报错，且宠物库目录里只能留一份。
+11. **测试必须钉住界面语言**：`tests/conftest.py` 的 autouse 夹具 `pinned_language` 把
+   `_qt_locale_name()` 置空、`LANGUAGE` / `LC_ALL` 清掉、`LANG` 设成 `zh_CN.UTF-8`，
+   并在每条用例前后 `set_language("zh_CN")`。断言里写的就是简体 msgid，
+   不钉住的话「跟随系统」在 CI 的英文 runner 上会切成 `en`，一批文案断言全挂
+   （v0.8.0 首次自动发版就是因为这个红的，本地 zh_CN 机器上一点问题没有）。
+   需要测语言探测的用例自己 `monkeypatch` `_qt_locale_name` / 环境变量，会覆盖夹具的设置。
+   验证办法：`LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LANGUAGE=en_US python -m pytest -q`
+   也要全绿。
 
 ---
 

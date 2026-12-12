@@ -37,6 +37,26 @@ def isolated_home(tmp_path, monkeypatch):
     return home
 
 
+@pytest.fixture(autouse=True)
+def pinned_language(monkeypatch):
+    """测试一律按简体中文跑。
+
+    断言里写的就是 msgid（简体原文），而「跟随系统」在 CI 的英文 runner 上会切成
+    ``en``，文案断言就全挂（v0.8.0 的 CI 就是这么红的）。这里把语言探测钉死，
+    需要测检测逻辑的用例自己 monkeypatch ``_qt_locale_name`` / 环境变量，会盖掉这里。
+    """
+    from pet import i18n
+
+    monkeypatch.setattr(i18n, "_qt_locale_name", lambda: None)
+    for env in ("LANGUAGE", "LC_ALL", "LC_MESSAGES"):
+        monkeypatch.delenv(env, raising=False)
+    monkeypatch.setenv("LANG", "zh_CN.UTF-8")
+    monkeypatch.setattr("locale.getlocale", lambda: ("zh_CN", "UTF-8"))
+    i18n.set_language("zh_CN")
+    yield
+    i18n.set_language("zh_CN")
+
+
 @pytest.fixture
 def controller(qapp):
     """真实控制器（窗口 / 托盘 / 设置页），测试结束负责收干净。"""
