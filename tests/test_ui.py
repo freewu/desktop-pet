@@ -993,3 +993,91 @@ def test_action_picker_rebuilds_when_switching_pet(controller, tmp_path):
     # 新宠物也有这个动作：保留用户原来的选择
     assert dialog.action_combo.currentData() == "jumping"
     assert f'"action": "jumping"' in dialog.action_hint.text()
+
+
+# -- 界面语言 -------------------------------------------------------------
+def test_language_combo_lists_follow_system_and_all_languages(controller):
+    """语言下拉：「跟随系统」+ 五种语言，用各自的母语名。"""
+    from pet.i18n import AUTO_CODE, LANGUAGES
+
+    controller.open_settings()
+    dialog = controller._dialog
+    combo = dialog.language_combo
+
+    codes = [combo.itemData(row) for row in range(combo.count())]
+    assert codes == [AUTO_CODE] + [code for code, _ in LANGUAGES]
+    assert [combo.itemText(row) for row in range(1, combo.count())] == [
+        name for _, name in LANGUAGES
+    ]
+    # 默认跟随系统
+    assert combo.currentData() == controller.settings.language
+
+
+def test_language_setting_round_trips(controller):
+    from pet.config import AppSettings
+
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.language_combo.setCurrentIndex(dialog.language_combo.findData("ja"))
+
+    settings = dialog.result_settings()
+    assert settings.language == "ja"
+    controller.apply_settings(settings)
+
+    assert AppSettings.load().language == "ja"
+    assert controller.settings.language == "ja"
+
+
+def test_applying_settings_switches_language(controller):
+    """点确定换语言后：托盘菜单 / 宠物悬停提示立刻变，不用重启程序。"""
+    from pet.i18n import current_language, tr
+
+    controller.open_settings()
+    dialog = controller._dialog
+    settings = dialog.result_settings()
+    settings.language = "en"
+    controller.apply_settings(settings)
+
+    assert current_language() == "en"
+    texts = [action.text() for action in controller.tray._menu.actions() if action.text()]
+    assert tr("设置…") in texts
+    assert "设置…" not in texts
+    # 托盘动作 / 版本提示也跟着换
+    assert "Desktop Pet" in controller.tray._menu.actions()[-1].text()
+
+    # 换回中文，别影响后面的用例
+    back = controller.settings.copy()
+    back.language = "zh_CN"
+    controller.apply_settings(back)
+    assert current_language() == "zh_CN"
+
+
+def test_language_change_keeps_pet_name_untranslated(controller):
+    """宠物名是用户数据，换语言也不翻译。"""
+    controller.open_settings()
+    dialog = controller._dialog
+    name = controller._current_entry.name
+    settings = dialog.result_settings()
+    settings.language = "en"
+    controller.apply_settings(settings)
+
+    assert name in controller.tray._tooltip
+    assert "Desktop Pet" in controller.tray._tooltip
+
+    back = controller.settings.copy()
+    back.language = "zh_CN"
+    controller.apply_settings(back)
+
+
+def test_unknown_language_in_config_falls_back(controller):
+    """配置文件里写了乱码语言也不能崩，归一成受支持的那个。"""
+    from pet.config import AppSettings
+
+    settings = AppSettings.load()
+    settings.language = "en-US"
+    settings.save()
+    assert AppSettings.load().language == "en"
+
+    settings.language = "klingon"
+    settings.save()
+    assert AppSettings.load().language == "zh_CN"

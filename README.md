@@ -33,11 +33,14 @@
 - **本地接口 + 对话气泡**：开启后别的程序可以 POST 一句话（可选临时底色 / 不透明度），
   宠物头顶弹出卡通气泡显示；还能 POST 一个动作（挥手 / 跳跃 / 跑步 / 失败 / 思考…）让它动起来。
   只监听 `127.0.0.1`，可加 access token 校验
+- **多语言界面**：简体中文 / 繁體中文 / English / 日本語 / Español 五套文案，默认跟随系统，
+  也能在「基本 → 界面语言」里手动指定；切完点「确定」托盘菜单、宠物右键菜单、悬停提示立刻换语言
 - **应用图标**：`logo.png` 作为窗口 / 托盘默认图标，打包时也嵌入可执行文件（`logo.ico`）
 - **稳健性**：单实例保护、配置持久化（位置、大小、当前宠物、开关）、内置兜底宠物（无资源也能跑）
 
 > 官网（截图 / 下载 / 本地接口文档）：<https://freewu.github.io/desktop-pet/>
-> （源文件就是仓库里的 [`docs/`](docs/)，纯静态页，改了设置页外观记得跑 `just shots` 重拍截图）
+> （源文件就是仓库里的 [`docs/`](docs/)，纯静态页，右上角可切换五种语言；
+> 改了设置页外观记得跑 `just shots` 重拍截图）
 
 ## 交互
 
@@ -57,6 +60,19 @@
 | 设置页「交互 → 预览气泡」 | 立刻在宠物头顶显示一条示例气泡（不改配置、不占用端口） |
 | 设置页「交互 → 背景色 / 不透明度」 | 实时改气泡外观（点「确定」才保存，取消会回滚） |
 | 设置页「交互 → 动作」 | 选一个动作（可勾「循环」）点一下，桌面上的宠物立刻做一次；旁边的 curl 示例跟着动作 / 端口 / token 自动生成 |
+| 设置页「基本 → 界面语言」 | 跟随系统 / 简体中文 / 繁體中文 / English / 日本語 / Español；点「确定」后托盘与右键菜单、悬停提示立刻换语言，设置页重新打开一次就是新语言 |
+
+## 多语言
+
+界面支持 **简体中文 / 繁體中文 / English / 日本語 / Español**，默认「跟随系统」
+（读 `QLocale` 与 `LANG` / `LC_ALL`），也可以在设置页「基本 → 界面语言」里手动指定。
+
+- 源码里的文案一律写**简体中文原文**，显示处包一层 `tr()`：中文原文就是 msgid，也是缺翻译时的兜底
+- 译文是普通 Python 模块（`pet/locales/<代码>.py` 里的 `MESSAGES` 字典），不引入 `.ts/.qm`，
+  打包不用带额外数据文件；加一门语言 = 加一个字典 + 在 `LANGUAGES` 里登记
+- `tr()` 支持 `str.format` 的具名占位符（`tr("找到 {count} 只宠物", count=n)`），译文里必须保留同名占位符
+- 切语言不重启：托盘菜单、宠物右键菜单、悬停提示立刻刷新；设置页本身重新打开一次就是新语言
+- `just i18n` 检查覆盖率：缺键、多余键、占位符写错都会列出来
 
 ## 快速开始
 
@@ -69,6 +85,7 @@ just dev      # 开发运行（前台，保留日志）
 just test     # pytest（离屏，无窗口）
 just release  # 打包单文件可执行程序到 dist/（同时生成 zip）
 just shots    # 重新生成官网截图 docs/images/*.png（离屏渲染）
+just i18n     # 检查翻译覆盖率：缺哪些键、占位符对不对（五种语言）
 just release-notes  # 预览发版正文（本版本提交汇总，CI 发版时用同一份脚本）
 just clean    # 清理 build/ dist/ *.spec 与各类缓存
 ```
@@ -87,6 +104,7 @@ Windows 也可以直接双击 `run.bat` 或执行 `run.ps1`（用 `pythonw` 启�
 | `just clean` | 删除构建产物与缓存 |
 | `just release` | 用 `scripts/build.py` 打包当前平台的单文件，并生成 `dist/*.zip` |
 | `just shots` | 重新生成官网截图（`docs/images/*.png`，离屏渲染设置页五个 tab + 气泡场景 + 分享封面） |
+| `just i18n` | 检查 `pet/locales/*.py` 的翻译覆盖率：缺键 / 多余键 / 占位符写错（`--list` / `--missing <语言>` / `--json`） |
 | `just release-notes` | 预览 GitHub Release 正文（上个 tag..HEAD 的提交汇总 + 安装说明），写到 `dist/release-notes.md` |
 
 justfile 在 Windows 上用 PowerShell、macOS / Linux 上用 bash 执行，命令只调用跨平台工具，
@@ -115,6 +133,8 @@ pet/
   bridge.py            本地 HTTP 接口（127.0.0.1 + access token），把消息推给回调
   bubble.py            宠物头顶的卡通对话气泡（圆角 + 尾巴，自动淡出，鼠标穿透）
   favicons.py          站点 favicon 抓取与缓存（市场 tab 的图标）
+  i18n.py              界面文案翻译（tr() + 语言检测 / 切换，中文原文作 msgid）
+  locales/             五套译文：zh_TW.py / en.py / ja.py / es.py（简体中文就是原文，不建表）
   importers/           链接导入插件（按域名匹配，一站一个模块）
     base.py            插件基类、下载 / 校验 / 生成 pet.json / 写盘
     petscodex.py       petscodex.com（详情页 HTML + 固定图集接口）
@@ -124,7 +144,8 @@ pet/
 scripts/tasks.py       just doctor / clean / report / version / release-notes 的实现（仅标准库）
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
 scripts/screenshots.py 离屏渲染官网截图（设置页五个 tab + 气泡场景 + 分享封面）
-docs/                  官网（GitHub Pages 静态站，index.html / style.css / images/）
+scripts/i18n_check.py  翻译覆盖率检查（just i18n）
+docs/                  官网（GitHub Pages 静态站，index.html / style.css / i18n.js / images/）
 .github/workflows/release.yml  改版本号后三平台自动打包发版
 tests/                 pytest，offscreen 后端
 ```

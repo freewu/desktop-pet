@@ -49,15 +49,19 @@ pet/
   bridge.py             本地 HTTP 接口（127.0.0.1 + access token）→ 气泡消息
   bubble.py             宠物头顶的卡通对话气泡（自绘 + 自动淡出 + 鼠标穿透）
   favicons.py           站点 favicon 抓取与缓存（市场 tab 用）
+  i18n.py               界面文案翻译：tr() / 语言检测与切换 / 语言表
+  locales/              五套译文模块：zh_TW.py / en.py / ja.py / es.py（简体中文即原文）
 docs/                  官网（GitHub Pages，纯静态、无外部依赖）
   index.html           首页：特性 / 截图 / 下载 / 本地接口 / 常见问题
   style.css            唯一样式表（浅色 + 系统深色模式）
   404.html             404 页（跳回首页）
+  i18n.js              官网五语言文案 + 语言切换（data-i18n 属性驱动）
   .nojekyll            关掉 Jekyll，直接按静态文件发布
   images/              官网图片，**全部由 scripts/screenshots.py 生成，不要手工替换**
 scripts/tasks.py        just doctor / clean / report / manifest / version / release-notes 的实现
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
 scripts/screenshots.py 离屏渲染官网截图（设置页五个 tab + 宠物气泡场景 + 分享封面）
+scripts/i18n_check.py 翻译覆盖率检查（just i18n）：缺键 / 多余键 / 占位符写错
 .github/workflows/release.yml  改版本号后自动三平台打包发版
 tests/                  pytest（offscreen）
 justfile                入口命令定义
@@ -75,6 +79,7 @@ just dev        # 前台开发运行（保留控制台输出）
 just test       # pytest 离屏跑全部测试
 just clean      # 清理 build/ dist/ *.spec 与各类缓存
 just shots      # 重新生成官网截图 docs/images/*.png（离屏渲染，需本机有宠物）
+just i18n       # 检查五种语言的翻译覆盖率（缺键 / 占位符）
 just release    # PyInstaller 单文件打包 + 生成 dist/*.zip，并打印产物大小
 just release-notes  # 预览发版正文（上个 tag..HEAD 提交汇总），写 dist/release-notes.md
 python scripts/tasks.py version          # 打印当前版本号（CI 用）
@@ -219,6 +224,29 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   滚动条，宁滚不裁控件；设置页最小尺寸已调到 **900×720**，默认尺寸下刚好不出现滚动条。
   往这个页面加控件后要重新量一次（对比 `viewport()` 与内容 `size()`，再看
   `verticalScrollBar().isVisible()`）。
+- **多语言**（`pet/i18n.py` + `pet/locales/`）：
+  - 源码文案一律写**简体中文原文**，显示的每一处包 `tr("…")`；中文原文就是 msgid，
+    也是缺译文时的兜底（所以 zh_CN 没有译文表，`_ensure_catalogs()` 里也不登记它）。
+  - 译文是普通 py 模块（`pet/locales/<代码>.py` 里一个 `MESSAGES: dict[str, str]`），
+    不引 `.ts/.qm`，打包不用带额外数据文件；**加一门语言** = 加一个模块 + 在 `LANGUAGES`
+    与 `_ensure_catalogs()` 里登记 + 照着中文键补满。
+  - `tr(text, **kwargs)`：带 kwargs 时走 `str.format`，译文必须保留同名占位符
+    （`i18n_check.placeholders()` 校验）；**不带 kwargs 时完全不 format**，正文里的
+    `{这种}` 花括号不会被吃掉；译文占位符写坏不抛异常，回落原文。
+  - 语言代码容错集中在 `normalize()`：`en-US`→`en`、`zh-Hant-HK`→`zh_TW`、
+    `zh_CN`/未知值→`zh_CN`；配置里存 `AUTO_CODE="auto"` 表示跟随系统。
+  - `system_language()` 先问 Qt（`_qt_locale_name()` → `QLocale.system().name()`），
+    再退回 `LC_ALL` / `LANG` / `locale.getlocale()`；把 Qt 探测抽成模块级函数是为了测试能
+    `monkeypatch.setattr(i18n, "_qt_locale_name", lambda: None)`，不依赖本机 locale。
+  - 切语言**不用重启**：`PetApplication.apply_settings()` 发现 `changed_language` 就
+    `_apply_language()` → `set_language()` + `tray.retranslate()` + `window.retranslate()`
+    + 重设 tooltip。设置页自己**不重建**（用户正站在里面按按钮），hint 里写明
+    「设置页重新打开一次就是新语言」。
+  - **不翻译**：`objectName` / 配置键名 / 日志（中文更好排查）/ 接口 `error` 字段 /
+    curl 示例 / 宠物名等用户数据；`STATE_LABELS` 的值算翻译键（`state_label()` 里过一遍
+    `tr()`，`i18n_check.collect_keys()` 专门扫这个字典）。
+  - `just i18n`（`scripts/i18n_check.py`）报缺键 / 多余键 / 占位符不一致，
+    `--list` / `--missing <语言>` / `--json` 三种输出。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -259,7 +287,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
    pytest 报 `PytestUnhandledThreadExceptionWarning`。
 8. 新增站点插件必须给 `parse()` / `fetch_remote()` 写**离线**用例（`fake_fetch` +
    假 JSON / 假 HTML），`test_import_sources.py` 已有四个站点的四组用例。
-9. 导入相关改动必须跑 `tests/test_dedup.py`：内容重复 → `existing`、内容更新 →
+9. 译文改动跑 `tests/test_i18n.py`（`just test -k i18n`）：它用 `importlib` 加载
+   `scripts/i18n_check.py`，断言「源码里的键 ⊆ 每种语言的译文」「没有多余键」
+   「占位符一一对应」；另有 `tr()` 回落 / 不 format / 坏占位符不崩等用例。
+   `autouse` 的 `_restore_language` 夹具会在每个用例后把语言复位，别删。
+10. 导入相关改动必须跑 `tests/test_dedup.py`：内容重复 → `existing`、内容更新 →
    `updated`、两个不同 id 撞同一个目录名 → 报错，且宠物库目录里只能留一份。
 
 ---
@@ -355,9 +387,28 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `_index` 这两个私有成员），否则散步 / 随机小动作 / 帧定时器会让 `bubble.png`、
     `cover.png` 每次跑出来都不一样，`git status` 永远是脏的。改完连跑两次
     `just shots`，八张图 md5 应该完全一致。
-  - 设置页截图按 `SCALE = 2` 超采样（`_grab_scaled()`：`QPainter.scale(2,2)` + `render()`，
-    存盘前把 `devicePixelRatio` 改回 1），所以文件是 1800×1440 的 2 倍图（设置页最小 900×720），
-    在高分屏上不糊；`bubble.png` / `cover.png` 是手工合成的，仍按逻辑尺寸。
+  - 设置页截图按 `SCALE = 2` 超采样（`_grab_scaled()`：`QPainter.scale(2,2)` + `render()`），
+    所以文件是 1800×1440 的 2 倍图（设置页最小 900×720），在高分屏上不糊；
+    `bubble.png` / `cover.png` 是手工合成的，仍按逻辑尺寸。
+  - **必坑：不要给截图的 QPixmap 设 `setDevicePixelRatio(2)`**。DPR 会和
+    `QPainter.scale(2,2)` 叠成 4 倍，结果只把窗口左上角放大 4 倍塞进图里——
+    文件尺寸还是 1800×1440，看着「挺大」，其实设置页下半截（界面语言、按钮）全被裁掉了
+    （用户就是照这个报「截图不是完整的设置窗口」）。诊断办法：给某个分组上
+    `QGroupBox#probe { background: #ff00ff; }`，数一下品红像素的包围盒，和
+    `widget.mapTo(dialog, QPoint(0,0)) * 2` 对不上就是缩放或偏移错了。
+  - **官网也是五语言的**（`docs/i18n.js`）：HTML 里给要翻译的节点加
+    `data-i18n`（纯文本）/ `data-i18n-html`（含 `<code>`、`<strong>` 的富文本）/
+    `data-i18n-title` / `data-i18n-alt` / `data-i18n-aria`（属性），键名按段落分区
+    （`nav.*` / `hero.*` / `f.<卡片>.title|body` / `shot.*` / `dl.*` / `api.*` /
+    `th.*` / `faq.q<n>|a<n>` / `foot.*`）。`i18n.js` 里 `MESSAGES[语言][键] = 译文`，
+    **简体中文不建表**（HTML 原文就是简体，也是缺译文的兜底），另有三条只给 JS 用的键
+    （`theme.light` / `theme.dark` / `ui.copy*`）。
+  - `i18n.apply(code)` 刷 DOM + `<html lang>` + `<title>` / `meta description` / `og:*`
+    （`meta.title` 等键），发 `langchange` 事件让主题按钮和复制按钮跟着换文案；
+    语言偏好存 `localStorage['lang']`，没存过就按 `navigator.language` 猜，猜不出用英文。
+  - 加 / 改官网文案：改 HTML 原文 **和** `docs/i18n.js` 里四份译文，键名保持一致，
+    漏了某个键不会报错（回落简体），但 `node --check docs/i18n.js` 与
+    「`data-i18n` 键集合 ⊆ 每份译文」这两条要过。
   - 页面上的版本号（hero 的 `v0.7.0`、footer 的 `v0.7.0`、`/health` 示例里的版本）
     与 `pet/__init__.py` 的 `__version__` 一起改，别只改一处。
 - 首次自动发版实测（`v0.2.1`）：windows-x86_64 38 MB / macos-arm64 53 MB /
@@ -409,6 +460,24 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布（五语言界面 + 官网 i18n）
+
+- 界面支持 **简体中文 / 繁體中文 / English / 日本語 / Español**：新增 `pet/i18n.py`
+  （`tr()` + `normalize()` + `system_language()` + `set_language()`）与 `pet/locales/`
+  四份译文（各 185 条），默认跟随系统，设置页「基本 → 界面语言」可手动指定并持久化。
+  源码文案仍是简体中文原文，缺译文自动回落；切语言后托盘菜单、宠物右键菜单、悬停提示
+  立刻刷新，设置页重新打开一次生效。
+- 新增 `scripts/i18n_check.py` 与 `just i18n`：报缺键 / 多余键 / 占位符写错；
+  新增 `tests/test_i18n.py`（46 项）与 `tests/test_ui.py` 的 5 项语言用例。
+- 官网也支持五种语言：`docs/i18n.js` + 133 个 `data-i18n*` 键（另 9 条只给 JS 用的
+  `theme.*` / `ui.copy*` / `meta.*`）+ 顶栏语言下拉，
+  偏好存 `localStorage`，同时刷新 `<html lang>`、`<title>`、`description` 与 `og:*`。
+- **修官网截图不是完整窗口**：`scripts/screenshots.py` 的 `_grab_scaled()` 给 QPixmap
+  设了 `devicePixelRatio(2)`，和 `QPainter.scale(2,2)` 叠成 4 倍，只把设置页左上角放大
+  4 倍塞进 1800×1440 —— 看着尺寸对，其实下半截（界面语言、确定 / 取消）全被裁掉。
+  去掉 DPR 后重拍五张设置页截图，内容完整且两次 md5 一致。
+- 设置页截图脚本固定 `set_language("zh_CN")`，避免在别的语言环境里重跑导致截图抖动。
 
 ### 0.7.0（设置页「动作」+ 官网补内容）
 

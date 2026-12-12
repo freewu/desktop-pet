@@ -8,6 +8,7 @@ import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from .i18n import tr
 from .logs import get_logger
 from .package import MANIFEST_NAME, PetError
 
@@ -58,13 +59,13 @@ def pack_pet(folder: Path, target: Path) -> Path:
     folder = Path(folder).expanduser()
     target = Path(target).expanduser()
     if not folder.is_dir():
-        raise PetError("这只宠物没有对应的文件夹，无法导出（内置宠物无法导出）")
+        raise PetError(tr("这只宠物没有对应的文件夹，无法导出（内置宠物无法导出）"))
     files = _iter_pet_files(folder)
     names = {path.name.lower() for path in files}
     if MANIFEST_NAME not in names:
-        raise PetError(f"「{folder.name}」缺少 pet.json，无法导出")
+        raise PetError(tr("「{folder}」缺少 pet.json，无法导出", folder=folder.name))
     if not any(path.suffix.lower() in {".webp", ".png", ".gif"} for path in files):
-        raise PetError(f"「{folder.name}」里没有精灵图，无法导出")
+        raise PetError(tr("「{folder}」里没有精灵图，无法导出", folder=folder.name))
     if target.suffix.lower() != ".zip":
         target = target.with_suffix(".zip")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -74,7 +75,7 @@ def pack_pet(folder: Path, target: Path) -> Path:
                 archive.write(path, arcname=path.name)
     except OSError as exc:
         logger.warning("写 zip 失败：%s（%s）", target, exc, exc_info=exc)
-        raise PetError(f"写 zip 失败：{exc}") from exc
+        raise PetError(tr("写 zip 失败：{error}", error=exc)) from exc
     return target
 
 
@@ -86,7 +87,7 @@ def _members(archive: zipfile.ZipFile) -> list[tuple[PurePosixPath, zipfile.ZipI
             continue
         pure = PurePosixPath(info.filename.replace("\\", "/"))
         if pure.is_absolute() or ".." in pure.parts:
-            raise PetError("压缩包里含有不安全的路径，已拒绝解包")
+            raise PetError(tr("压缩包里含有不安全的路径，已拒绝解包"))
         if info.filename.startswith("__MACOSX/"):
             continue
         if any(part.startswith(".") for part in pure.parts) or not pure.parts:
@@ -137,19 +138,19 @@ def unpack_pet(zip_path: Path, dest_root: Path) -> Path:
     zip_path = Path(zip_path).expanduser()
     dest_root = Path(dest_root).expanduser()
     if not zip_path.is_file():
-        raise PetError("找不到这个 zip 文件")
+        raise PetError(tr("找不到这个 zip 文件"))
     if zip_path.stat().st_size > MAX_ZIP_BYTES:
-        raise PetError("压缩包太大了（上限 64 MB）")
+        raise PetError(tr("压缩包太大了（上限 {limit} MB）", limit=64))
     try:
         with zipfile.ZipFile(zip_path) as archive:
             members = _members(archive)
             if not members:
-                raise PetError("压缩包里没有文件")
+                raise PetError(tr("压缩包里没有文件"))
             if len(members) > MAX_MEMBERS:
-                raise PetError(f"压缩包里文件太多了（上限 {MAX_MEMBERS} 个）")
+                raise PetError(tr("压缩包里文件太多了（上限 {limit} 个）", limit=MAX_MEMBERS))
             total = sum(info.file_size for _, info in members)
             if total > MAX_UNPACKED_BYTES:
-                raise PetError("压缩包解开后太大了（上限 128 MB）")
+                raise PetError(tr("压缩包解开后太大了（上限 {limit} MB）", limit=128))
             paths = [path for path, _ in members]
             root = _pet_root(paths)
             payload: list[tuple[PurePosixPath, bytes]] = []
@@ -162,10 +163,10 @@ def unpack_pet(zip_path: Path, dest_root: Path) -> Path:
                 payload.append((relative, archive.read(info)))
     except zipfile.BadZipFile as exc:
         logger.warning("解包失败（不是 zip）：%s（%s）", zip_path, exc)
-        raise PetError("这不是一个有效的 zip 文件") from exc
+        raise PetError(tr("这不是一个有效的 zip 文件")) from exc
     except OSError as exc:
         logger.warning("读取 zip 失败：%s（%s）", zip_path, exc, exc_info=exc)
-        raise PetError(f"读取 zip 失败：{exc}") from exc
+        raise PetError(tr("读取 zip 失败：{error}", error=exc)) from exc
 
     manifest: dict = {}
     for relative, data in payload:
@@ -187,7 +188,7 @@ def unpack_pet(zip_path: Path, dest_root: Path) -> Path:
             shutil.rmtree(folder)
         except OSError as exc:  # pragma: no cover - 权限问题
             logger.warning("覆盖旧宠物目录失败：%s（%s）", folder, exc, exc_info=exc)
-            raise PetError(f"覆盖旧宠物失败：{exc}") from exc
+            raise PetError(tr("覆盖旧宠物失败：{error}", error=exc)) from exc
     folder.mkdir(parents=True, exist_ok=True)
     for relative, data in payload:
         target = folder.joinpath(*relative.parts)
@@ -195,5 +196,5 @@ def unpack_pet(zip_path: Path, dest_root: Path) -> Path:
         target.write_bytes(data)
     if not any(path.suffix.lower() in {".webp", ".png", ".gif"} for path in folder.iterdir()):
         shutil.rmtree(folder, ignore_errors=True)
-        raise PetError("压缩包里没有精灵图（spritesheet.webp / spritesheet.png）")
+        raise PetError(tr("压缩包里没有精灵图（spritesheet.webp / spritesheet.png）"))
     return folder

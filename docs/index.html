@@ -15,6 +15,8 @@
 <link rel="icon" href="images/logo.png">
 <link rel="apple-touch-icon" href="images/logo.png">
 <link rel="stylesheet" href="style.css">
+<!-- 官网多语言：键 → 译文，缺译文回落简体中文（先加载，下面的内联脚本要用） -->
+<script src="i18n.js"></script>
 <script>
 // 配色：默认跟随系统，手动切过就记在 localStorage 里（auto / light / dark）。
 // 放在 head 里同步执行，避免深色下先闪一下白屏。
@@ -36,14 +38,21 @@
     <span>Desktop Pet</span>
   </a>
   <nav>
-    <a href="#features">特性</a>
-    <a href="#shots">截图</a>
-    <a href="#download">下载</a>
-    <a href="#api">本地接口</a>
-    <a href="#faq">常见问题</a>
+    <a href="#features" data-i18n="nav.features">特性</a>
+    <a href="#shots" data-i18n="nav.shots">截图</a>
+    <a href="#download" data-i18n="nav.download">下载</a>
+    <a href="#api" data-i18n="nav.api">本地接口</a>
+    <a href="#faq" data-i18n="nav.faq">常见问题</a>
     <a class="ghost" href="https://github.com/freewu/desktop-pet">GitHub</a>
+    <select class="lang-select" id="lang-select" aria-label="Language">
+      <option value="zh_CN" lang="zh-CN">简体中文</option>
+      <option value="zh_TW" lang="zh-Hant">繁體中文</option>
+      <option value="en" lang="en">English</option>
+      <option value="ja" lang="ja">日本語</option>
+      <option value="es" lang="es">Español</option>
+    </select>
     <button type="button" class="theme-btn" id="theme-toggle" aria-live="polite"
-            title="配色：跟随系统 → 浅色 → 深色，点一下换一个">跟随系统</button>
+            data-i18n-title="nav.theme.tip" title="配色：跟随系统 → 浅色 → 深色，点一下换一个"><span id="theme-label" data-i18n="theme.auto">跟随系统</span></button>
   </nav>
 </header>
 
@@ -52,131 +61,137 @@
 <section class="hero">
   <div class="hero-text">
     <p class="tag">v0.7.0 · Windows / macOS / Linux</p>
-    <h1>在桌面上养一只<br><em>会走动的小宠物</em></h1>
-    <p class="lead">
+    <h1 data-i18n-html="hero.title">在桌面上养一只<br><em>会走动的小宠物</em></h1>
+    <p class="lead" data-i18n="hero.lead">
       基于 Python + PySide6 的桌面宠物。读取 Codex Pet 精灵图集播放待机、挥手、跳跃、
       奔跑等动画；无边框透明窗口、置顶、鼠标穿透、自己散步，托盘一键切换宠物。
       还带一个本地 HTTP 接口——别的程序可以让它说话，也能让它做个动作。
     </p>
     <div class="cta">
-      <a class="btn primary" href="#download">立即下载</a>
-      <a class="btn" href="#api">看看接口怎么用</a>
-      <a class="btn plain" href="https://github.com/freewu/desktop-pet">源码 ↗</a>
+      <a class="btn primary" href="#download" data-i18n="hero.cta.download">立即下载</a>
+      <a class="btn" href="#api" data-i18n="hero.cta.api">看看接口怎么用</a>
+      <a class="btn plain" href="https://github.com/freewu/desktop-pet" data-i18n="hero.cta.source">源码 ↗</a>
     </div>
     <ul class="badges">
-      <li>单文件 · 免安装</li>
-      <li>无需 Python 环境</li>
-      <li>MIT 许可</li>
-      <li>离线可用</li>
+      <li data-i18n="hero.badge1">单文件 · 免安装</li>
+      <li data-i18n="hero.badge2">无需 Python 环境</li>
+      <li data-i18n="hero.badge3">MIT 许可</li>
+      <li data-i18n="hero.badge4">离线可用</li>
     </ul>
   </div>
   <figure class="hero-shot">
-    <img src="images/bubble.png" alt="宠物站在桌面上，头顶弹出对话气泡" width="960" height="520">
-    <figcaption>本地接口推来一句话 → 宠物头顶弹出气泡（颜色 / 不透明度可临时指定）</figcaption>
+    <img src="images/bubble.png" data-i18n-alt="hero.shot.alt" alt="宠物站在桌面上，头顶弹出对话气泡" width="960" height="520">
+    <figcaption data-i18n="hero.shot.cap">本地接口推来一句话 → 宠物头顶弹出气泡（颜色 / 不透明度可临时指定）</figcaption>
   </figure>
 </section>
 
 <section id="features" class="block">
-  <h2>它能做什么</h2>
+  <h2 data-i18n="features.title">它能做什么</h2>
   <div class="cards">
     <article class="card">
-      <h3>🖼 Codex Pet 图集</h3>
-      <p>直接读 Codex Pet 的 8 列精灵图（v1 / v2 都支持），按行播放待机、挥手、跳跃、奔跑、等待、
+      <h3 data-i18n="f.atlas.title">🖼 Codex Pet 图集</h3>
+      <p data-i18n="f.atlas.body">直接读 Codex Pet 的 8 列精灵图（v1 / v2 都支持），按行播放待机、挥手、跳跃、奔跑、等待、
       思考、失败与注视动画，帧缓存后切换不卡顿。</p>
     </article>
     <article class="card">
-      <h3>🖱 贴着桌面待着</h3>
-      <p>无边框透明窗口、置顶、鼠标穿透；左键拖动、单击挥手、双击蹦一下、滚轮缩放，
+      <h3 data-i18n="f.desktop.title">🖱 贴着桌面待着</h3>
+      <p data-i18n="f.desktop.body">无边框透明窗口、置顶、鼠标穿透；左键拖动、单击挥手、双击蹦一下、滚轮缩放，
       还能自己在地上来回散步，位置随时记住。</p>
     </article>
     <article class="card">
-      <h3>🧺 托盘与设置页</h3>
-      <p>托盘单击显示 / 隐藏，右键切换宠物、打开设置、重置位置、退出。设置页五个 tab：
+      <h3 data-i18n="f.tray.title">🧺 托盘与设置页</h3>
+      <p data-i18n="f.tray.body">托盘单击显示 / 隐藏，右键切换宠物、打开设置、重置位置、退出。设置页五个 tab：
       宠物、市场、基本、交互、信息，改大小是实时的。</p>
     </article>
     <article class="card">
-      <h3>🛒 四个站点一键导入</h3>
-      <p>市场页列出 Pets Codex、Codex Pets、CodexPets、PetDex 四家站点（带真实 favicon），
+      <h3 data-i18n="f.market.title">🛒 四个站点一键导入</h3>
+      <p data-i18n="f.market.body">市场页列出 Pets Codex、Codex Pets、CodexPets、PetDex 四家站点（带真实 favicon），
       点卡片开站点，粘贴链接就能导入；导入后自动变成当前宠物。</p>
     </article>
     <article class="card">
-      <h3>💬 让别的程序说话</h3>
-      <p>内置本地 HTTP 接口（只监听 127.0.0.1，可选 access token）：编译完成、下载结束、
+      <h3 data-i18n="f.say.title">💬 让别的程序说话</h3>
+      <p data-i18n="f.say.body">内置本地 HTTP 接口（只监听 127.0.0.1，可选 access token）：编译完成、下载结束、
       番茄钟到点，都能让宠物头顶弹出一句话。</p>
     </article>
     <article class="card">
-      <h3>🎬 也能让它做动作</h3>
-      <p><code>/action</code> 支持挥手、跳跃、跑步、等待、思考、失败、注视，还能 <code>loop</code>
+      <h3 data-i18n="f.action.title">🎬 也能让它做动作</h3>
+      <p data-i18n-html="f.action.body"><code>/action</code> 支持挥手、跳跃、跑步、等待、思考、失败、注视，还能 <code>loop</code>
       循环播放；动作名认中文别名，浏览器地址栏直接敲就能试。设置页「交互 → 动作」也不用敲命令：
       选一个动作点一下就让它做，旁边直接给出对应的 curl。</p>
     </article>
     <article class="card">
-      <h3>📦 导入 / 导出 .zip</h3>
-      <p>文件夹、.zip、站点链接三种导入方式；导出的 zip 带图集和 pet.json，
+      <h3 data-i18n="f.zip.title">📦 导入 / 导出 .zip</h3>
+      <p data-i18n="f.zip.body">文件夹、.zip、站点链接三种导入方式；导出的 zip 带图集和 pet.json，
       在另一台机器上导入即可复刻同一只宠物。重复导入按图集指纹去重。</p>
     </article>
     <article class="card">
-      <h3>🧰 坏天气也能跑</h3>
-      <p>配置坏了回退默认值、宠物图集坏了保留当前宠物、没有宠物就用内置的「小团子」；
+      <h3 data-i18n="f.i18n.title">🌐 五种语言界面</h3>
+      <p data-i18n="f.i18n.body">简体中文 / 繁體中文 / English / 日本語 / Español，默认跟随系统，
+      也能在设置页「基本 → 界面语言」里指定；切完托盘菜单、右键菜单、悬停提示立刻换语言，
+      不用重启。</p>
+    </article>
+    <article class="card">
+      <h3 data-i18n="f.robust.title">🧰 坏天气也能跑</h3>
+      <p data-i18n-html="f.robust.body">配置坏了回退默认值、宠物图集坏了保留当前宠物、没有宠物就用内置的「小团子」；
       所有被吞掉的异常都带堆栈写进 <code>logs/</code>。</p>
     </article>
   </div>
 </section>
 
 <section id="shots" class="block alt">
-  <h2>截图</h2>
-  <p class="sub">设置页五个 tab，改完点「确定」才落盘——拖动大小、换色都是实时预览，取消会回滚。</p>
+  <h2 data-i18n="shots.title">截图</h2>
+  <p class="sub" data-i18n="shots.sub">设置页五个 tab，改完点「确定」才落盘——拖动大小、换色都是实时预览，取消会回滚。</p>
   <div class="shots">
     <figure>
       <a href="images/settings-pets.png" data-zoom><img src="images/settings-pets.png" alt="设置页：宠物列表与预览" loading="lazy"></a>
-      <figcaption><strong>宠物</strong>：列表、预览与彩色状态标签、导入 / 导出</figcaption>
+      <figcaption data-i18n-html="shot.pets"><strong>宠物</strong>：列表、预览与彩色状态标签、导入 / 导出</figcaption>
     </figure>
     <figure>
       <a href="images/settings-market.png" data-zoom><img src="images/settings-market.png" alt="设置页：市场" loading="lazy"></a>
-      <figcaption><strong>市场</strong>：四个宠物站点卡片，点一下开站点</figcaption>
+      <figcaption data-i18n-html="shot.market"><strong>市场</strong>：四个宠物站点卡片，点一下开站点</figcaption>
     </figure>
     <figure>
       <a href="images/settings-basic.png" data-zoom><img src="images/settings-basic.png" alt="设置页：基本设置" loading="lazy"></a>
-      <figcaption><strong>基本</strong>：大小（±1 px 微调）、置顶 / 漫游 / 穿透、开机自启</figcaption>
+      <figcaption data-i18n-html="shot.basic"><strong>基本</strong>：大小（±1 px 微调）、置顶 / 漫游 / 穿透、开机自启</figcaption>
     </figure>
     <figure>
       <a href="images/settings-interaction.png" data-zoom><img src="images/settings-interaction.png" alt="设置页：交互" loading="lazy"></a>
-      <figcaption><strong>交互</strong>：本地接口端口与 token、气泡时长 / 底色 / 不透明度、选动作立刻执行并生成 curl</figcaption>
+      <figcaption data-i18n-html="shot.interaction"><strong>交互</strong>：本地接口端口与 token、气泡时长 / 底色 / 不透明度、选动作立刻执行并生成 curl</figcaption>
     </figure>
     <figure>
       <a href="images/settings-info.png" data-zoom><img src="images/settings-info.png" alt="设置页：信息" loading="lazy"></a>
-      <figcaption><strong>信息</strong>：版本、项目地址、提交 Issue、日志路径</figcaption>
+      <figcaption data-i18n-html="shot.info"><strong>信息</strong>：版本、项目地址、提交 Issue、日志路径</figcaption>
     </figure>
   </div>
 </section>
 
 <section id="download" class="block">
-  <h2>下载</h2>
-  <p class="sub">免安装单文件，解压双击就行（macOS / Linux 首次可能需要授权）。</p>
+  <h2 data-i18n="dl.title">下载</h2>
+  <p class="sub" data-i18n="dl.sub">免安装单文件，解压双击就行（macOS / Linux 首次可能需要授权）。</p>
   <div class="cards dl">
     <article class="card">
       <h3>Windows</h3>
-      <p>解压得到 <code>DesktopPet.exe</code>，双击运行；可在设置里勾选开机自启。</p>
-      <a class="btn primary" href="https://github.com/freewu/desktop-pet/releases/latest">下载 windows-x86_64 ↗</a>
+      <p data-i18n-html="dl.win.body">解压得到 <code>DesktopPet.exe</code>，双击运行；可在设置里勾选开机自启。</p>
+      <a class="btn primary" href="https://github.com/freewu/desktop-pet/releases/latest" data-i18n="dl.win.btn">下载 windows-x86_64 ↗</a>
     </article>
     <article class="card">
       <h3>macOS</h3>
-      <p>解压得到 <code>DesktopPet</code> / <code>DesktopPet.app</code>。未签名：首次打开需
+      <p data-i18n-html="dl.mac.body">解压得到 <code>DesktopPet</code> / <code>DesktopPet.app</code>。未签名：首次打开需
       「右键 → 打开」，或执行 <code>xattr -dr com.apple.quarantine DesktopPet</code>。</p>
-      <a class="btn primary" href="https://github.com/freewu/desktop-pet/releases/latest">下载 macos-arm64 ↗</a>
+      <a class="btn primary" href="https://github.com/freewu/desktop-pet/releases/latest" data-i18n="dl.mac.btn">下载 macos-arm64 ↗</a>
     </article>
     <article class="card">
       <h3>Linux</h3>
-      <p>解压后 <code>chmod +x DesktopPet</code> 再运行；需要系统里有 xcb / OpenGL 相关库。</p>
-      <a class="btn primary" href="https://github.com/freewu/desktop-pet/releases/latest">下载 linux-x86_64 ↗</a>
+      <p data-i18n-html="dl.linux.body">解压后 <code>chmod +x DesktopPet</code> 再运行；需要系统里有 xcb / OpenGL 相关库。</p>
+      <a class="btn primary" href="https://github.com/freewu/desktop-pet/releases/latest" data-i18n="dl.linux.btn">下载 linux-x86_64 ↗</a>
     </article>
   </div>
-  <p class="sub">
+  <p class="sub" data-i18n-html="dl.foot">
     全部版本见 <a href="https://github.com/freewu/desktop-pet/releases">GitHub Releases</a>；
     各平台产物由对应系统的 PyInstaller 构建（不能交叉编译）。
   </p>
 
-  <h3 class="from-source">从源码运行</h3>
+  <h3 class="from-source" data-i18n="dl.source.title">从源码运行</h3>
   <pre><code>git clone https://github.com/freewu/desktop-pet.git
 cd desktop-pet
 just env     # 用 uv 建 .venv 并装依赖
@@ -186,30 +201,30 @@ just release # 打包当前平台的单文件 + zip</code></pre>
 </section>
 
 <section id="api" class="block alt">
-  <h2>本地接口</h2>
-  <p class="sub">
+  <h2 data-i18n="api.title">本地接口</h2>
+  <p class="sub" data-i18n-html="api.sub">
     设置页「交互」打开本地接口后，宠物在 <code>127.0.0.1:8765</code> 上监听：
     让别的程序指挥它说话、做动作。只监听本机，可选 access token；请求体 ≤ 8 KB，
     单条文本 ≤ 500 字（超了自动截断并加省略号）。
   </p>
 
-  <h3>端点一览</h3>
+  <h3 data-i18n="api.endpoints">端点一览</h3>
   <table>
-    <thead><tr><th>端点</th><th>作用</th><th>细节</th></tr></thead>
+    <thead><tr><th data-i18n="th.endpoint">端点</th><th data-i18n="th.purpose">作用</th><th data-i18n="th.detail">细节</th></tr></thead>
     <tbody>
-      <tr><td><code>POST /say</code></td><td>头顶弹一句话</td>
-          <td>别名 <code>/</code>、<code>/bubble</code>；也接受纯文本 body</td></tr>
-      <tr><td><code>POST /action</code></td><td>做个动作</td>
-          <td>body 里放 <code>action</code> 与可选的 <code>loop</code></td></tr>
-      <tr><td><code>GET /action</code></td><td>做动作（方便地址栏 / webhook）</td>
+      <tr><td><code>POST /say</code></td><td data-i18n="api.say.purpose">头顶弹一句话</td>
+          <td data-i18n-html="api.say.detail">别名 <code>/</code>、<code>/bubble</code>；也接受纯文本 body</td></tr>
+      <tr><td><code>POST /action</code></td><td data-i18n="api.action.purpose">做个动作</td>
+          <td data-i18n-html="api.action.detail">body 里放 <code>action</code> 与可选的 <code>loop</code></td></tr>
+      <tr><td><code>GET /action</code></td><td data-i18n="api.getaction.purpose">做动作（方便地址栏 / webhook）</td>
           <td><code>/action?action=waving&amp;loop=1</code></td></tr>
-      <tr><td><code>GET /health</code></td><td>探活，免 token</td>
-          <td>别名 <code>/status</code>；回版本、端点与可用动作</td></tr>
+      <tr><td><code>GET /health</code></td><td data-i18n="api.health.purpose">探活，免 token</td>
+          <td data-i18n-html="api.health.detail">别名 <code>/status</code>；回版本、端点与可用动作</td></tr>
     </tbody>
   </table>
 
-  <h3>鉴权：token 怎么带</h3>
-  <p class="sub">
+  <h3 data-i18n="api.auth">鉴权：token 怎么带</h3>
+  <p class="sub" data-i18n-html="api.auth.body">
     token 留空 = 不校验（反正只监听本机，日常够用）；填了就必须带。两种写法等价，
     服务端用 <code>hmac.compare_digest</code> 比较，不会因为长度不同提前返回。
   </p>
@@ -217,7 +232,7 @@ just release # 打包当前平台的单文件 + zip</code></pre>
 -H "X-Access-Token: &lt;token&gt;"
 -H "Authorization: Bearer &lt;token&gt;"</code></pre>
 
-  <h3><code>POST /say</code> · 让它说一句话</h3>
+  <h3 data-i18n-html="api.say.title"><code>POST /say</code> · 让它说一句话</h3>
   <pre><code># 最简：样式全用设置页里的
 curl -X POST http://127.0.0.1:8765/say \
      -H "Content-Type: application/json" \
@@ -232,20 +247,20 @@ curl -X POST http://127.0.0.1:8765/say \
 # 纯文本 body 也行（不用 JSON）
 curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: &lt;token&gt;" -d "喝水时间到"</code></pre>
   <table>
-    <thead><tr><th>字段</th><th>说明</th></tr></thead>
+    <thead><tr><th data-i18n="th.field">字段</th><th data-i18n="th.desc">说明</th></tr></thead>
     <tbody>
-      <tr><td><code>text</code></td><td>要说的话（也可用 <code>message</code> / <code>msg</code> / <code>say</code> 作键名）</td></tr>
-      <tr><td><code>seconds</code></td><td>停留秒数 1–120（也接受 <code>duration</code>）；不传用设置页的「驻留时长」</td></tr>
-      <tr><td><code>color</code></td><td>气泡底色（也接受 <code>background</code> / <code>bg</code>）；不传用设置的背景色</td></tr>
-      <tr><td><code>opacity</code></td><td>不透明度：<code>60</code> 或 <code>0.6</code> 都是 60%，范围 30–100；不传用设置的</td></tr>
+      <tr><td><code>text</code></td><td data-i18n-html="api.field.text">要说的话（也可用 <code>message</code> / <code>msg</code> / <code>say</code> 作键名）</td></tr>
+      <tr><td><code>seconds</code></td><td data-i18n-html="api.field.seconds">停留秒数 1–120（也接受 <code>duration</code>）；不传用设置页的「驻留时长」</td></tr>
+      <tr><td><code>color</code></td><td data-i18n-html="api.field.color">气泡底色（也接受 <code>background</code> / <code>bg</code>）；不传用设置的背景色</td></tr>
+      <tr><td><code>opacity</code></td><td data-i18n-html="api.field.opacity">不透明度：<code>60</code> 或 <code>0.6</code> 都是 60%，范围 30–100；不传用设置的</td></tr>
     </tbody>
   </table>
-  <p class="sub">
+  <p class="sub" data-i18n="api.say.note">
     文本、颜色、不透明度都是「只对这一条生效」：下一条不传就回到设置页的默认样式。
     宠物被隐藏时消息会被丢弃（只写日志），不会攒着等你回来一起弹。
   </p>
 
-  <h3><code>POST /action</code> · 让它做个动作</h3>
+  <h3 data-i18n-html="api.action.title"><code>POST /action</code> · 让它做个动作</h3>
   <pre><code># 蹦一下（播一遍自动回到待机）
 curl -X POST http://127.0.0.1:8765/action \
      -H "Content-Type: application/json" \
@@ -261,7 +276,7 @@ curl -X POST http://127.0.0.1:8765/action -H "Content-Type: application/json" -d
 
 # GET 方式：地址栏直接敲（启用 token 时得用 curl 带 header，否则 401）
 curl "http://127.0.0.1:8765/action?action=waving&amp;loop=1" -H "X-Access-Token: &lt;token&gt;"</code></pre>
-  <p class="sub">
+  <p class="sub" data-i18n-html="api.action.names">
     动作：<code>idle</code>、<code>waving</code>、<code>jumping</code>、<code>running</code>、
     <code>running-left</code>、<code>running-right</code>、<code>waiting</code>、
     <code>review</code>、<code>failed</code>、<code>look-a</code>、<code>look-b</code>
@@ -269,29 +284,29 @@ curl "http://127.0.0.1:8765/action?action=waving&amp;loop=1" -H "X-Access-Token:
     <code>think</code>，中文如 挥手 / 跳跃 / 失败 / 思考 都能用；大小写、<code>_</code> 与
     <code>-</code> 都做了归一。
   </p>
-  <p class="sub">
+  <p class="sub" data-i18n-html="api.action.missing">
     图集里没有那一行（例如 v1 宠物没有 <code>look-a</code> / <code>look-b</code>）时接口
     <strong>仍然回 200</strong>，只是不播——不把「宠物版本」泄漏成接口错误。
     <code>loop</code> 也接受 <code>repeat</code> / <code>forever</code>，值写
     <code>true</code> / <code>1</code> / <code>on</code> 都认。
   </p>
 
-  <h3>返回与错误码</h3>
+  <h3 data-i18n="api.errors.title">返回与错误码</h3>
   <table>
-    <thead><tr><th>状态</th><th>什么时候</th><th>body</th></tr></thead>
+    <thead><tr><th data-i18n="th.status">状态</th><th data-i18n="th.when">什么时候</th><th>body</th></tr></thead>
     <tbody>
-      <tr><td><code>200</code></td><td>收到并已派发到主线程</td>
-          <td><code>{"ok": true}</code>；动作会带回 <code>action</code> / <code>loop</code></td></tr>
-      <tr><td><code>400</code></td><td><code>empty text</code> / <code>invalid json</code> /
+      <tr><td><code>200</code></td><td data-i18n="api.err.200">收到并已派发到主线程</td>
+          <td data-i18n-html="api.err.200.body"><code>{"ok": true}</code>；动作会带回 <code>action</code> / <code>loop</code></td></tr>
+      <tr><td><code>400</code></td><td data-i18n-html="api.err.400"><code>empty text</code> / <code>invalid json</code> /
           <code>invalid color</code> / <code>unknown action</code></td>
-          <td>动作不认识时会附带全部可用动作列表</td></tr>
-      <tr><td><code>401</code></td><td>token 不对或没带</td><td><code>invalid token</code></td></tr>
-      <tr><td><code>404</code></td><td>路径不存在</td><td><code>unknown path</code></td></tr>
-      <tr><td><code>413</code></td><td>请求体 &gt; 8 KB</td><td>会先把 body 读掉再回，客户端不会看到连接被重置</td></tr>
+          <td data-i18n="api.err.400.body">动作不认识时会附带全部可用动作列表</td></tr>
+      <tr><td><code>401</code></td><td data-i18n="api.err.401">token 不对或没带</td><td><code>invalid token</code></td></tr>
+      <tr><td><code>404</code></td><td data-i18n="api.err.404">路径不存在</td><td><code>unknown path</code></td></tr>
+      <tr><td><code>413</code></td><td data-i18n-html="api.err.413">请求体 &gt; 8 KB</td><td data-i18n="api.err.413.body">会先把 body 读掉再回，客户端不会看到连接被重置</td></tr>
     </tbody>
   </table>
 
-  <h3>直接抄的几段</h3>
+  <h3 data-i18n="api.snippets">直接抄的几段</h3>
   <pre><code># Bash / zsh：扔进 ~/.bashrc，之后 make 完就能喊一声
 pet() {
   curl -s -X POST http://127.0.0.1:8765/say \
@@ -330,16 +345,16 @@ await fetch("http://127.0.0.1:8765/say", {
   },
   body: JSON.stringify({ text: "依赖装完了 ✅", seconds: 6 }),
 });</code></pre>
-  <p class="sub">
+  <p class="sub" data-i18n="api.no-cli">
     不想敲命令也行：设置页「交互 → 动作」里选一个动作、勾不勾「循环」，点「让它做这个动作」
     立刻生效，旁边那条 curl 与按钮完全等价（端口 / token 也跟着设置页的值走）。
   </p>
-  <p class="sub">
+  <p class="sub" data-i18n-html="api.cors">
     接口没有 CORS 头，所以<b>网页里的 fetch 调不通</b>（这是故意的：避免任意网页骚扰你的宠物）。
     服务端脚本、CI、命令行工具都不受影响；浏览器里最多能直接敲 <code>GET /action</code>。
   </p>
 
-  <h3><code>GET /health</code> · 看接口活没活</h3>
+  <h3 data-i18n-html="api.health.title"><code>GET /health</code> · 看接口活没活</h3>
   <pre><code>curl http://127.0.0.1:8765/health
 # {"ok": true, "app": "DesktopPet", "version": "0.7.0",
 #  "endpoints": ["POST /say", "POST /action"],
@@ -347,15 +362,15 @@ await fetch("http://127.0.0.1:8765/say", {
 </section>
 
 <section id="sources" class="block">
-  <h2>宠物从哪来</h2>
-  <p class="sub">插件式导入：每个站点一个 <code>PetSource</code> 子类，粘贴链接就能把宠物搬回家。</p>
+  <h2 data-i18n="src.title">宠物从哪来</h2>
+  <p class="sub" data-i18n-html="src.sub">插件式导入：每个站点一个 <code>PetSource</code> 子类，粘贴链接就能把宠物搬回家。</p>
   <ul class="sites">
     <li><a href="https://petscodex.com"><strong>Pets Codex</strong><span>petscodex.com</span></a></li>
     <li><a href="https://codex-pets.net"><strong>Codex Pets</strong><span>codex-pets.net</span></a></li>
     <li><a href="https://codexpets.org"><strong>CodexPets</strong><span>codexpets.org</span></a></li>
     <li><a href="https://petdex.dev"><strong>PetDex</strong><span>petdex.dev</span></a></li>
   </ul>
-  <p class="sub">
+  <p class="sub" data-i18n-html="src.foot">
     也可以直接把已经有图集的文件夹丢进导入目录，或双击 <code>.zip</code> 导入包；
     宠物搜索顺序：已导入 → <code>$CODEX_HOME/pets</code> → <code>~/.petdex/pets</code> →
     仓库 <code>pets/</code> → 自定义目录。
@@ -363,67 +378,67 @@ await fetch("http://127.0.0.1:8765/say", {
 </section>
 
 <section id="faq" class="block alt">
-  <h2>常见问题</h2>
+  <h2 data-i18n="faq.title">常见问题</h2>
   <dl class="faq">
-    <dt>宠物挡住鼠标，点不动别的东西？</dt>
-    <dd>设置页「基本」勾选「鼠标穿透」，宠物就不再接收点击；要收回控制权就把它取消勾选，
+    <dt data-i18n="faq.q1">宠物挡住鼠标，点不动别的东西？</dt>
+    <dd data-i18n-html="faq.a1">设置页「基本」勾选「鼠标穿透」，宠物就不再接收点击；要收回控制权就把它取消勾选，
     或者从托盘右键菜单/设置页操作。</dd>
 
-    <dt>宠物被我拖到看不见的地方了？</dt>
-    <dd>托盘右键 →「重置位置」，或者打开设置页点「确定」，宠物会被拉回屏幕内。
+    <dt data-i18n="faq.q2">宠物被我拖到看不见的地方了？</dt>
+    <dd data-i18n-html="faq.a2">托盘右键 →「重置位置」，或者打开设置页点「确定」，宠物会被拉回屏幕内。
     拔掉副屏、改过分辨率之后也走这条路：每次显示/换宠物都会做一次屏幕内校正。</dd>
 
-    <dt>换了一只宠物，桌面上突然什么都没有了？</dt>
-    <dd>已经防住了：新宠物加载失败、或图集整篇透明（裁切位置不对、空行）时，会保留当前
+    <dt data-i18n="faq.q3">换了一只宠物，桌面上突然什么都没有了？</dt>
+    <dd data-i18n-html="faq.a3">已经防住了：新宠物加载失败、或图集整篇透明（裁切位置不对、空行）时，会保留当前
     宠物并提示，不会把桌面换成一片空气。真遇到就翻 <code>logs/</code> 里的最新日志，
     那里有带堆栈的原因。</dd>
 
-    <dt>同一只宠物导入两次会变成两份吗？</dt>
-    <dd>不会。判断「是不是同一只」看精灵图内容指纹（sha256），不看目录名：内容一样就直接
+    <dt data-i18n="faq.q4">同一只宠物导入两次会变成两份吗？</dt>
+    <dd data-i18n-html="faq.a4">不会。判断「是不是同一只」看精灵图内容指纹（sha256），不看目录名：内容一样就直接
     复用已有条目（提示「已经在库里了」），id 相同但内容变了才覆盖升级。</dd>
 
-    <dt>接口打开了，但别的机器 / 网页连不上？</dt>
-    <dd>故意的：只绑定 <code>127.0.0.1</code>，也不发 CORS 头，所以网页里的
+    <dt data-i18n="faq.q5">接口打开了，但别的机器 / 网页连不上？</dt>
+    <dd data-i18n-html="faq.a5">故意的：只绑定 <code>127.0.0.1</code>，也不发 CORS 头，所以网页里的
     <code>fetch</code> 会被浏览器拦掉。需要局域网访问请自己用反向代理；
     网页只能直接敲 <code>GET /action</code>。</dd>
 
-    <dt>接口启动失败 / 端口被占用？</dt>
-    <dd>设置页「交互」里换个端口（1024–65535，默认 8765）。占用错误只在设置页提示，
+    <dt data-i18n="faq.q6">接口启动失败 / 端口被占用？</dt>
+    <dd data-i18n-html="faq.a6">设置页「交互」里换个端口（1024–65535，默认 8765）。占用错误只在设置页提示，
     不影响宠物本身运行；端口改成 0 就是不开启接口。</dd>
 
-    <dt>能开机自启吗？</dt>
-    <dd>Windows 可以，设置页勾上后会写 <code>HKCU\...\Run</code>。macOS / Linux 目前不写
+    <dt data-i18n="faq.q7">能开机自启吗？</dt>
+    <dd data-i18n-html="faq.a7">Windows 可以，设置页勾上后会写 <code>HKCU\...\Run</code>。macOS / Linux 目前不写
     登录项，需要自己加到「登录项」或 systemd user unit 里。</dd>
 
-    <dt>macOS 提示「无法打开，因为无法验证开发者」？</dt>
-    <dd>右键 →「打开」一次即可；或者 <code>xattr -dr com.apple.quarantine DesktopPet</code>。</dd>
+    <dt data-i18n="faq.q8">macOS 提示「无法打开，因为无法验证开发者」？</dt>
+    <dd data-i18n-html="faq.a8">右键 →「打开」一次即可；或者 <code>xattr -dr com.apple.quarantine DesktopPet</code>。</dd>
 
-    <dt>Linux 上启动报 xcb 相关错误？</dt>
-    <dd>缺图形库，装一下：
+    <dt data-i18n="faq.q9">Linux 上启动报 xcb 相关错误？</dt>
+    <dd data-i18n-html="faq.a9">缺图形库，装一下：
     <code>sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1</code>。</dd>
 
-    <dt>托盘图标不显示？</dt>
-    <dd>某些桌面环境没有系统托盘（或没装扩展）。这时关闭宠物窗口等于退出程序，
+    <dt data-i18n="faq.q10">托盘图标不显示？</dt>
+    <dd data-i18n-html="faq.a10">某些桌面环境没有系统托盘（或没装扩展）。这时关闭宠物窗口等于退出程序，
     避免进程留在后台；也可以直接右键宠物打开设置页。</dd>
 
-    <dt>配置、宠物和日志在哪？</dt>
-    <dd>配置在系统配置目录下的 <code>DesktopPet</code>
+    <dt data-i18n="faq.q11">配置、宠物和日志在哪？</dt>
+    <dd data-i18n-html="faq.a11">配置在系统配置目录下的 <code>DesktopPet</code>
     （Windows 是 <code>%APPDATA%\DesktopPet\DesktopPet</code>），可用
     <code>DESKTOP_PET_HOME</code> 覆盖；配置文件写坏会自动回退默认值（不会崩）。
     日志写在运行目录的 <code>logs/&lt;日期&gt;.log</code>，可用 <code>DESKTOP_PET_LOG_DIR</code> 覆盖，
     未捕获异常（含线程里的）都带堆栈落盘。</dd>
 
-    <dt>能自己画一只宠物吗？怎么分享？</dt>
-    <dd>按 Codex Pet 格式准备 8 列精灵图（192×208 一格，9 行 = v1、11 行 = v2）加一个
+    <dt data-i18n="faq.q12">能自己画一只宠物吗？怎么分享？</dt>
+    <dd data-i18n-html="faq.a12">按 Codex Pet 格式准备 8 列精灵图（192×208 一格，9 行 = v1、11 行 = v2）加一个
     <code>pet.json</code>，用「导入 → 从文件夹」加进来；「导出 .zip」能打包给别人，
     对方导入即可复刻。去重按内容指纹，所以包名乱起也不会重复入库。</dd>
 
-    <dt>能不能一次导入好几只？</dt>
-    <dd>目前一次一只（文件夹 / 单个 .zip / 一条链接）。链接导入支持四个站点，
+    <dt data-i18n="faq.q13">能不能一次导入好几只？</dt>
+    <dd data-i18n-html="faq.a13">目前一次一只（文件夹 / 单个 .zip / 一条链接）。链接导入支持四个站点，
     想加新站点是写一个 <code>PetSource</code> 子类的事，不用改界面。</dd>
 
-    <dt>官网为什么有时是深色？</dt>
-    <dd>配色默认跟随系统。顶栏右边的按钮可以在「跟随系统 → 浅色 → 深色」之间切，
+    <dt data-i18n="faq.q14">官网为什么有时是深色？</dt>
+    <dd data-i18n-html="faq.a14">配色默认跟随系统。顶栏右边的按钮可以在「跟随系统 → 浅色 → 深色」之间切，
     选择会记在本机；截图都在浅色下拍的，所以用浅色看还原度最高。</dd>
   </dl>
 </section>
@@ -438,18 +453,18 @@ await fetch("http://127.0.0.1:8765/say", {
       <span class="ver">v0.7.0</span>
     </div>
     <p>
-      <a href="https://github.com/freewu/desktop-pet">源码</a> ·
-      <a href="https://github.com/freewu/desktop-pet/releases">发行版</a> ·
-      <a href="https://github.com/freewu/desktop-pet/issues">反馈问题</a> ·
-      <a href="https://github.com/freewu/desktop-pet/blob/main/LICENSE">MIT 许可</a>
+      <a href="https://github.com/freewu/desktop-pet" data-i18n="foot.source">源码</a> ·
+      <a href="https://github.com/freewu/desktop-pet/releases" data-i18n="foot.releases">发行版</a> ·
+      <a href="https://github.com/freewu/desktop-pet/issues" data-i18n="foot.issues">反馈问题</a> ·
+      <a href="https://github.com/freewu/desktop-pet/blob/main/LICENSE" data-i18n="foot.license">MIT 许可</a>
     </p>
-    <p class="fine">宠物素材版权归各站点原作者所有；本项目只负责播放与导入。
+    <p class="fine" data-i18n="foot.fine">宠物素材版权归各站点原作者所有；本项目只负责播放与导入。
     配色跟随系统，右上角可手动切换。</p>
   </div>
 </footer>
 
 <div class="lightbox" id="lightbox" hidden>
-  <button type="button" class="close" aria-label="关闭">×</button>
+  <button type="button" class="close" aria-label="关闭" data-i18n-aria="lightbox.close">×</button>
   <img alt="">
 </div>
 
@@ -473,13 +488,35 @@ await fetch("http://127.0.0.1:8765/say", {
   document.addEventListener('keydown', function (event) { if (event.key === 'Escape') hide(); });
 })();
 
+// 界面语言：优先 localStorage，其次 navigator.language；切换后整页重刷文案。
+(function () {
+  var i18n = window.SITE_I18N;
+  if (!i18n) return;
+  var select = document.getElementById('lang-select');
+  var code = i18n.detect();
+  if (select) {
+    select.value = code;
+    select.addEventListener('change', function () { i18n.apply(select.value, true); });
+  }
+  // 首次进来只按检测结果刷一遍，不写 localStorage（下次还能跟着系统语言变）
+  i18n.apply(code, false);
+})();
+
 // 配色切换：跟随系统 → 浅色 → 深色，循环；选择存 localStorage。
 (function () {
   var root = document.documentElement;
   var button = document.getElementById('theme-toggle');
   if (!button) return;
   var modes = ['auto', 'light', 'dark'];
-  var labels = { auto: '跟随系统', light: '浅色', dark: '深色' };
+
+  // 文案从 i18n 取（theme.auto / theme.light / theme.dark），没表就退回中文
+  function label(mode) {
+    var i18n = window.SITE_I18N;
+    var code = i18n ? i18n.current() : 'zh_CN';
+    var text = i18n ? i18n.t(code, 'theme.' + mode) : null;
+    if (text) return text;
+    return { auto: '跟随系统', light: '浅色', dark: '深色' }[mode];
+  }
 
   function current() {
     var mode = root.dataset.theme;
@@ -488,10 +525,13 @@ await fetch("http://127.0.0.1:8765/say", {
 
   function render() {
     var mode = current();
-    button.textContent = labels[mode];
+    var span = document.getElementById('theme-label');
+    if (span) span.textContent = label(mode);
     button.dataset.mode = mode;
-    button.title = '配色：' + labels[mode] + '（点一下换一个）';
+    button.title = label(mode);
   }
+
+  document.addEventListener('langchange', render);
 
   button.addEventListener('click', function () {
     var next = modes[(modes.indexOf(current()) + 1) % modes.length];
@@ -511,6 +551,14 @@ await fetch("http://127.0.0.1:8765/say", {
 (function () {
   if (!navigator.clipboard || !navigator.clipboard.writeText) return;
 
+  function label(key, fallback) {
+    var i18n = window.SITE_I18N;
+    var text = i18n ? i18n.t(i18n.current(), 'ui.' + key) : null;
+    return text || fallback;
+  }
+
+  var buttons = [];
+
   document.querySelectorAll('pre').forEach(function (pre) {
     var code = pre.querySelector('code') || pre;
     var wrap = document.createElement('div');
@@ -521,19 +569,27 @@ await fetch("http://127.0.0.1:8765/say", {
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'copy';
-    button.textContent = '复制';
+    button.textContent = label('copy', '复制');
     button.name = 'copy';
     button.addEventListener('click', function () {
       navigator.clipboard.writeText(code.textContent.replace(/\s+$/, '')).then(function () {
-        button.textContent = '已复制';
+        button.textContent = label('copied', '已复制');
         button.dataset.done = '1';
-        setTimeout(function () { button.textContent = '复制'; delete button.dataset.done; }, 1600);
+        setTimeout(function () { button.textContent = label('copy', '复制'); delete button.dataset.done; }, 1600);
       }, function () {
-        button.textContent = '复制失败';
-        setTimeout(function () { button.textContent = '复制'; }, 1600);
+        button.textContent = label('copyfail', '复制失败');
+        setTimeout(function () { button.textContent = label('copy', '复制'); }, 1600);
       });
     });
+    buttons.push(button);
     wrap.appendChild(button);
+  });
+
+  // 换语言后把没按过的按钮文案换掉（按过的那几秒保留「已复制」）
+  document.addEventListener('langchange', function () {
+    buttons.forEach(function (button) {
+      if (!button.dataset.done) button.textContent = label('copy', '复制');
+    });
   });
 })();
 </script>

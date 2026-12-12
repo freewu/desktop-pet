@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "images"
 
 TABS = ("pets", "market", "basic", "interaction", "info")
+# 每切一次 tab 处理多少轮事件：太少会抓到还没布局完的上一页
+_PUMP = 30
 
 #: 设置页截图的超采样倍数（1 倍在高分屏上发糊，网页上按逻辑尺寸显示 2 倍图更清楚）
 SCALE = 2
@@ -167,12 +169,15 @@ def _desktop_background(width: int, height: int):
 
 
 def _grab_scaled(widget, scale: int = SCALE):
-    """把 widget 渲染成 `scale` 倍图（文字按逻辑尺寸排，图形重画一遍，不是放大模糊）。"""
+    """把 widget 渲染成 `scale` 倍图（文字按逻辑尺寸重画一遍，不是放大模糊）。
+
+    不要给 QPixmap 设 devicePixelRatio：设成 2 会再叠一层 2 倍缩放，
+    结果只把窗口左上角放大 4 倍画进图里（截出来就不是完整窗口了）。
+    """
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtGui import QPainter, QPixmap
 
     pixmap = QPixmap(widget.size() * scale)
-    pixmap.setDevicePixelRatio(scale)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -180,7 +185,6 @@ def _grab_scaled(widget, scale: int = SCALE):
     painter.scale(scale, scale)
     widget.render(painter, QPoint(0, 0))
     painter.end()
-    pixmap.setDevicePixelRatio(1.0)  # 存成普通 PNG：像素就是 scale 倍，不需要再被按 DPR 缩
     return pixmap
 
 
@@ -191,8 +195,14 @@ def shoot_settings(payload) -> list[Path]:
     dialog.show()
     for index, name in enumerate(TABS):
         dialog.tabs.setCurrentIndex(index)
-        payload["app"].processEvents()
-        payload["app"].processEvents()
+        # 切完 tab 要等布局真正落地，否则抓到的是上一页（还会悄悄改变「哪张图对应哪个 tab」）
+        for _ in range(_PUMP):
+            payload["app"].processEvents()
+        page = dialog.tabs.currentWidget()
+        if page is not None:
+            page.update()
+            for _ in range(_PUMP):
+                payload["app"].processEvents()
         target = OUT / f"settings-{name}.png"
         pixmap = _grab_scaled(dialog)
         pixmap.save(str(target), "PNG")
@@ -317,6 +327,10 @@ def main() -> int:
     print("==> 生成官网截图")
     saved = shoot_logo()
 
+    # 截图固定用简体中文：语言跟着系统走的话，在别的机器上重跑会换语言、md5 也跟着变
+    from pet.i18n import set_language
+
+    set_language("zh_CN")
     controller = PetApplication(app)
     controller.start()
     try:

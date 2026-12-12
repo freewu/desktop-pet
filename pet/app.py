@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 from .bridge import BridgeError, BridgeServer
 from .bubble import SpeechBubble
 from .config import AppSettings
+from .i18n import set_language, tr
 from .library import PetLibrary
 from .logs import get_logger
 from .package import PetEntry, PetPackage
@@ -26,6 +27,9 @@ class PetApplication(QObject):
         self.app.setQuitOnLastWindowClosed(False)
 
         self.settings = AppSettings.load()
+        # 先把界面语言定下来，后面所有控件、菜单、提示都按这个语言创建
+        set_language(self.settings.language)
+
         self.library = PetLibrary(tuple(self.settings.extra_dirs))
         self.library.scan()
 
@@ -102,7 +106,7 @@ class PetApplication(QObject):
             logger.warning("宠物「%s」无法加载：%s", pet_id, problem)
             if self._current_entry is not None:
                 if notify_errors:
-                    QMessageBox.warning(None, "无法切换宠物", problem)
+                    QMessageBox.warning(None, tr("无法切换宠物"), problem)
                 self._refresh_window()
                 return False
             # 启动阶段一只可用宠物都没有：回退到内置宠物
@@ -127,7 +131,7 @@ class PetApplication(QObject):
         self.settings.save()
 
         self.tray.set_icon_from_package(package)
-        self.tray.set_tooltip(f"桌面宠物 · {entry.name}")
+        self.tray.set_tooltip(f"{tr('桌面宠物')} · {entry.name}")
         self.tray.sync_pets(entry.id)
         self._refresh_window()
         return True
@@ -136,10 +140,12 @@ class PetApplication(QObject):
         """加载宠物包并确认里面有可显示的画面。"""
         package = entry.package()
         if package is None:
-            reason = entry.error or "未知错误"
-            return None, f"「{entry.name}」加载失败：\n{reason}"
+            reason = entry.error or tr("未知错误")
+            return None, tr("「{name}」加载失败：\n{reason}", name=entry.name, reason=reason)
         if package.first_visible_state() is None:
-            return None, f"「{entry.name}」的精灵图里没有可见画面，请检查 spritesheet"
+            return None, tr(
+                "「{name}」的精灵图里没有可见画面，请检查 spritesheet", name=entry.name
+            )
         return package, ""
 
     def _refresh_window(self) -> None:
@@ -167,12 +173,12 @@ class PetApplication(QObject):
         try:
             bridge.start()
         except BridgeError as exc:
-            self._bridge_status = f"启动失败：{exc}"
+            self._bridge_status = tr("启动失败：{error}", error=exc)
             logger.warning("本地接口没起来：%s", exc, exc_info=exc)
             bridge.deleteLater()
             return
         self._bridge = bridge
-        self._bridge_status = f"运行中：127.0.0.1:{bridge.port}"
+        self._bridge_status = tr("运行中：127.0.0.1:{port}", port=bridge.port)
         logger.info("本地接口监听 127.0.0.1:%s", bridge.port)
 
     def _stop_bridge(self) -> None:
@@ -310,6 +316,7 @@ class PetApplication(QObject):
 
     def apply_settings(self, new_settings: AppSettings) -> None:
         changed_pet = new_settings.pet_id != self.current_pet_id
+        changed_language = new_settings.language != self.settings.language
         self.settings = new_settings
         self.settings.save()
 
@@ -322,12 +329,27 @@ class PetApplication(QObject):
         self.window.show()
 
         self._sync_bridge()
+        if changed_language:
+            self._apply_language()
 
         if changed_pet:
             self.switch_pet(new_settings.pet_id, notify_errors=True)
         else:
             self.tray.sync_pets(self.current_pet_id)
             self.tray.set_pet_visible(self.window.isVisible())
+
+    def _apply_language(self) -> None:
+        """切换界面语言：托盘菜单、宠物右键菜单、悬停提示下一帧就跟着变。
+
+        设置页本身不重建（用户正站在里面点按钮，重建会把人吓一跳）：它自己再打开
+        一次就是新语言，这条写在「基本 → 语言」的提示里。
+        """
+        code = set_language(self.settings.language)
+        logger.info("界面语言：%s", code)
+        self.tray.retranslate()
+        self.window.retranslate()
+        if self._current_entry is not None:
+            self.tray.set_tooltip(f"{tr('桌面宠物')} · {self._current_entry.name}")
 
     # -- 托盘动作 -----------------------------------------------------
     def toggle_pet_visibility(self) -> None:
@@ -381,7 +403,7 @@ class PetApplication(QObject):
         menu = QMenu(self.window)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
 
-        pets_menu = menu.addMenu("切换宠物")
+        pets_menu = menu.addMenu(tr("切换宠物"))
         group = QActionGroup(pets_menu)
         group.setExclusive(True)
         for entry in self.library.all_entries():
@@ -393,12 +415,12 @@ class PetApplication(QObject):
             pets_menu.addAction(action)
 
         menu.addSeparator()
-        settings_action = menu.addAction("设置…")
+        settings_action = menu.addAction(tr("设置…"))
         settings_action.triggered.connect(self.open_settings)
-        hide_action = menu.addAction("隐藏宠物")
+        hide_action = menu.addAction(tr("隐藏宠物"))
         hide_action.triggered.connect(self.toggle_pet_visibility)
         menu.addSeparator()
-        quit_action = menu.addAction("退出")
+        quit_action = menu.addAction(tr("退出"))
         quit_action.triggered.connect(self.quit)
         menu.popup(global_pos)
 

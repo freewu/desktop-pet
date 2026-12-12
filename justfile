@@ -70,6 +70,10 @@ clean:
 shots:
     @{{ python }} scripts/screenshots.py
 
+# 检查界面文案的翻译覆盖率（缺哪条、占位符对不对）
+i18n:
+    @{{ python }} scripts/i18n_check.py
+
 # 生成 GitHub Release 正文（上一个 tag..HEAD 的提交汇总 + 安装说明，仅预览不发布）
 release-notes:
     @{{ bootstrap_python }} scripts/tasks.py release-notes

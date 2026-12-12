@@ -141,6 +141,23 @@ code {
 .theme-btn[data-mode="light"]::before { content: "☀ "; }
 .theme-btn[data-mode="auto"]::before { content: "◐ "; }
 
+/* 语言下拉：与主题按钮同款的胶囊，原生 select 免得自己实现下拉 */
+.lang-select {
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--fg-soft);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  appearance: none;
+}
+
+.lang-select:hover { color: var(--accent); border-color: var(--accent); }
+.lang-select option { background: var(--bg); color: var(--fg); }
+
 /* ── 首屏 ───────────────────────────────────────────── */
 .hero {
   display: grid;

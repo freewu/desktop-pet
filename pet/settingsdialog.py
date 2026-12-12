@@ -69,6 +69,7 @@ from . import (
 )
 from .animations import DEFAULT_STATE, state_color, state_label
 from .bridge import ACTIONS as BRIDGE_ACTIONS
+from .i18n import AUTO_CODE, LANGUAGES, tr
 from .config import (
     DEFAULT_BRIDGE_PORT,
     DEFAULT_BUBBLE_BG,
@@ -318,7 +319,7 @@ class SiteCard(QFrame):
         super().__init__(parent)
         self.setObjectName("siteCard")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(f"在浏览器里打开 {source.market_home()}")
+        self.setToolTip(tr("在浏览器里打开 {site}", site=source.market_home()))
         self.url = source.market_home()
         self.source = source
 
@@ -351,7 +352,7 @@ class SiteCard(QFrame):
         self.blurb_label.setMinimumHeight(34)
         layout.addWidget(self.blurb_label)
 
-        hint = QLabel("打开站点 ↗")
+        hint = QLabel(tr("打开站点 ↗"))
         hint.setObjectName("siteLink")
         hint.setStyleSheet(f"color: {source.accent};")
         layout.addWidget(hint)
@@ -497,9 +498,16 @@ class _UrlImportWorker(QThread):
             self.failed.emit(str(exc))
         except Exception as exc:  # noqa: BLE001 - 线程里必须兜住，否则没人处理异常
             logger.exception("下载宠物时出现意外错误（%s）", self._url)
-            self.failed.emit(f"导入失败：{exc}")
+            self.failed.emit(tr("导入失败：{error}", error=exc))
         else:
             self.downloaded.emit(folder)
+
+
+def _system_name() -> str:
+    """「跟随系统」后面括号里显示的那门语言（跟随系统的实际结果）。"""
+    from .i18n import language_name, system_language
+
+    return language_name(system_language())
 
 
 class SettingsDialog(QDialog):
@@ -523,7 +531,7 @@ class SettingsDialog(QDialog):
         bridge_status: str = "",
     ):
         super().__init__(parent)
-        self.setWindowTitle("桌面宠物 · 设置")
+        self.setWindowTitle(tr("桌面宠物 · 设置"))
         self.setModal(False)
         self.setMinimumSize(QSize(900, 720))
         self.setStyleSheet(STYLE)
@@ -557,31 +565,31 @@ class SettingsDialog(QDialog):
         self.tabs = QTabWidget()
         self.pets_page = self._build_pets_tab()
         self.market_page = self._build_market_tab()
-        self.basic_page = self._build_basic_tab()
+        self.basic_page = self._scrollable(self._build_basic_tab())
         self.interaction_page = self._build_interaction_tab()
         self.info_page = self._build_info_tab()
-        self.tabs.addTab(self.pets_page, "宠物")
-        self.tabs.addTab(self.market_page, "市场")
-        self.tabs.addTab(self.basic_page, "基本")
-        self.tabs.addTab(self.interaction_page, "交互")
-        self.tabs.addTab(self.info_page, "信息")
+        self.tabs.addTab(self.pets_page, tr("宠物"))
+        self.tabs.addTab(self.market_page, tr("市场"))
+        self.tabs.addTab(self.basic_page, tr("基本"))
+        self.tabs.addTab(self.interaction_page, tr("交互"))
+        self.tabs.addTab(self.info_page, tr("信息"))
         root.addWidget(self.tabs, 1)
 
         # 底部：版本号 + 确定 / 取消（三个 tab 共用）
         self.button_box = QDialogButtonBox()
         self.ok_button = self.button_box.addButton(
-            "确定", QDialogButtonBox.ButtonRole.AcceptRole
+            tr("确定"), QDialogButtonBox.ButtonRole.AcceptRole
         )
         self.ok_button.setObjectName("primary")
         self.cancel_button = self.button_box.addButton(
-            "取消", QDialogButtonBox.ButtonRole.RejectRole
+            tr("取消"), QDialogButtonBox.ButtonRole.RejectRole
         )
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
 
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
-        version_label = QLabel(f"桌面宠物 v{__version__}")
+        version_label = QLabel(tr("桌面宠物 v{version}", version=__version__))
         version_label.setObjectName("version")
         version_label.setToolTip(log_file().as_posix())
         bottom.addWidget(version_label)
@@ -608,27 +616,27 @@ class SettingsDialog(QDialog):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.refresh_button = QPushButton("刷新")
+        self.refresh_button = QPushButton(tr("刷新"))
         self.refresh_button.clicked.connect(self._on_refresh)
         buttons.addWidget(self.refresh_button)
 
         self.import_button = QToolButton()
-        self.import_button.setText("导入…")
+        self.import_button.setText(tr("导入…"))
         self.import_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.import_button.setToolTip("从文件夹 / .zip 文件 / 链接导入宠物")
+        self.import_button.setToolTip(tr("从文件夹 / .zip 文件 / 链接导入宠物"))
         import_menu = QMenu(self.import_button)
-        folder_action = import_menu.addAction("从文件夹…")
+        folder_action = import_menu.addAction(tr("从文件夹…"))
         folder_action.triggered.connect(self._on_import)
-        zip_action = import_menu.addAction("从 .zip 文件…")
+        zip_action = import_menu.addAction(tr("从 .zip 文件…"))
         zip_action.triggered.connect(self._on_import_zip)
-        link_action = import_menu.addAction("从链接导入…")
-        link_action.setToolTip("粘贴宠物站点上的链接，例如\n" + "\n".join(example_links()))
+        link_action = import_menu.addAction(tr("从链接导入…"))
+        link_action.setToolTip(tr("粘贴宠物站点上的链接，例如\n") + "\n".join(example_links()))
         link_action.triggered.connect(self._on_import_url)
         self.import_button.setMenu(import_menu)
         buttons.addWidget(self.import_button)
 
-        self.export_button = QPushButton("导出 .zip…")
-        self.export_button.setToolTip("把当前选中的宠物打包成一个 .zip，方便发给别人")
+        self.export_button = QPushButton(tr("导出 .zip…"))
+        self.export_button.setToolTip(tr("把当前选中的宠物打包成一个 .zip，方便发给别人"))
         self.export_button.clicked.connect(self._on_export_zip)
         buttons.addWidget(self.export_button)
         buttons.addStretch(1)
@@ -649,7 +657,7 @@ class SettingsDialog(QDialog):
         card_layout.addWidget(self.preview)
         state_row = QHBoxLayout()
         state_row.setSpacing(8)
-        state_hint = QLabel("预览状态")
+        state_hint = QLabel(tr("预览状态"))
         state_hint.setStyleSheet("color: #8b95a5;")
         state_row.addWidget(state_hint)
         state_row.addStretch(1)
@@ -690,13 +698,15 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
-        title = QLabel("宠物市场")
+        title = QLabel(tr("宠物市场"))
         title.setObjectName("infoTitle")
         layout.addWidget(title)
 
         hint = QLabel(
-            "点下面的卡片会在浏览器里打开对应站点；找到喜欢的宠物后复制宠物页链接，"
-            "回到「宠物 → 导入… → 从链接导入…」粘贴即可安装。"
+            tr(
+                "点下面的卡片会在浏览器里打开对应站点；找到喜欢的宠物后复制宠物页链接，"
+                "回到「宠物 → 导入… → 从链接导入…」粘贴即可安装。"
+            )
         )
         hint.setObjectName("infoText")
         hint.setWordWrap(True)
@@ -717,7 +727,7 @@ class SettingsDialog(QDialog):
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        import_button = QPushButton("从链接导入…")
+        import_button = QPushButton(tr("从链接导入…"))
         import_button.setObjectName("primary")
         import_button.clicked.connect(self._on_import_url)
         actions.addWidget(import_button)
@@ -762,75 +772,103 @@ class SettingsDialog(QDialog):
         layout.setSpacing(12)
 
         # 外观：大小 + − / + 微调
-        look = QGroupBox("外观")
+        look = QGroupBox(tr("外观"))
         look_layout = QVBoxLayout(look)
         look_layout.setSpacing(8)
         size_row = QHBoxLayout()
-        size_row.addWidget(QLabel("大小"))
+        size_row.addWidget(QLabel(tr("大小")))
         self.size_slider = QSlider(Qt.Orientation.Horizontal)
         self.size_slider.setRange(MIN_PET_HEIGHT, MAX_PET_HEIGHT)
         self.size_slider.setValue(self._settings.pet_height)
-        self.size_slider.setToolTip("拖动即可实时缩放桌面上的宠物")
+        self.size_slider.setToolTip(tr("拖动即可实时缩放桌面上的宠物"))
         self.size_slider.setSingleStep(SIZE_STEP)
         self.size_slider.setPageStep(PAGE_STEP)
         self.size_slider.valueChanged.connect(self._on_size_changed)
 
         # 两侧的 − / + 用于逐档微调（长按可连续调整）
-        self.size_minus = self._make_step_button("−", -1, "调小一点")
+        self.size_minus = self._make_step_button("−", -1, tr("调小一点"))
         size_row.addWidget(self.size_minus)
         size_row.addWidget(self.size_slider, 1)
         self.size_value = QLabel(f"{self._settings.pet_height} px")
-        self.size_plus = self._make_step_button("+", 1, "调大一点")
+        self.size_plus = self._make_step_button("+", 1, tr("调大一点"))
         size_row.addWidget(self.size_plus)
         self._sync_step_buttons(self.size_slider.value())
         self.size_value.setMinimumWidth(58)
         size_row.addWidget(self.size_value)
         look_layout.addLayout(size_row)
 
-        size_hint = QLabel("拖动滑块或点 − / + 微调，桌面宠物会立即缩放；点「确定」才保存")
+        size_hint = QLabel(tr("拖动滑块或点 − / + 微调，桌面宠物会立即缩放；点「确定」才保存"))
         size_hint.setObjectName("hint")
         size_hint.setWordWrap(True)
         look_layout.addWidget(size_hint)
         layout.addWidget(look)
 
         # 行为
-        behavior = QGroupBox("行为")
+        behavior = QGroupBox(tr("行为"))
         behavior_layout = QVBoxLayout(behavior)
         behavior_layout.setSpacing(8)
-        self.top_check = QCheckBox("始终显示在最前面")
+        self.top_check = QCheckBox(tr("始终显示在最前面"))
         self.top_check.setChecked(self._settings.always_on_top)
         behavior_layout.addWidget(self.top_check)
 
-        self.wander_check = QCheckBox("空闲时在桌面上散步")
+        self.wander_check = QCheckBox(tr("空闲时在桌面上散步"))
         self.wander_check.setChecked(self._settings.wander)
         behavior_layout.addWidget(self.wander_check)
 
-        self.through_check = QCheckBox("鼠标穿透（开启后只能通过托盘操作）")
+        self.through_check = QCheckBox(tr("鼠标穿透（开启后只能通过托盘操作）"))
         self.through_check.setChecked(self._settings.click_through)
         behavior_layout.addWidget(self.through_check)
         layout.addWidget(behavior)
 
         # 启动
-        startup = QGroupBox("启动")
+        startup = QGroupBox(tr("启动"))
         startup_layout = QVBoxLayout(startup)
         startup_layout.setSpacing(8)
-        self.autostart_check = QCheckBox("开机自动启动")
+        self.autostart_check = QCheckBox(tr("开机自动启动"))
         self.autostart_check.setChecked(is_autostart_enabled())
         self.autostart_check.setEnabled(os.name == "nt")
         if os.name != "nt":
-            self.autostart_check.setText("开机自动启动（仅 Windows）")
+            self.autostart_check.setText(tr("开机自动启动（仅 Windows）"))
         startup_layout.addWidget(self.autostart_check)
         layout.addWidget(startup)
+
+        # 语言
+        language = QGroupBox(tr("界面语言"))
+        language_layout = QVBoxLayout(language)
+        language_layout.setSpacing(8)
+        language_row = QHBoxLayout()
+        language_row.setSpacing(8)
+        language_row.addWidget(QLabel(tr("语言")))
+        self.language_combo = QComboBox()
+        self.language_combo.setMinimumWidth(180)
+        self.language_combo.addItem(tr("跟随系统（{name}）", name=_system_name()), AUTO_CODE)
+        for code, name in LANGUAGES:
+            self.language_combo.addItem(name, code)
+        current = self.language_combo.findData(self._settings.language)
+        self.language_combo.setCurrentIndex(current if current >= 0 else 0)
+        self.language_combo.setToolTip(
+            tr("界面文字用哪种语言；点「确定」后生效")
+        )
+        language_row.addWidget(self.language_combo)
+        language_row.addStretch(1)
+        language_layout.addLayout(language_row)
+        language_hint = QLabel(
+            tr("点「确定」后生效：托盘菜单、宠物右键菜单、悬停提示立刻换语言；设置页重新打开一次就是新语言。")
+        )
+        language_hint.setObjectName("hint")
+        language_hint.setWordWrap(True)
+        language_layout.addWidget(language_hint)
+        layout.addWidget(language)
 
         # 目录快捷入口
         extra_row = QHBoxLayout()
         extra_row.setSpacing(8)
-        open_button = QPushButton("打开宠物目录")
+        open_button = QPushButton(tr("打开宠物目录"))
         open_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(pets_dir())))
         )
         extra_row.addWidget(open_button)
-        log_button = QPushButton("打开日志目录")
+        log_button = QPushButton(tr("打开日志目录"))
         log_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(log_file().parent)))
         )
@@ -847,13 +885,15 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(16, 12, 16, 10)
         layout.setSpacing(8)
 
-        title = QLabel("让别的程序跟宠物说话")
+        title = QLabel(tr("让别的程序跟宠物说话"))
         title.setObjectName("infoTitle")
         layout.addWidget(title)
 
         intro = QLabel(
-            "开启本地接口后，本机任何程序都能往宠物头顶的气泡里推消息（构建完成、下载结束…）。"
-            "只监听 127.0.0.1，外部机器连不上；再配一个 access token 更安全。"
+            tr(
+                "开启本地接口后，本机任何程序都能往宠物头顶的气泡里推消息（构建完成、下载结束…）。"
+                "只监听 127.0.0.1，外部机器连不上；再配一个 access token 更安全。"
+            )
         )
         intro.setObjectName("infoText")
         intro.setWordWrap(True)
@@ -861,23 +901,23 @@ class SettingsDialog(QDialog):
         layout.addSpacing(4)
 
         # 接口
-        server_box = QGroupBox("本地接口（HTTP）")
+        server_box = QGroupBox(tr("本地接口（HTTP）"))
         server_layout = QVBoxLayout(server_box)
         server_layout.setSpacing(6)
 
-        self.bridge_check = QCheckBox("启用本地接口")
+        self.bridge_check = QCheckBox(tr("启用本地接口"))
         self.bridge_check.setChecked(self._settings.bridge_port > 0)
         self.bridge_check.toggled.connect(self._on_bridge_toggled)
         server_layout.addWidget(self.bridge_check)
 
         port_row = QHBoxLayout()
         port_row.setSpacing(8)
-        port_row.addWidget(QLabel("监听端口"))
+        port_row.addWidget(QLabel(tr("监听端口")))
         self.bridge_port = QSpinBox()
         self.bridge_port.setRange(MIN_BRIDGE_PORT, MAX_BRIDGE_PORT)
         self.bridge_port.setValue(self._settings.bridge_port or DEFAULT_BRIDGE_PORT)
         self.bridge_port.setFixedWidth(110)
-        self.bridge_port.setToolTip("改完点「确定」后生效（会重启接口）")
+        self.bridge_port.setToolTip(tr("改完点「确定」后生效（会重启接口）"))
         port_row.addWidget(self.bridge_port)
         self.bridge_state = QLabel()
         self.bridge_state.setObjectName("hint")
@@ -888,13 +928,13 @@ class SettingsDialog(QDialog):
         token_row.setSpacing(8)
         token_row.addWidget(QLabel("Access token"))
         self.bridge_token = QLineEdit(self._settings.bridge_token)
-        self.bridge_token.setPlaceholderText("留空则不做校验（仅本机可访问）")
-        self.bridge_token.setToolTip("请求需要带 X-Access-Token 头，或 Authorization: Bearer <token>")
+        self.bridge_token.setPlaceholderText(tr("留空则不做校验（仅本机可访问）"))
+        self.bridge_token.setToolTip(tr("请求需要带 X-Access-Token 头，或 Authorization: Bearer <token>"))
         token_row.addWidget(self.bridge_token, 1)
-        generate_button = QPushButton("随机生成")
+        generate_button = QPushButton(tr("随机生成"))
         generate_button.clicked.connect(self._generate_token)
         token_row.addWidget(generate_button)
-        copy_button = QPushButton("复制")
+        copy_button = QPushButton(tr("复制"))
         copy_button.clicked.connect(self._copy_token)
         token_row.addWidget(copy_button)
         server_layout.addLayout(token_row)
@@ -909,20 +949,20 @@ class SettingsDialog(QDialog):
         layout.addWidget(server_box)
 
         # 气泡
-        bubble_box = QGroupBox("对话气泡")
+        bubble_box = QGroupBox(tr("对话气泡"))
         bubble_layout = QVBoxLayout(bubble_box)
         bubble_layout.setSpacing(6)
         seconds_row = QHBoxLayout()
         seconds_row.setSpacing(8)
-        seconds_row.addWidget(QLabel("驻留时长"))
+        seconds_row.addWidget(QLabel(tr("驻留时长")))
         self.bubble_seconds = QSpinBox()
         self.bubble_seconds.setRange(MIN_BUBBLE_SECONDS, MAX_BUBBLE_SECONDS)
         self.bubble_seconds.setValue(self._settings.bubble_seconds or DEFAULT_BUBBLE_SECONDS)
-        self.bubble_seconds.setSuffix(" 秒")
+        self.bubble_seconds.setSuffix(tr(" 秒"))
         self.bubble_seconds.setFixedWidth(110)
-        self.bubble_seconds.setToolTip("一条消息在气泡里停留多久，到时间自动淡出")
+        self.bubble_seconds.setToolTip(tr("一条消息在气泡里停留多久，到时间自动淡出"))
         seconds_row.addWidget(self.bubble_seconds)
-        preview_button = QPushButton("预览气泡")
+        preview_button = QPushButton(tr("预览气泡"))
         preview_button.clicked.connect(self._on_preview_bubble)
         seconds_row.addWidget(preview_button)
         seconds_row.addStretch(1)
@@ -930,15 +970,15 @@ class SettingsDialog(QDialog):
 
         style_row = QHBoxLayout()
         style_row.setSpacing(8)
-        style_row.addWidget(QLabel("背景色"))
+        style_row.addWidget(QLabel(tr("背景色")))
         self.bubble_color = QPushButton()
         self.bubble_color.setObjectName("colorSwatch")
         self.bubble_color.setFixedSize(64, 26)
-        self.bubble_color.setToolTip("选择气泡底色")
+        self.bubble_color.setToolTip(tr("选择气泡底色"))
         self.bubble_color.clicked.connect(self._pick_bubble_color)
         style_row.addWidget(self.bubble_color)
         style_row.addSpacing(8)
-        style_row.addWidget(QLabel("不透明度"))
+        style_row.addWidget(QLabel(tr("不透明度")))
         self.bubble_opacity = QSpinBox()
         self.bubble_opacity.setRange(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY)
         self.bubble_opacity.setValue(
@@ -946,39 +986,39 @@ class SettingsDialog(QDialog):
         )
         self.bubble_opacity.setSuffix(" %")
         self.bubble_opacity.setFixedWidth(110)
-        self.bubble_opacity.setToolTip("30% 很透（像玻璃），100% 完全不透明")
+        self.bubble_opacity.setToolTip(tr("30% 很透（像玻璃），100% 完全不透明"))
         style_row.addWidget(self.bubble_opacity)
-        reset_button = QPushButton("恢复默认")
+        reset_button = QPushButton(tr("恢复默认"))
         reset_button.clicked.connect(self._reset_bubble_style)
         style_row.addWidget(reset_button)
         style_row.addStretch(1)
         bubble_layout.addLayout(style_row)
 
-        bubble_hint = QLabel("气泡在宠物正上方，不抢焦点也不挡鼠标；宠物走动时会跟着走。")
+        bubble_hint = QLabel(tr("气泡在宠物正上方，不抢焦点也不挡鼠标；宠物走动时会跟着走。"))
         bubble_hint.setObjectName("hint")
         bubble_hint.setWordWrap(True)
         bubble_layout.addWidget(bubble_hint)
         layout.addWidget(bubble_box)
 
         # 动作：选一个让桌面上的宠物立刻做（同时给出对应的 curl）
-        action_box = QGroupBox("动作")
+        action_box = QGroupBox(tr("动作"))
         action_layout = QVBoxLayout(action_box)
         action_layout.setSpacing(6)
 
         action_row = QHBoxLayout()
         action_row.setSpacing(8)
-        action_row.addWidget(QLabel("动作"))
+        action_row.addWidget(QLabel(tr("动作")))
         self.action_combo = QComboBox()
         self.action_combo.setMinimumWidth(190)
-        self.action_combo.setToolTip("只列当前宠物图集里有的动作")
+        self.action_combo.setToolTip(tr("只列当前宠物图集里有的动作"))
         self.action_combo.currentIndexChanged.connect(lambda _index: self._refresh_action_hint())
         action_row.addWidget(self.action_combo)
-        self.action_loop = QCheckBox("循环")
-        self.action_loop.setToolTip("勾上就一直播，直到下一次动作或点一下宠物")
+        self.action_loop = QCheckBox(tr("循环"))
+        self.action_loop.setToolTip(tr("勾上就一直播，直到下一次动作或点一下宠物"))
         self.action_loop.toggled.connect(lambda _checked: self._refresh_action_hint())
         action_row.addWidget(self.action_loop)
-        self.action_button = QPushButton("让它做这个动作")
-        self.action_button.setToolTip("立刻让桌面上的宠物做一次（不改配置）")
+        self.action_button = QPushButton(tr("让它做这个动作"))
+        self.action_button.setToolTip(tr("立刻让桌面上的宠物做一次（不改配置）"))
         self.action_button.clicked.connect(self._on_do_action)
         action_row.addWidget(self.action_button)
         action_row.addStretch(1)
@@ -992,7 +1032,7 @@ class SettingsDialog(QDialog):
         )
         action_layout.addWidget(self.action_hint)
 
-        action_note = QLabel("点按钮立刻生效，不写配置；curl 跟着动作 / 循环 / 端口 / token 变。")
+        action_note = QLabel(tr("点按钮立刻生效，不写配置；curl 跟着动作 / 循环 / 端口 / token 变。"))
         action_note.setObjectName("hint")
         action_note.setWordWrap(True)
         action_layout.addWidget(action_note)
@@ -1007,7 +1047,10 @@ class SettingsDialog(QDialog):
         self.bubble_seconds.valueChanged.connect(self._refresh_bridge_hint)
         self.bridge_port.valueChanged.connect(self._refresh_bridge_hint)
 
-        # 内容比一屏高（小屏幕上尤其明显）：套一层滚动区，宁出滚动条也不裁控件
+        return self._scrollable(page)
+
+    def _scrollable(self, page: QWidget) -> QScrollArea:
+        """把一页内容套进滚动区：内容比一屏高时宁出滚动条，也不要把控件裁掉。"""
         scroll = QScrollArea()
         scroll.setObjectName("tabScroll")
         scroll.setWidgetResizable(True)
@@ -1032,7 +1075,7 @@ class SettingsDialog(QDialog):
         )
 
     def _pick_bubble_color(self) -> None:
-        color = QColorDialog.getColor(QColor(self._bubble_bg()), self, "气泡背景色")
+        color = QColorDialog.getColor(QColor(self._bubble_bg()), self, tr("气泡背景色"))
         if color.isValid():
             self._paint_bubble_color(normalize_color(color.name(QColor.NameFormat.HexRgb)))
             self._preview_style()
@@ -1052,13 +1095,15 @@ class SettingsDialog(QDialog):
         if enabled and not self.bridge_token.text().strip():
             self._generate_token()
         if not enabled:
-            self.bridge_state.setText("接口未开启")
+            self.bridge_state.setText(tr("接口未开启"))
         else:
             port = self._settings.bridge_port
             if port > 0:
-                self.bridge_state.setText(self._bridge_status or f"运行中：127.0.0.1:{port}")
+                self.bridge_state.setText(
+                    self._bridge_status or tr("运行中：127.0.0.1:{port}", port=port)
+                )
             else:
-                self.bridge_state.setText("点「确定」后开始监听")
+                self.bridge_state.setText(tr("点「确定」后开始监听"))
         self._refresh_bridge_hint()
 
     def _refresh_bridge_hint(self) -> None:
@@ -1108,8 +1153,9 @@ class SettingsDialog(QDialog):
         action = self._current_action() or DEFAULT_STATE
         loop = self.action_loop.isChecked()
         body = f'{{"action": "{action}"' + (', "loop": true}' if loop else "}")
+        mode = tr("循环播放") if loop else tr("播一遍回待机")
         self.action_hint.setText(
-            f'# {state_label(action)}（{"循环播放" if loop else "播一遍回待机"}）\n'
+            f"# {state_label(action)}（{mode}）\n"
             f"curl -X POST http://127.0.0.1:{port}/action "
             f'-H "X-Access-Token: {token}" '
             f'-H "Content-Type: application/json" '
@@ -1125,12 +1171,12 @@ class SettingsDialog(QDialog):
         if not token:
             return
         QGuiApplication.clipboard().setText(token)
-        self.bridge_state.setText("token 已复制到剪贴板")
+        self.bridge_state.setText(tr("token 已复制到剪贴板"))
 
     def _on_preview_bubble(self) -> None:
         self._preview_style()
         self.bubblePreview.emit(
-            f"你好，我是桌面宠物！气泡会停留 {self.bubble_seconds.value()} 秒～"
+            tr("你好，我是桌面宠物！气泡会停留 {seconds} 秒～", seconds=self.bubble_seconds.value())
         )
 
     # -- tab：信息 -----------------------------------------------------
@@ -1140,14 +1186,16 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
-        title = QLabel(f"桌面宠物 DesktopPet v{__version__}")
+        title = QLabel(tr("桌面宠物 DesktopPet v{version}", version=__version__))
         title.setObjectName("infoTitle")
         layout.addWidget(title)
 
         intro = QLabel(
-            "在桌面上养一只 Codex Pet 小宠物：读取 8 列 × 9/11 行的精灵图集播放动画，"
-            "窗口无边框、透明、可拖拽，支持文件夹 / .zip / 站点链接三种导入方式。"
-            "宠物与行为在托盘菜单和设置页里切换，配置自动保存。"
+            tr(
+                "在桌面上养一只 Codex Pet 小宠物：读取 8 列 × 9/11 行的精灵图集播放动画，"
+                "窗口无边框、透明、可拖拽，支持文件夹 / .zip / 站点链接三种导入方式。"
+                "宠物与行为在托盘菜单和设置页里切换，配置自动保存。"
+            )
         )
         intro.setObjectName("infoText")
         intro.setWordWrap(True)
@@ -1176,27 +1224,27 @@ class SettingsDialog(QDialog):
             grid.addWidget(value_label, row, 1)
             return value_label
 
-        add_row(0, "项目地址", f'<a href="{PROJECT_URL}">{PROJECT_URL}</a>')
-        add_row(1, "提交 Issue", f'<a href="{ISSUES_URL}">{ISSUES_URL}</a>')
-        add_row(2, "下载最新版", f'<a href="{RELEASES_URL}">{RELEASES_URL}</a>')
+        add_row(0, tr("项目地址"), f'<a href="{PROJECT_URL}">{PROJECT_URL}</a>')
+        add_row(1, tr("提交 Issue"), f'<a href="{ISSUES_URL}">{ISSUES_URL}</a>')
+        add_row(2, tr("下载最新版"), f'<a href="{RELEASES_URL}">{RELEASES_URL}</a>')
         add_row(
             3,
-            "开发者",
+            tr("开发者"),
             f'{AUTHOR} &lt;<a href="mailto:{AUTHOR_EMAIL}">{AUTHOR_EMAIL}</a>&gt;',
         )
-        add_row(4, "开源协议", f"{LICENSE_NAME} License")
-        add_row(5, "日志文件", f'<span style="color:#8b95a5">{log_file().as_posix()}</span>')
+        add_row(4, tr("开源协议"), f"{LICENSE_NAME} License")
+        add_row(5, tr("日志文件"), f'<span style="color:#8b95a5">{log_file().as_posix()}</span>')
         layout.addLayout(grid)
         layout.addSpacing(6)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        home_button = QPushButton("项目主页")
+        home_button = QPushButton(tr("项目主页"))
         home_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(PROJECT_URL)))
         actions.addWidget(home_button)
-        issue_button = QPushButton("反馈问题…")
+        issue_button = QPushButton(tr("反馈问题…"))
         issue_button.setObjectName("primary")
-        issue_button.setToolTip("在浏览器里打开 GitHub Issue 新建页面")
+        issue_button.setToolTip(tr("在浏览器里打开 GitHub Issue 新建页面"))
         issue_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISSUES_URL)))
         actions.addWidget(issue_button)
         actions.addStretch(1)
@@ -1208,7 +1256,7 @@ class SettingsDialog(QDialog):
         """构建 `−` / `+` 微调按钮：点一下走一档，按住可以连续调。"""
         button = QPushButton(text)
         button.setObjectName("step")
-        button.setToolTip(f"{tip}（每次 {SIZE_STEP} px）")
+        button.setToolTip(tr("{tip}（每次 {step} px）", tip=tip, step=SIZE_STEP))
         button.setFixedWidth(30)
         button.setAutoRepeat(True)
         button.setAutoRepeatDelay(400)
@@ -1234,10 +1282,10 @@ class SettingsDialog(QDialog):
         for entry in self._library.all_entries():
             label = entry.name
             if entry.id == select_id:
-                label = f"{label}（当前）"
+                label = tr("{label}（当前）", label=label)
             item = QListWidgetItem(label)
             item.setData(PET_ROLE, entry.id)
-            item.setToolTip(str(entry.meta.folder or "内置宠物"))
+            item.setToolTip(str(entry.meta.folder or tr("内置宠物")))
             self.list_widget.addItem(item)
             self._icon_queue.append(item)
             if entry.id == select_id:
@@ -1293,14 +1341,14 @@ class SettingsDialog(QDialog):
         self._previous_entry = entry
         if package is None:
             self.meta_label.setText(f"⚠️ {entry.error}")
-            self.desc_label.setText("这只宠物无法加载，请检查 spritesheet 文件。")
+            self.desc_label.setText(tr("这只宠物无法加载，请检查 spritesheet 文件。"))
             return
         meta = package.meta
         version = meta.version_label
-        location = "内置（无需安装）" if meta.builtin else str(meta.folder)
+        location = tr("内置（无需安装）") if meta.builtin else str(meta.folder)
         states = "、".join(package.state_names)
-        self.meta_label.setText(f"{version} · {len(package.state_names)} 段动画\n{location}")
-        self.meta_label.setToolTip(f"动画状态：{states}")
+        self.meta_label.setText(tr("{version} · {count} 段动画\n{location}", version=version, count=len(package.state_names), location=location))
+        self.meta_label.setToolTip(tr("动画状态：{states}", states=states))
         self.desc_label.setText(meta.short_description)
 
     # -- 交互 ---------------------------------------------------------
@@ -1326,7 +1374,7 @@ class SettingsDialog(QDialog):
             button = QPushButton(state_label(name))
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setToolTip(f"预览「{state_label(name)}」（{name}）动画，不影响桌面上的宠物")
+            button.setToolTip(tr("预览「{label}」（{name}）动画，不影响桌面上的宠物", label=state_label(name), name=name))
             button.setChecked(name == self.preview.state)
             button.setStyleSheet(_tag_style(color, button.isChecked()))
             button.toggled.connect(
@@ -1356,20 +1404,20 @@ class SettingsDialog(QDialog):
         self._reload_pets(self._selected_id())
 
     def _on_import(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "选择宠物目录（包含 pet.json 与 spritesheet）")
+        folder = QFileDialog.getExistingDirectory(self, tr("选择宠物目录（包含 pet.json 与 spritesheet）"))
         if not folder:
             return
         try:
             self._library.import_folder(Path(folder), pets_dir())
         except PetError as exc:
             logger.warning("导入文件夹失败（%s）：%s", folder, exc, exc_info=exc)
-            QMessageBox.warning(self, "导入失败", str(exc))
+            QMessageBox.warning(self, tr("导入失败"), str(exc))
             return
         self._report_import()
 
     def _on_import_zip(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
-            self, "选择宠物 .zip", "", "Zip 压缩包 (*.zip)"
+            self, tr("选择宠物 .zip"), "", tr("Zip 压缩包 (*.zip)")
         )
         if not path:
             return
@@ -1377,7 +1425,7 @@ class SettingsDialog(QDialog):
             self._library.import_zip(Path(path), pets_dir())
         except PetError as exc:
             logger.warning("导入 zip 失败（%s）：%s", path, exc, exc_info=exc)
-            QMessageBox.warning(self, "导入失败", str(exc))
+            QMessageBox.warning(self, tr("导入失败"), str(exc))
             return
         self._report_import()
 
@@ -1387,12 +1435,12 @@ class SettingsDialog(QDialog):
         if outcome is None:
             return
         titles = {
-            "added": "导入成功",
-            "updated": "已更新",
-            "existing": "已经在库里了",
+            "added": tr("导入成功"),
+            "updated": tr("已更新"),
+            "existing": tr("已经在库里了"),
         }
         self._mark_current(outcome.entry.id)
-        title = titles.get(outcome.action, "导入完成")
+        title = titles.get(outcome.action, tr("导入完成"))
         QMessageBox.information(self, title, outcome.message)
 
     def _mark_current(self, pet_id: str) -> None:
@@ -1406,13 +1454,13 @@ class SettingsDialog(QDialog):
         if entry is None or entry.meta.builtin or entry.meta.folder is None:
             QMessageBox.information(
                 self,
-                "无法导出",
-                "内置宠物没有对应的文件夹，没法导出 .zip。\n请先选一只自己安装的宠物。",
+                tr("无法导出"),
+                tr("内置宠物没有对应的文件夹，没法导出 .zip。\n请先选一只自己安装的宠物。"),
             )
             return
         suggested = Path.home() / f"{entry.id}.zip"
         path, _filter = QFileDialog.getSaveFileName(
-            self, "导出宠物 .zip", str(suggested), "Zip 压缩包 (*.zip)"
+            self, tr("导出宠物 .zip"), str(suggested), tr("Zip 压缩包 (*.zip)")
         )
         if not path:
             return
@@ -1420,13 +1468,13 @@ class SettingsDialog(QDialog):
             target = self._library.export_pet(entry, Path(path))
         except (PetError, OSError) as exc:
             logger.warning("导出 zip 失败（%s）：%s", path, exc, exc_info=exc)
-            QMessageBox.warning(self, "导出失败", str(exc))
+            QMessageBox.warning(self, tr("导出失败"), str(exc))
             return
         size = target.stat().st_size / 1024 if target.exists() else 0
         QMessageBox.information(
             self,
-            "导出成功",
-            f"已导出「{entry.name}」\n{target}\n（{size:.0f} KB）",
+            tr("导出成功"),
+            tr("已导出「{name}」\n{path}\n（{size} KB）", name=entry.name, path=target, size=f"{size:.0f}"),
         )
 
     # -- 从链接导入 ---------------------------------------------------
@@ -1434,8 +1482,8 @@ class SettingsDialog(QDialog):
         links = example_links()
         url, ok = QInputDialog.getText(
             self,
-            "从链接导入",
-            "粘贴宠物链接，例如：\n" + "\n".join(links) + "\n",
+            tr("从链接导入"),
+            tr("粘贴宠物链接，例如：\n") + "\n".join(links) + "\n",
             text=links[0] if links else "",
         )
         if not ok:
@@ -1446,8 +1494,8 @@ class SettingsDialog(QDialog):
         if not can_import(url):
             QMessageBox.warning(
                 self,
-                "链接无法识别",
-                "只支持这些站点的宠物链接：\n"
+                tr("链接无法识别"),
+                tr("只支持这些站点的宠物链接：\n")
                 + "\n".join(links)
                 + f"\n\n（{sites_hint()}）",
             )
@@ -1458,8 +1506,8 @@ class SettingsDialog(QDialog):
         """在后台线程下载，下载完回到主线程校验并刷新列表。"""
         if self._import_worker is not None:
             return
-        progress = QProgressDialog("正在下载宠物…", "", 0, 0, self)
-        progress.setWindowTitle("从链接导入")
+        progress = QProgressDialog(tr("正在下载宠物…"), "", 0, 0, self)
+        progress.setWindowTitle(tr("从链接导入"))
         progress.setCancelButton(None)
         progress.setWindowModality(Qt.WindowModality.WindowModal)
         progress.setMinimumDuration(0)
@@ -1482,7 +1530,7 @@ class SettingsDialog(QDialog):
             self._library.register_download(folder)
         except PetError as exc:
             logger.warning("链接导入后校验失败（%s）：%s", folder, exc, exc_info=exc)
-            QMessageBox.warning(self, "导入失败", str(exc))
+            QMessageBox.warning(self, tr("导入失败"), str(exc))
             return
         self._report_import()
 
@@ -1491,7 +1539,7 @@ class SettingsDialog(QDialog):
         self._close_progress()
         if not self.isVisible():
             return
-        QMessageBox.warning(self, "导入失败", message)
+        QMessageBox.warning(self, tr("导入失败"), message)
 
     def _on_link_finished(self) -> None:
         worker, self._import_worker = self._import_worker, None
@@ -1532,11 +1580,14 @@ class SettingsDialog(QDialog):
         settings.wander = self.wander_check.isChecked()
         settings.click_through = self.through_check.isChecked()
         settings.autostart = self.autostart_check.isChecked()
+        settings.language = self.language_combo.currentData() or AUTO_CODE
         return settings
 
     def accept(self) -> None:
         if self._current_package is None and self.list_widget.count() > 1:
-            QMessageBox.warning(self, "无法切换", "当前选中的宠物加载失败，请换一只。")
+            QMessageBox.warning(
+                self, tr("无法切换"), tr("当前选中的宠物加载失败，请换一只。")
+            )
             return
         target = self.result_settings()
         if target.autostart != is_autostart_enabled():

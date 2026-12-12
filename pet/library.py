@@ -9,6 +9,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .i18n import tr
 from .config import pets_dir
 from .importers import import_from_url as download_remote_pet
 from .logs import get_logger
@@ -87,10 +88,10 @@ class ImportOutcome:
     def message(self) -> str:
         where = f"\n{self.entry.meta.folder}" if self.entry.meta.folder else ""
         if self.action == "existing":
-            return f"「{self.entry.name}」已经在宠物库里了，没有重复导入。{where}"
+            return tr("「{name}」已经在宠物库里了，没有重复导入。{where}", name=self.entry.name, where=where)
         if self.action == "updated":
-            return f"已更新「{self.entry.name}」。{where}"
-        return f"已导入「{self.entry.name}」。{where}"
+            return tr("已更新「{name}」。{where}", name=self.entry.name, where=where)
+        return tr("已导入「{name}」。{where}", name=self.entry.name, where=where)
 
 
 @dataclass(frozen=True)
@@ -102,12 +103,12 @@ class SearchRoot:
 def default_roots(extra_dirs: tuple[Path, ...] = ()) -> list[SearchRoot]:
     """按优先级返回宠物搜索目录。"""
     roots = [
-        SearchRoot(pets_dir(), "已导入"),
+        SearchRoot(pets_dir(), tr("已导入")),
         SearchRoot(codex_home() / "pets", "Codex"),
         SearchRoot(Path.home() / ".petdex" / "pets", "Petdex"),
-        SearchRoot(Path(__file__).resolve().parent.parent / "pets", "随程序附带"),
+        SearchRoot(Path(__file__).resolve().parent.parent / "pets", tr("随程序附带")),
     ]
-    roots.extend(SearchRoot(Path(p), "自定义目录") for p in extra_dirs)
+    roots.extend(SearchRoot(Path(p), tr("自定义目录")) for p in extra_dirs)
     return roots
 
 
@@ -211,9 +212,9 @@ class PetLibrary:
         """
         source = Path(source)
         if not source.is_dir():
-            raise PetError("请选择一个宠物目录")
+            raise PetError(tr("请选择一个宠物目录"))
         if find_sheet(source, {}) is None:
-            raise PetError("该目录下没有 spritesheet.webp / spritesheet.png")
+            raise PetError(tr("该目录下没有 spritesheet.webp / spritesheet.png"))
         existing = self.find_duplicate(source)
         if existing is not None:
             return self._finish(existing, "existing")
@@ -226,7 +227,7 @@ class PetLibrary:
         if dest.exists():
             if not self._same_pet(source, dest):
                 raise PetError(
-                    f"“{dest.name}” 已经存在且是另一只宠物，请改名后再导入"
+                    tr("「{folder}」已经存在且是另一只宠物，请改名后再导入", folder=dest.name)
                 )
             shutil.rmtree(dest)
             action = "updated"
@@ -235,7 +236,7 @@ class PetLibrary:
         self.scan()
         entry = self.get(build_meta(dest).id)
         if entry is None:
-            raise PetError("导入后未能识别该宠物")
+            raise PetError(tr("导入后未能识别该宠物"))
         return self._finish(entry, action)
 
     def download_pet(self, url: str, dest_root: Path | None = None) -> Path:
@@ -280,10 +281,10 @@ class PetLibrary:
         self.scan()
         entry = self.get(build_meta(folder).id)
         if entry is None:
-            raise PetError("导入后未能识别该宠物")
+            raise PetError(tr("导入后未能识别该宠物"))
         package = entry.package()
         if package is None or package.first_visible_state() is None:
-            raise PetError(f"「{entry.name}」的精灵图里没有可见画面，请换一只")
+            raise PetError(tr("「{name}」的精灵图里没有可见画面，请换一只", name=entry.name))
         return entry
 
     def import_from_url(self, url: str, dest_root: Path | None = None) -> PetEntry:
@@ -321,7 +322,7 @@ class PetLibrary:
         """把已安装的宠物导出成 .zip，返回 zip 路径。"""
         folder = entry.meta.folder
         if entry.meta.builtin or folder is None:
-            raise PetError("内置宠物没有文件夹，无法导出")
+            raise PetError(tr("内置宠物没有文件夹，无法导出"))
         return pack_pet(Path(folder), Path(target))
 
     # -- 内部 ---------------------------------------------------------

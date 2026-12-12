@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .i18n import tr
 from .logs import get_logger
 
 logger = get_logger("package")
@@ -65,11 +66,11 @@ class PetMeta:
 
     @property
     def short_description(self) -> str:
-        return self.description.strip() or "还没有填写介绍"
+        return self.description.strip() or tr("还没有填写介绍")
 
     @property
     def version_label(self) -> str:
-        return "内置" if self.builtin else f"v{self.version}"
+        return tr("内置") if self.builtin else f"v{self.version}"
 
 
 def read_manifest(folder: Path) -> dict:
@@ -83,9 +84,9 @@ def read_manifest(folder: Path) -> dict:
             data = json.loads(raw)
         except (OSError, ValueError) as exc:
             logger.warning("读取 %s 失败：%s", path, exc, exc_info=exc)
-            raise PetError(f"无法读取 {path.name}: {exc}") from exc
+            raise PetError(tr("无法读取 {file}：{error}", file=path.name, error=exc)) from exc
         if not isinstance(data, dict):
-            raise PetError(f"{path.name} 格式不正确")
+            raise PetError(tr("{file} 格式不正确", file=path.name))
         return data
     return {}
 
@@ -220,17 +221,17 @@ class AtlasPackage(PetPackage):
     @classmethod
     def load(cls, meta: PetMeta) -> "AtlasPackage":
         if meta.sheet is None or not meta.sheet.is_file():
-            raise PetError("找不到 spritesheet.webp / spritesheet.png")
+            raise PetError(tr("找不到 spritesheet.webp / spritesheet.png"))
         image = QImage(str(meta.sheet))
         if image.isNull():
-            raise PetError(f"无法解码精灵图：{meta.sheet.name}")
+            raise PetError(tr("无法解码精灵图：{file}", file=meta.sheet.name))
         cell_w = image.width() // COLUMNS
         if cell_w < 8:
-            raise PetError(f"精灵图宽度异常：{image.width()}px")
+            raise PetError(tr("精灵图宽度异常：{width}px", width=image.width()))
         cell_h = max(8, round(cell_w * CELL_HEIGHT / CELL_WIDTH))
         rows = image.height() // cell_h
         if rows < 1:
-            raise PetError(f"精灵图高度异常：{image.height()}px")
+            raise PetError(tr("精灵图高度异常：{height}px", height=image.height()))
         meta.version = max(meta.version, 2 if rows >= 11 else 1)
         return cls(meta, image, rows, (cell_w, cell_h))
 

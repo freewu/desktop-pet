@@ -22,6 +22,7 @@ from pathlib import Path
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QImageReader
 
+from ..i18n import tr
 from ..animations import CELL_HEIGHT, CELL_WIDTH, COLUMNS, ROWS_V2
 from ..logs import get_logger
 from ..package import MANIFEST_NAME, PetError
@@ -136,7 +137,7 @@ class PetSource:
         if self.name:
             return self.name
         hosts = sorted(h for h in self.hosts if not h.startswith("www."))
-        return hosts[0] if hosts else "宠物站"
+        return hosts[0] if hosts else tr("宠物站")
 
     def market_home(self) -> str:
         """市场卡片点开后的地址：没配 ``home`` 时用 ``https://<首个域名>``。"""
@@ -246,9 +247,9 @@ def fetch_bytes(url: str, *, timeout: float = TIMEOUT, max_bytes: int = MAX_BYTE
             data = response.read(max_bytes + 1)
     except (urllib.error.URLError, OSError, ValueError) as exc:
         logger.warning("下载失败：%s（%s）", url, exc, exc_info=exc)
-        raise PetImportError(f"下载失败：{exc}") from exc
+        raise PetImportError(tr("下载失败：{error}", error=exc)) from exc
     if len(data) > max_bytes:
-        raise PetImportError("下载内容超过 32 MB，已取消")
+        raise PetImportError(tr("下载内容超过 {limit} MB，已取消", limit=32))
     return data, content_type.split(";")[0].strip().lower()
 
 
@@ -266,7 +267,7 @@ def image_suffix(data: bytes) -> str:
     for head, offset, tail, suffix in _SIGNATURES:
         if data.startswith(head) and (not tail or data[offset : offset + len(tail)] == tail):
             return suffix
-    raise PetImportError("下载到的不是可识别的图片（需要 webp / png / gif）")
+    raise PetImportError(tr("下载到的不是可识别的图片（需要 webp / png / gif）"))
 
 
 def sheet_rows(data: bytes) -> int:
@@ -279,12 +280,12 @@ def sheet_rows(data: bytes) -> int:
     if not size.isValid():
         size = reader.read().size()
     if size.width() < COLUMNS * 8 or size.height() < 16:
-        raise PetImportError(f"精灵图尺寸异常：{size.width()}x{size.height()}")
+        raise PetImportError(tr("精灵图尺寸异常：{size}", size=f"{size.width()}x{size.height()}"))
     cell_width = size.width() // COLUMNS
     cell_height = max(8, round(cell_width * CELL_HEIGHT / CELL_WIDTH))
     rows = size.height() // cell_height
     if rows < 1:
-        raise PetImportError(f"精灵图尺寸异常：{size.width()}x{size.height()}")
+        raise PetImportError(tr("精灵图尺寸异常：{size}", size=f"{size.width()}x{size.height()}"))
     return rows
 
 
@@ -311,5 +312,5 @@ def write_pet_folder(remote: RemotePet, sheet: bytes, suffix: str, dest_root: Pa
         )
     except OSError as exc:
         logger.error("写入宠物目录失败：%s（%s）", folder, exc, exc_info=exc)
-        raise PetImportError(f"写入宠物目录失败：{exc}") from exc
+        raise PetImportError(tr("写入宠物目录失败：{error}", error=exc)) from exc
     return folder

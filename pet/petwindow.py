@@ -16,6 +16,7 @@ from .animations import (
     AnimSpec,
 )
 from .config import MAX_PET_HEIGHT, MIN_PET_HEIGHT
+from .i18n import tr
 from .logs import get_logger
 from .package import PetPackage
 
@@ -103,11 +104,27 @@ class PetWindow(QWidget):
         self._package = package
         self._pixmap = None
         self.setToolTip(
-            f"{package.meta.name}\n{package.meta.description or 'Codex Pet'}\n拖动可以移动，单击会招手"
+            "{name}\n{desc}\n{hint}".format(
+                name=package.meta.name,
+                desc=package.meta.description or "Codex Pet",
+                hint=tr("拖动可以移动，单击会招手"),
+            )
         )
         self.play(DEFAULT_STATE, loop=True)
         self._schedule_ambient()
         return self._pixmap is not None and not self._pixmap.isNull()
+
+    def retranslate(self) -> None:
+        """语言切换后重刷悬停提示（宠物名 / 介绍是用户数据，不翻译）。"""
+        package = getattr(self, "_package", None)
+        if package is not None:
+            self.setToolTip(
+                "{name}\n{desc}\n{hint}".format(
+                    name=package.meta.name,
+                    desc=package.meta.description or "Codex Pet",
+                    hint=tr("拖动可以移动，单击会招手"),
+                )
+            )
 
     def set_pet_height(self, height: int) -> None:
         if height == self._height:

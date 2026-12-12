@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtGui import QColor
 
+from .i18n import AUTO_CODE, normalize
 from .logs import get_logger
 
 logger = get_logger("config")
@@ -80,6 +81,8 @@ class AppSettings:
     bubble_seconds: int = DEFAULT_BUBBLE_SECONDS
     bubble_bg: str = DEFAULT_BUBBLE_BG
     bubble_opacity: int = DEFAULT_BUBBLE_OPACITY
+    # 界面语言：见 pet/i18n.py 的 LANGUAGES；"auto" = 跟随系统
+    language: str = AUTO_CODE
 
     # -- 读写 ---------------------------------------------------------
     @classmethod
@@ -127,6 +130,8 @@ class AppSettings:
             settings.bubble_bg = DEFAULT_BUBBLE_BG
         else:
             settings.bubble_bg = QColor(settings.bubble_bg).name(QColor.NameFormat.HexRgb).upper()
+        # 语言代码容错：zh-CN / en-US / 乱写的值都归一成受支持的那个
+        settings.language = normalize(settings.language) if settings.language != "auto" else "auto"
         return settings
 
     def save(self) -> None:
