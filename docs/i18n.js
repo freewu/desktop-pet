@@ -1024,6 +1024,43 @@ window.SITE_I18N = (function () {
 
   var STORAGE_KEY = 'lang';
 
+  // 首次翻译时把简体中文原文（HTML 里写的）记下来：切回 zh_CN 时用它还原。
+  // 少了这一步，从英文切回简体就会一直显示英文——英文译文已经把 textContent
+  // 改掉了，而 zh_CN 没有译文表（原文即译文），`t()` 返回 null，节点就没人动。
+  var ORIGINALS = new WeakMap();
+
+  function originalsOf(node) {
+    var store = ORIGINALS.get(node);
+    if (!store) {
+      store = {};
+      ORIGINALS.set(node, store);
+    }
+    return store;
+  }
+
+  function applyText(code, node, key) {
+    var store = originalsOf(node);
+    if (store.text === undefined) store.text = node.textContent;
+    var text = t(code, key);
+    var next = text === null ? store.text : text;
+    if (node.textContent !== next) node.textContent = next;
+  }
+
+  function applyHtml(code, node, key) {
+    var store = originalsOf(node);
+    if (store.html === undefined) store.html = node.innerHTML;
+    var html = t(code, key);
+    var next = html === null ? store.html : html;
+    if (node.innerHTML !== next) node.innerHTML = next;
+  }
+
+  function applyAttr(code, node, key, attr) {
+    var store = originalsOf(node);
+    if (store[attr] === undefined) store[attr] = node.getAttribute(attr) || '';
+    var value = t(code, key);
+    node.setAttribute(attr, value === null ? store[attr] : value);
+  }
+
   function normalize(code) {
     var raw = String(code || '').toLowerCase().replace('-', '_');
     if (!raw) return null;
@@ -1077,20 +1114,17 @@ window.SITE_I18N = (function () {
     var code = normalize(lang) || DEFAULT;
     var docs = document;
 
-    // 文本 / 富文本 / 属性，各自一套；没译文的节点保持 HTML 里的中文
+    // 文本 / 富文本 / 属性，各自一套；没译文的节点还原成 HTML 里的简体中文
     docs.querySelectorAll('[data-i18n]').forEach(function (node) {
-      var text = t(code, node.getAttribute('data-i18n'));
-      if (text !== null) node.textContent = text;
+      applyText(code, node, node.getAttribute('data-i18n'));
     });
     docs.querySelectorAll('[data-i18n-html]').forEach(function (node) {
-      var html = t(code, node.getAttribute('data-i18n-html'));
-      if (html !== null) node.innerHTML = html;
+      applyHtml(code, node, node.getAttribute('data-i18n-html'));
     });
     [['data-i18n-title', 'title'], ['data-i18n-alt', 'alt'], ['data-i18n-aria', 'aria-label']]
       .forEach(function (pair) {
         docs.querySelectorAll('[' + pair[0] + ']').forEach(function (node) {
-          var value = t(code, node.getAttribute(pair[0]));
-          if (value !== null) node.setAttribute(pair[1], value);
+          applyAttr(code, node, node.getAttribute(pair[0]), pair[1]);
         });
       });
 
