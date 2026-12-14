@@ -213,7 +213,7 @@ just release # 打包当前平台的单文件 + zip</code></pre>
     <thead><tr><th data-i18n="th.endpoint">端点</th><th data-i18n="th.purpose">作用</th><th data-i18n="th.detail">细节</th></tr></thead>
     <tbody>
       <tr><td><code>POST /say</code></td><td data-i18n="api.say.purpose">头顶弹一句话</td>
-          <td data-i18n-html="api.say.detail">别名 <code>/</code>、<code>/bubble</code>；也接受纯文本 body</td></tr>
+          <td data-i18n-html="api.say.detail">别名 <code>/</code>、<code>/bubble</code>；也接受纯文本 body；可以带一行可点击的链接</td></tr>
       <tr><td><code>POST /action</code></td><td data-i18n="api.action.purpose">做个动作</td>
           <td data-i18n-html="api.action.detail">body 里放 <code>action</code> 与可选的 <code>loop</code></td></tr>
       <tr><td><code>GET /action</code></td><td data-i18n="api.getaction.purpose">做动作（方便地址栏 / webhook）</td>
@@ -244,6 +244,12 @@ curl -X POST http://127.0.0.1:8765/say \
      -H "Content-Type: application/json" \
      -d '{"text": "下载完成，共 128 个文件", "seconds": 8, "color": "#1E90FF", "opacity": 60}'
 
+# 带一行可点击的链接（气泡下方多一行，点一下用浏览器打开）
+curl -X POST http://127.0.0.1:8765/say \
+     -H "X-Access-Token: &lt;token&gt;" \
+     -H "Content-Type: application/json" \
+     -d '{"type": "link", "text": "构建 #42 失败了", "url": "https://ci.example.com/42", "link_text": "查看日志"}'
+
 # 纯文本 body 也行（不用 JSON）
 curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: &lt;token&gt;" -d "喝水时间到"</code></pre>
   <table>
@@ -253,11 +259,19 @@ curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: &lt;token&gt;" -d "�
       <tr><td><code>seconds</code></td><td data-i18n-html="api.field.seconds">停留秒数 1–120（也接受 <code>duration</code>）；不传用设置页的「驻留时长」</td></tr>
       <tr><td><code>color</code></td><td data-i18n-html="api.field.color">气泡底色（也接受 <code>background</code> / <code>bg</code>）；不传用设置的背景色</td></tr>
       <tr><td><code>opacity</code></td><td data-i18n-html="api.field.opacity">不透明度：<code>60</code> 或 <code>0.6</code> 都是 60%，范围 30–100；不传用设置的</td></tr>
+      <tr><td><code>type</code></td><td data-i18n-html="api.field.type">消息类型：<code>text</code>（默认）或 <code>link</code>；写了 <code>link</code> 就必须给下面那个链接</td></tr>
+      <tr><td><code>url</code></td><td data-i18n-html="api.field.link">链接地址（也接受 <code>link</code> / <code>href</code>）：只认 <code>http</code> / <code>https</code> / <code>mailto</code>，写错回 400</td></tr>
+      <tr><td><code>link_text</code></td><td data-i18n-html="api.field.linkText">链接行显示的文字（也接受 <code>label</code>）；不传就直接显示链接</td></tr>
     </tbody>
   </table>
   <p class="sub" data-i18n="api.say.note">
     文本、颜色、不透明度都是「只对这一条生效」：下一条不传就回到设置页的默认样式。
     宠物被隐藏时消息会被丢弃（只写日志），不会攒着等你回来一起弹。
+  </p>
+  <p class="sub" data-i18n="api.say.linknote">
+    链接消息在正文下面多一行带下划线的链接，点一下用系统浏览器打开（只允许 http / https /
+    mailto，其余一律 400 <code>invalid link</code>）。为了让那一行点得动，这条气泡会临时接管
+    鼠标——点别的位置什么也不做；普通文本消息仍然完全鼠标穿透。
   </p>
 
   <h3 data-i18n-html="api.action.title"><code>POST /action</code> · 让它做个动作</h3>

@@ -134,7 +134,7 @@ MESSAGES: dict[str, str] = {
     "桌面宠物 v{version}": "Desktop Pet v{version}",
     "桌面宠物 · 设置": "Desktop Pet · Settings",
     "正在下载宠物…": "Downloading the pet…",
-    "气泡在宠物正上方，不抢焦点也不挡鼠标；宠物走动时会跟着走。": "The bubble sits right above the pet, never steals focus and never blocks the mouse; it follows the pet around.",
+    "气泡在宠物正上方，不抢焦点也不挡鼠标（带链接的消息除外，那一行能点）；宠物走动时会跟着走。": "The bubble sits right above the pet, never steals focus and never blocks the mouse (link messages are the exception: that line is clickable); it follows the pet around.",
     "气泡背景色": "Bubble background",
     "注视（右半圈）": "Look (right)",
     "注视（左半圈）": "Look (left)",

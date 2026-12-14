@@ -11,6 +11,12 @@
          -H "Content-Type: application/json" \\
          -d '{"text": "构建完成 ✅", "seconds": 8, "color": "#1E90FF", "opacity": 60}'
 
+    # 带一个可点击的链接（气泡下方多一行，点一下用浏览器打开）
+    curl -X POST http://127.0.0.1:8765/say \\
+         -H "X-Access-Token: <token>" \\
+         -H "Content-Type: application/json" \\
+         -d '{"type": "link", "text": "构建 #42 失败了", "url": "https://ci.example.com/42", "link_text": "查看日志"}'
+
     # 让宠物做个动作
     curl -X POST http://127.0.0.1:8765/action \\
          -H "X-Access-Token: <token>" \\
@@ -35,7 +41,7 @@ from urllib.parse import parse_qs
 from PySide6.QtCore import QObject, Signal
 
 from . import __version__
-from .bubble import MAX_OPACITY, MIN_OPACITY, normalize_color
+from .bubble import MAX_OPACITY, MIN_OPACITY, normalize_color, normalize_link
 from .logs import get_logger
 
 logger = get_logger("bridge")
@@ -52,6 +58,15 @@ MAX_TEXT_CHARS = 500
 #: 单条消息允许的驻留时长范围（秒）；0 表示用配置里的默认值。
 MIN_SECONDS = 1
 MAX_SECONDS = 120
+
+#: ``/say`` 支持的消息类型：普通文本，或带一行可点击链接的链接消息。
+MESSAGE_TYPES: tuple[str, ...] = ("text", "link")
+
+#: 链接消息里放链接地址的键名（认第一个有值的）。
+LINK_KEYS = ("url", "link", "href", "open", "target")
+
+#: 链接显示文字的键名（不传就用链接本身）。
+LINK_TEXT_KEYS = ("link_text", "linkText", "label", "link_label")
 
 #: 动作别名 -> 图集里的状态名。对外只认这套（大小写 / 下划线都做了归一）。
 ACTION_ALIASES: dict[str, str] = {
@@ -139,6 +154,42 @@ def _extract_text(payload: dict) -> str:
     return ""
 
 
+def _extract_message_type(payload: dict) -> str:
+    """消息类型：``link`` / ``text``；没写返回空串（按有没有链接自动判断）。"""
+    for key in ("type", "kind", "message_type"):
+        raw = payload.get(key)
+        if isinstance(raw, str) and raw.strip():
+            value = raw.strip().lower()
+            return "link" if value in ("link", "url", "href", "a") else "text"
+    return ""
+
+
+def _extract_link(payload: dict) -> tuple[str, str]:
+    """取出（链接, 显示文字）。
+
+    没传返回两个空串；传了但不合法（协议不认 / 不是个网址）返回 ``("?", "")``，
+    由调用方回 400——机器调用要能看出自己传错了。
+    """
+    raw = ""
+    for key in LINK_KEYS:
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            raw = value.strip()
+            break
+    if not raw:
+        return "", ""
+    url = normalize_link(raw)
+    if not url:
+        return "?", ""
+    caption = ""
+    for key in LINK_TEXT_KEYS:
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            caption = value.strip()
+            break
+    return url, caption
+
+
 def _extract_action(payload: dict) -> str:
     for key in ("action", "cmd", "command", "do", "state"):
         raw = payload.get(key)
@@ -209,8 +260,9 @@ def _extract_seconds(payload: dict) -> int:
 class BridgeServer(QObject):
     """监听本地端口，把收到的请求通过信号抛给主线程处理。"""
 
-    #: 文本、驻留秒数（0 = 用配置）、底色（空 = 用配置）、不透明度（0 = 用配置）
-    messageReceived = Signal(str, int, str, int)
+    #: 文本、驻留秒数（0 = 用配置）、底色（空 = 用配置）、不透明度（0 = 用配置）、
+    #: 链接（空 = 普通文本消息，非空 = 可点击的链接）
+    messageReceived = Signal(str, int, str, int, str)
     #: 动作名（图集状态名）、是否循环
     actionReceived = Signal(str, bool)
 
@@ -382,6 +434,7 @@ class BridgeServer(QObject):
                         "version": __version__,
                         "endpoints": ["POST /say", "POST /action"],
                         "actions": list(ACTIONS),
+                        "message_types": list(MESSAGE_TYPES),
                     },
                 )
 
@@ -413,6 +466,7 @@ class BridgeServer(QObject):
                     return
 
                 text, seconds, color, opacity = "", 0, "", 0
+                message_type, link, link_text = "", "", ""
                 if raw:
                     payload = self._json_payload(raw)
                     if isinstance(payload, dict):
@@ -420,6 +474,8 @@ class BridgeServer(QObject):
                         seconds = _extract_seconds(payload)
                         color = _extract_color(payload)
                         opacity = _extract_opacity(payload)
+                        message_type = _extract_message_type(payload)
+                        link, link_text = _extract_link(payload)
                     else:
                         text = raw.decode("utf-8", "replace").strip()
                 if color == "?":
@@ -428,7 +484,29 @@ class BridgeServer(QObject):
                         {"ok": False, "error": "invalid color"},
                     )
                     return
-                if not text:
+                if link == "?":
+                    self._reply(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "error": "invalid link"},
+                    )
+                    return
+                if message_type == "link" and not link and text:
+                    # 只写了 {"type": "link", "text": "https://…"}：把正文当链接
+                    link = normalize_link(text)
+                    if not link:
+                        self._reply(
+                            HTTPStatus.BAD_REQUEST,
+                            {"ok": False, "error": "invalid link"},
+                        )
+                        return
+                    link_text, text = link_text, ""
+                if message_type == "link" and not link:
+                    self._reply(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "error": "invalid link"},
+                    )
+                    return
+                if not text and not link:
                     self._reply(
                         HTTPStatus.BAD_REQUEST,
                         {"ok": False, "error": "empty text"},
@@ -436,14 +514,17 @@ class BridgeServer(QObject):
                     return
                 if len(text) > MAX_TEXT_CHARS:
                     text = text[:MAX_TEXT_CHARS] + "…"
+                if len(link_text) > MAX_TEXT_CHARS:
+                    link_text = link_text[:MAX_TEXT_CHARS] + "…"
                 logger.info(
-                    "收到气泡消息（%d 字，%s 秒，底色 %s，不透明度 %s）",
+                    "收到气泡消息（%d 字，%s 秒，底色 %s，不透明度 %s，链接 %s）",
                     len(text),
                     seconds or "默认",
                     color or "默认",
                     opacity or "默认",
+                    link or "无",
                 )
-                bridge.messageReceived.emit(text, seconds, color, opacity)
+                bridge.messageReceived.emit(text, seconds, color, opacity, link)
                 self._reply(HTTPStatus.OK, {"ok": True})
 
             # -- 动作 --------------------------------------------------

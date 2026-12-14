@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtTest import QTest
 
 from pet.bubble import BORDER, MAX_TEXT_WIDTH, PADDING_X, SHADOW, SpeechBubble
@@ -209,4 +209,77 @@ def test_message_can_override_style_for_one_message(qapp):
     bubble.show_message("回到默认", 5, _anchor())
     assert bubble.background == "#FFFFFF"
     assert bubble.opacity_percent == 90
+    bubble.hide_now()
+
+
+# -- 链接消息 -----------------------------------------------------------
+LINK = "https://ci.example.com/42"
+
+
+def test_link_message_shows_a_clickable_line(qapp):
+    bubble = SpeechBubble()
+    bubble.show_message("构建 #42 失败了", 5, _anchor(), link=LINK, link_text="查看日志")
+    assert bubble.link == LINK
+    assert bubble.link_text == "查看日志"
+    rect = bubble.link_rect()
+    assert rect is not None and rect.height() > 0
+    # 链接行在正文下面，且完整落在文字区里
+    assert rect.top() > bubble.text_area().top()
+    assert rect.bottom() <= bubble.text_area().bottom()
+    # 有链接才取消鼠标穿透，否则点不到
+    assert not bubble.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    bubble.hide_now()
+
+
+def test_link_text_defaults_to_the_url(qapp):
+    bubble = SpeechBubble()
+    bubble.show_message("点我", 5, _anchor(), link=LINK)
+    assert bubble.link_text == LINK
+    bubble.hide_now()
+
+
+def test_link_only_message_is_allowed(qapp):
+    """没有正文、只有链接也要能显示（接口里 {"url": ...} 就是这么用的）。"""
+    bubble = SpeechBubble()
+    bubble.show_message("", 5, _anchor(), link=LINK)
+    assert bubble.isVisible()
+    rect = bubble.link_rect()
+    assert rect is not None and rect.top() == bubble.text_area().top()
+    bubble.hide_now()
+
+
+def test_invalid_link_falls_back_to_plain_text(qapp):
+    bubble = SpeechBubble()
+    bubble.show_message("x", 5, _anchor(), link="javascript:alert(1)")
+    assert bubble.link == ""
+    assert bubble.link_rect() is None
+    # 普通文本消息照旧鼠标穿透
+    assert bubble.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    bubble.hide_now()
+
+
+def test_clicking_the_link_opens_it(qapp, monkeypatch):
+    import pet.bubble as bubble_module
+
+    opened: list[str] = []
+    monkeypatch.setattr(bubble_module, "open_url", lambda url: opened.append(url) or True)
+
+    bubble = SpeechBubble()
+    bubble.show_message("构建 #42 失败了", 5, _anchor(), link=LINK, link_text="查看日志")
+    rect = bubble.link_rect()
+    # 点在正文上：不该打开链接
+    QTest.mouseClick(bubble, Qt.MouseButton.LeftButton, pos=rect.center() - QPoint(0, rect.height() + 6))
+    assert opened == []
+    QTest.mouseClick(bubble, Qt.MouseButton.LeftButton, pos=rect.center())
+    assert opened == [LINK]
+    bubble.hide_now()
+
+
+def test_link_message_goes_back_to_click_through(qapp):
+    bubble = SpeechBubble()
+    bubble.show_message("带链接", 5, _anchor(), link=LINK)
+    assert not bubble.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    bubble.show_message("普通消息", 5, _anchor())
+    assert bubble.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    assert bubble.link_rect() is None
     bubble.hide_now()

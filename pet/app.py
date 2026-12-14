@@ -198,7 +198,12 @@ class PetApplication(QObject):
         self.bubble.set_style(self.settings.bubble_bg, self.settings.bubble_opacity)
 
     def _on_bridge_message(
-        self, text: str, seconds: int, background: str = "", opacity: int = 0
+        self,
+        text: str,
+        seconds: int,
+        background: str = "",
+        opacity: int = 0,
+        link: str = "",
     ) -> None:
         geometry = self._pet_geometry()
         if geometry is None:
@@ -212,6 +217,7 @@ class PetApplication(QObject):
             # 接口没传就用设置里的默认样式
             background=background or None,
             opacity=opacity or None,
+            link=link or None,
         )
         self._raise_bubble()
 

@@ -180,16 +180,24 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
       `seconds`；**可选 `color`/`background`/`bg` 与 `opacity`/`alpha`**（`0.5` 这种小数按比例
       解释成 50%，整数按百分比；钳到 30–100），不传就用配置里的 `bubble_bg` / `bubble_opacity`。
       颜色写错直接 400 `invalid color`（别静默回退，机器调用要能看出自己传错了）。
+    - **链接消息**（同一个 `/say`）：`type`/`kind`/`message_type` 写 `link`（或干脆不写，
+      只要给了 `url`/`link`/`href`）就是链接消息，链接走
+      `url`/`link`/`href`/`open`/`target`，显示文字走 `link_text`/`linkText`/`label`/`link_label`
+      （不传就直接显示链接）。`{"type": "link", "text": "https://…"}` 这种只给网址的写法
+      会把正文当成链接、正文不再重复画一遍（所以「只有链接、没正文」也是合法的）。
+      协议只认 `http` / `https` / `mailto`（`normalize_link()`，见 `pet/bubble.py`），
+      写错 / 缺链接直接 400 `invalid link`。
     - `POST /action`：`action`/`cmd`/`command`/`do`/`state` + 可选 `loop`；`GET /action?action=&loop=`
       是给浏览器地址栏用的便捷入口（同样校验 token）。动作名走 `ACTION_ALIASES`
       （小写、`_`→`-` 归一，含中文别名：挥手 / 跳跃 / 失败 / 思考…），不认识就 400 并回全部
       可用动作 `ACTIONS`。图集里没有该行（v1 宠物没有 `look-a`/`look-b`）时接口仍回 200，
       只写日志——不把「宠物版本」泄漏成接口错误。
-    - `GET /health`（不需要 token）：版本 + `endpoints` + `actions`。
+    - `GET /health`（不需要 token）：版本 + `endpoints` + `actions` + `message_types`
+      （`["text", "link"]`）。
   - **413 要先 drain body 再回**：不读完就回错误码并关连接，客户端还在写，会看到
     `ConnectionReset` 而不是 413（测试里偶发 `ConnectionAbortedError`）。
-  - 讯号：`messageReceived(str, int, str, int)` = 文本 / 秒数（0=默认）/ 底色（空=默认）/
-    不透明度（0=默认）；`actionReceived(str, bool)` = 动作名 / 是否循环。
+  - 讯号：`messageReceived(str, int, str, int, str)` = 文本 / 秒数（0=默认）/ 底色（空=默认）/
+    不透明度（0=默认）/ 链接（空=普通文本消息）；`actionReceived(str, bool)` = 动作名 / 是否循环。
   - 线程：`ThreadingHTTPServer` 跑在守护线程里，收到请求只 `emit` 信号；
     窗口操作（气泡 / 动画）在主线程。`stop()` 走 `shutdown()` + `server_close()` + `join(5)`。
   - 动作执行：`PetApplication._on_bridge_action()` → `PetWindow.perform_action(state, loop)`，
@@ -201,6 +209,12 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 气泡是独立的 `Qt.Tool` 窗口：无边框、透明、置顶、`WA_ShowWithoutActivating` +
     `WA_TransparentForMouseEvents` + `NoFocus`，所以不抢焦点也不挡点击；圆角 + 尾巴自绘，
     位置在宠物正上方（放不下就落脚下，再按屏幕边界 clamp）。
+  - **链接消息是唯一的鼠标穿透例外**（`SpeechBubble._set_interactive()`）：带链接的气泡在
+    `show()` 前去掉 `WA_TransparentForMouseEvents` 与 `WindowTransparentForInput`（切换窗口
+    标志会收起原生窗口，所以必须在 `show()` 之前做），`mousePressEvent`/`mouseReleaseEvent`
+    只在 `link_rect()` 里才调 `open_url()`（模块级函数，测试可 monkeypatch），点气泡别处
+    `ignore()`、什么也不做；下一条普通消息重新加回穿透。链接行画在正文下面
+    （`LINK_GAP`），颜色按底色亮度取 `LINK_COLOR_LIGHT` / `LINK_COLOR_DARK` 并加下划线。
   - **跟随靠 `PetWindow.moved`**（`moveEvent` 里发），不能挂在 `positionChanged` 上：
     那个信号只在拖拽松手 / 散步结束时发，而且会写配置（不能每像素写盘）。
     散步的每一步都会触发 `moved` → `PetApplication._reposition_bubble()`，气泡才跟得上。
@@ -507,6 +521,22 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ## 8. 变更记录
 
 ### 未发布
+
+- **气泡支持链接消息**：`POST /say` 多了 `type` / `url` / `link_text` 三个字段——
+  `{"type": "link", "text": "构建 #42 失败了", "url": "https://…", "link_text": "查看日志"}`
+  会在正文下面多画一行带下划线的链接，点一下用系统浏览器打开。协议只认 `http` / `https` /
+  `mailto`，写错回 400 `invalid link`；不写 `type`、只给 `url`/`link`/`href` 也当链接消息，
+  `{"type": "link", "text": "https://…"}` 会把正文当链接（不再重复画一遍）。
+  为了让那一行点得动，**带链接的气泡临时取消鼠标穿透**（点别处什么也不做），
+  普通文本消息照旧完全穿透；`/health` 多了 `message_types`。
+- 信号 `messageReceived` 多传一个链接参数（`str, int, str, int, str`），
+  `PetApplication._on_bridge_message()` 把它透给 `SpeechBubble.show_message(link=…)`。
+- 设置页「交互」的命令提示多一行链接消息示例，气泡说明补上「带链接的消息除外，
+  那一行能点」；官网 `#api` 补了字段表（`type` / `url` / `link_text`）与链接说明。
+- 测试：`tests/test_bridge.py` 新增 5 项（链接消息 / 不写 type / 只给网址 / 只给链接 /
+  四种非法链接），`tests/test_bubble.py` 新增 6 项（链接行位置 / 默认文字 / 只有链接 /
+  非法链接回落 / 点击打开与点正文不开 / 回到穿透），全量 308 项。
+- 版本号不变（未发版）。
 
 - **README 重写为三语言**：`README.md` 改成英文版（仓库默认门面），新增 `README.zh-CN.md`
   与 `README.zh-TW.md`；三份结构、章节、表格完全对应，顶部一行语言互切。

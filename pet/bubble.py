@@ -2,6 +2,9 @@
 
 窗口本身无边框、透明、不抢焦点、**鼠标穿透**（点了就落到桌面上，
 不会挡住宠物或别的窗口）。底色与不透明度可在设置页「交互」里调整。
+
+例外是**链接消息**（``show_message(..., link=...)``）：这时气泡下方会多一行
+带下划线的链接，为了让那行点得动，整条气泡临时取消鼠标穿透（点空白处不做事）。
 """
 
 from __future__ import annotations
@@ -14,9 +17,11 @@ from PySide6.QtCore import (
     QRectF,
     Qt,
     QTimer,
+    QUrl,
 )
 from PySide6.QtGui import (
     QColor,
+    QDesktopServices,
     QFont,
     QFontMetrics,
     QGuiApplication,
@@ -58,6 +63,16 @@ DEFAULT_OPACITY = 96
 MIN_OPACITY = 30
 MAX_OPACITY = 100
 
+#: 链接行与正文之间的间距。
+LINK_GAP = 6
+
+#: 允许打开的链接协议（``javascript:`` 之类一律不认）。
+LINK_SCHEMES = ("http", "https", "mailto")
+
+#: 链接颜色：浅底用深蓝，深底用浅蓝（保证两种底色下都看得清）。
+LINK_COLOR_LIGHT = "#1D4ED8"
+LINK_COLOR_DARK = "#8CB4FF"
+
 
 def normalize_color(value: str, fallback: str = DEFAULT_BG) -> str:
     """把任意字符串收敛成 ``#RRGGBB``（认不出来就用 fallback）。"""
@@ -73,6 +88,25 @@ def clamp_opacity(value: int) -> int:
     except (TypeError, ValueError):
         return DEFAULT_OPACITY
     return max(MIN_OPACITY, min(MAX_OPACITY, number))
+
+
+def normalize_link(value: str) -> str:
+    """把任意字符串收敛成能打开的链接；不合法（空、没协议、不是 http/https/mailto）返回空串。"""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    url = QUrl(text, QUrl.ParsingMode.TolerantMode)
+    scheme = url.scheme().lower()
+    if not url.isValid() or scheme not in LINK_SCHEMES:
+        return ""
+    if scheme in ("http", "https") and not url.host():
+        return ""
+    return url.toString()
+
+
+def open_url(url: str) -> bool:
+    """用系统默认程序打开链接（抽成模块级函数，测试里可以替换）。"""
+    return QDesktopServices.openUrl(QUrl(url))
 
 
 def _luminance(color: QColor) -> float:
@@ -100,6 +134,13 @@ class SpeechBubble(QWidget):
         # 时 update() 不会真正刷新到屏幕上（Windows 上实测改不动），所以自己画。
 
         self._text = ""
+        # 链接消息：_link 是可打开的目标（空 = 普通文本消息）
+        self._link = ""
+        self._link_text = ""
+        self._link_pressed = False
+        self._interactive = False
+        self._text_rect = QRect()
+        self._link_rect: QRect | None = None
         self._anchor: QRect | None = None
         # _style_* 是配置里的默认样式（set_style 设置），_bg/_opacity 是当前这条消息用的
         self._style_bg = QColor(DEFAULT_BG)
@@ -107,7 +148,7 @@ class SpeechBubble(QWidget):
         self._bg = QColor(self._style_bg)
         self._opacity = self._style_opacity
         self._text_flags = int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft)
-
+        self._link_flags = int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft)
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self.fade_out)
@@ -144,6 +185,20 @@ class SpeechBubble(QWidget):
     def text(self) -> str:
         return self._text
 
+    @property
+    def link(self) -> str:
+        """当前这条消息的链接目标（普通文本消息为空串）。"""
+        return self._link
+
+    @property
+    def link_text(self) -> str:
+        """链接行显示的文字。"""
+        return self._link_text
+
+    def link_rect(self) -> QRect | None:
+        """链接行的矩形（窗口坐标）；没有链接返回 ``None``。"""
+        return self._link_rect if self._link else None
+
     def show_message(
         self,
         text: str,
@@ -152,21 +207,33 @@ class SpeechBubble(QWidget):
         *,
         background: str | None = None,
         opacity: int | None = None,
+        link: str | None = None,
+        link_text: str = "",
     ) -> None:
         """显示气泡；``anchor`` 是宠物窗口的几何（气泡会摆在它正上方）。
 
         ``background`` / ``opacity`` 只对**这一条**消息生效（外部接口临时指定的
         颜色与不透明度），不传就回到 ``set_style()`` 设置的默认样式。
+
+        ``link`` 是可选的可点击链接（协议只认 http / https / mailto）：给了就在正文
+        下面多一行带下划线的链接，``link_text`` 不传就用链接本身当文字。
+        只有链接消息会取消鼠标穿透，否则气泡照旧点不动。
         """
         message = (text or "").strip()
-        if not message:
+        target = normalize_link(link or "")
+        caption = (link_text or "").strip() if target else ""
+        if not message and not target:
             return
         self._bg = QColor(normalize_color(background or self._style_bg.name()))
         self._opacity = (
             self._style_opacity if opacity is None else clamp_opacity(opacity)
         )
         self._text = message
+        self._link = target
+        self._link_text = caption or target
+        self._link_pressed = False
         self._anchor = anchor
+        self._set_interactive(bool(target))
         self._layout_text()
         self._fade.stop()
         self.setWindowOpacity(1.0)
@@ -208,33 +275,54 @@ class SpeechBubble(QWidget):
         body = self.body_rect()
         return body.adjusted(PADDING_X, PADDING_Y, -PADDING_X, -PADDING_Y).toAlignedRect()
 
-    def _measure(self, width: int) -> tuple[int, int]:
+    def _measure(self, width: int, flags: int, text: str) -> tuple[int, int]:
         """按给定文字区宽度算出（需要的宽度, 需要的高度）。"""
+        if not text:
+            return 0, 0
         metrics = QFontMetrics(self._font)
-        rect = metrics.boundingRect(
-            QRect(0, 0, width, 100_000), self._text_flags, self._text
-        )
+        rect = metrics.boundingRect(QRect(0, 0, width, 100_000), flags, text)
         return rect.width(), max(metrics.lineSpacing(), rect.height())
+
+    def _wrap(self, text: str, max_width: int) -> tuple[int, int]:
+        """量一段文字的（实际需要的宽度, 该用的 flags）。
+
+        先按「词换行」量一遍；单个超长单词（URL、英文长串）会把宽度撑爆，
+        这时改用「任意字符换行」，否则文字会被裁掉。
+        注意每次都从 WordWrap 开始判断（不能沿用上一次的 flags，否则会漏判）。
+        """
+        align = int(Qt.AlignmentFlag.AlignLeft)
+        flags = int(Qt.TextFlag.TextWordWrap) | align
+        need_width, _need_height = self._measure(max_width, flags, text)
+        if text and need_width > max_width:
+            flags = int(Qt.TextFlag.TextWrapAnywhere) | align
+            need_width, _need_height = self._measure(max_width, flags, text)
+        return (need_width if text else 0), flags
 
     def _layout_text(self) -> None:
         metrics = QFontMetrics(self._font)
         max_width = max(MIN_TEXT_WIDTH, min(MAX_TEXT_WIDTH, metrics.horizontalAdvance("字") * 26))
-        # 先按「词换行」量一遍；单个超长单词（URL、英文长串）会把宽度撑爆，
-        # 这时改用「任意字符换行」，否则文字会被裁掉。
-        # 注意每次都从 WordWrap 开始判断（不能沿用上一次的 flags，否则会漏判）。
-        align = int(Qt.AlignmentFlag.AlignLeft)
-        self._text_flags = int(Qt.TextFlag.TextWordWrap) | align
-        need_width, _need_height = self._measure(max_width)
-        if need_width > max_width:
-            self._text_flags = int(Qt.TextFlag.TextWrapAnywhere) | align
-            need_width, _need_height = self._measure(max_width)
-        text_width = max(MIN_TEXT_WIDTH, min(max_width, need_width))
+        text_width, self._text_flags = self._wrap(self._text, max_width)
+        link_width, self._link_flags = self._wrap(self._link_text, max_width)
+        content_width = max(MIN_TEXT_WIDTH, min(max_width, max(text_width, link_width)))
         # 宽度定下来后重量一次高度，保证最后一行的行距也算进去
-        _width, need_height = self._measure(text_width)
+        _width, text_height = self._measure(content_width, self._text_flags, self._text)
+        _width, link_height = self._measure(
+            content_width, self._link_flags, self._link_text
+        )
+        gap = LINK_GAP if (text_height and link_height) else 0
+        content_height = text_height + gap + link_height
         # +2 给边框和字体抗锯齿留一点余量，避免最后一行被切掉一像素
         self.resize(
-            text_width + PADDING_X * 2 + int(BORDER * 2) + SHADOW * 2,
-            need_height + PADDING_Y * 2 + TAIL_HEIGHT + int(BORDER * 2) + SHADOW * 2 + 2,
+            content_width + PADDING_X * 2 + int(BORDER * 2) + SHADOW * 2,
+            content_height + PADDING_Y * 2 + TAIL_HEIGHT + int(BORDER * 2) + SHADOW * 2 + 2,
+        )
+        # 文字与链接行各占一块矩形（链接行位置也用来做命中判定）
+        area = self.text_area()
+        self._text_rect = QRect(area.left(), area.top(), area.width(), text_height)
+        self._link_rect = (
+            QRect(area.left(), self._text_rect.bottom() + 1 + gap, area.width(), link_height)
+            if link_height
+            else None
         )
         self.update()
 
@@ -265,6 +353,14 @@ class SpeechBubble(QWidget):
 
     def _text_color(self) -> QColor:
         return QColor(24, 28, 36) if _luminance(self._bg) >= 140 else QColor(246, 248, 252)
+
+    def _link_color(self) -> QColor:
+        return QColor(LINK_COLOR_DARK if _luminance(self._bg) < 140 else LINK_COLOR_LIGHT)
+
+    def _link_font(self) -> QFont:
+        font = QFont(self._font)
+        font.setUnderline(True)
+        return font
 
     def _on_fade_finished(self) -> None:
         if self.windowOpacity() <= 0.01:
@@ -308,12 +404,63 @@ class SpeechBubble(QWidget):
         painter.setBrush(self._body_color())
         painter.drawPath(path)
 
+        vcenter = int(Qt.AlignmentFlag.AlignVCenter)
         painter.setPen(self._text_color())
         painter.setFont(self._font)
-        area = self.text_area()
-        painter.drawText(
-            area,
-            self._text_flags | int(Qt.AlignmentFlag.AlignVCenter),
-            self._text,
-        )
+        if self._text:
+            painter.drawText(self._text_rect, self._text_flags | vcenter, self._text)
+        if self._link_rect is not None:
+            painter.setPen(self._link_color())
+            painter.setFont(self._link_font())
+            painter.drawText(self._link_rect, self._link_flags | vcenter, self._link_text)
         painter.end()
+
+    # -- 链接交互 -----------------------------------------------------
+    def _set_interactive(self, interactive: bool) -> None:
+        """带链接时才让鼠标点得到（其余情况保持鼠标穿透，不挡桌面）。"""
+        if interactive == self._interactive:
+            return
+        self._interactive = interactive
+        self.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents, not interactive
+        )
+        # setWindowFlag 会把原生窗口收起来，show_message 随后会 show()，不用额外处理
+        self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, not interactive)
+        self.setMouseTracking(interactive)
+        self.unsetCursor()
+
+    def open_link(self) -> bool:
+        """用系统默认程序打开当前链接；没有链接或打不开返回 False。"""
+        if not self._link:
+            return False
+        opened = bool(open_url(self._link))
+        if opened:
+            logger.info("打开气泡链接：%s", self._link)
+        else:
+            logger.warning("打开气泡链接失败：%s", self._link)
+        return opened
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt 命名
+        rect = self.link_rect()
+        self._link_pressed = rect is not None and rect.contains(event.position().toPoint())
+        if not self._link_pressed:
+            # 点在气泡别的地方什么也不做（气泡到点会自己淡出）
+            event.ignore()
+            return
+        event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        pressed, self._link_pressed = self._link_pressed, False
+        rect = self.link_rect()
+        if not pressed or rect is None or not rect.contains(event.position().toPoint()):
+            event.ignore()
+            return
+        self.open_link()
+        event.accept()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        rect = self.link_rect()
+        if rect is not None and rect.contains(event.position().toPoint()):
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            self.unsetCursor()

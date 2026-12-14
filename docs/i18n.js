@@ -133,7 +133,7 @@ window.SITE_I18N = (function () {
       'th.purpose': '作用',
       'th.detail': '細節',
       'api.say.purpose': '頭頂彈一句話',
-      'api.say.detail': '別名 <code>/</code>、<code>/bubble</code>；也接受純文字內容',
+      'api.say.detail': '別名 <code>/</code>、<code>/bubble</code>；也接受純文字內容；可以帶一行可點擊的連結',
       'api.action.purpose': '做個動作',
       'api.action.detail': '內容裡放 <code>action</code> 與可選的 <code>loop</code>',
       'api.getaction.purpose': '做動作（方便網址列 / webhook）',
@@ -150,9 +150,16 @@ window.SITE_I18N = (function () {
       'api.field.seconds': '停留秒數 1–120（也接受 <code>duration</code>）；不傳用設定頁的「駐留時長」',
       'api.field.color': '氣泡底色（也接受 <code>background</code> / <code>bg</code>）；不傳用設定的背景色',
       'api.field.opacity': '不透明度：<code>60</code> 或 <code>0.6</code> 都是 60%，範圍 30–100；不傳用設定的',
+      'api.field.type': '訊息類型：<code>text</code>（預設）或 <code>link</code>；寫了 <code>link</code> 就必須給下面那個連結',
+      'api.field.link': '連結位址（也接受 <code>link</code> / <code>href</code>）：只認 <code>http</code> / <code>https</code> / <code>mailto</code>，寫錯回 400',
+      'api.field.linkText': '連結列顯示的文字（也接受 <code>label</code>）；不傳就直接顯示連結',
       'api.say.note':
         '文字、顏色、不透明度都是「只對這一則生效」：下一則不傳就回到設定頁的預設樣式。\n' +
         '寵物被隱藏時訊息會被丟棄（只寫日誌），不會攢著等你回來一起彈。',
+      'api.say.linknote':
+        '連結訊息會在正文下面多一行帶底線的連結，點一下用系統瀏覽器開啟（只允許 http / https /\n' +
+        'mailto，其餘一律 400 <code>invalid link</code>）。為了讓那一行點得動，這則氣泡會暫時接管\n' +
+        '滑鼠——點別的位置什麼也不做；純文字訊息仍然完全滑鼠穿透。',
       'api.action.title': '<code>POST /action</code> · 讓它做個動作',
       'api.action.names':
         '動作：<code>idle</code>、<code>waving</code>、<code>jumping</code>、<code>running</code>、\n' +
@@ -379,7 +386,7 @@ window.SITE_I18N = (function () {
       'th.purpose': 'What it does',
       'th.detail': 'Details',
       'api.say.purpose': 'Pops a line above the pet',
-      'api.say.detail': 'Aliases <code>/</code> and <code>/bubble</code>; plain-text bodies work too',
+      'api.say.detail': 'Aliases <code>/</code> and <code>/bubble</code>; plain-text bodies work too; can carry one clickable link',
       'api.action.purpose': 'Performs an action',
       'api.action.detail': 'Body carries <code>action</code> and optional <code>loop</code>',
       'api.getaction.purpose': 'Performs an action (handy for address bars / webhooks)',
@@ -397,10 +404,18 @@ window.SITE_I18N = (function () {
       'api.field.seconds': 'Seconds on screen, 1–120 (also <code>duration</code>); defaults to the settings value',
       'api.field.color': 'Bubble background (also <code>background</code> / <code>bg</code>); defaults to the settings value',
       'api.field.opacity': 'Opacity: <code>60</code> or <code>0.6</code> both mean 60%, range 30–100; defaults to the settings value',
+      'api.field.type': 'Message type: <code>text</code> (default) or <code>link</code>; <code>link</code> requires the URL below',
+      'api.field.link': 'Link target (also <code>link</code> / <code>href</code>): only <code>http</code> / <code>https</code> / <code>mailto</code>, anything else returns 400',
+      'api.field.linkText': 'Text shown on the link line (also <code>label</code>); defaults to the URL itself',
       'api.say.note':
         'Text, colour and opacity apply to that one bubble only: the next message without them goes\n' +
         'back to the settings defaults. While the pet is hidden messages are dropped (logged only) —\n' +
         'they are not queued up for later.',
+      'api.say.linknote':
+        'A link message adds an underlined line below the text; clicking it opens the system browser (only\n' +
+        'http / https / mailto, anything else is a 400 <code>invalid link</code>). So that the line is clickable\n' +
+        'this bubble briefly takes the mouse — clicking elsewhere does nothing; plain text messages stay fully\n' +
+        'click-through.',
       'api.action.title': '<code>POST /action</code> · make it strike a pose',
       'api.action.names':
         'Actions: <code>idle</code>, <code>waving</code>, <code>jumping</code>, <code>running</code>,\n' +
@@ -627,7 +642,7 @@ window.SITE_I18N = (function () {
       'th.purpose': '役割',
       'th.detail': '詳細',
       'api.say.purpose': '頭上に一言出す',
-      'api.say.detail': '別名 <code>/</code>、<code>/bubble</code>。プレーンテキストの body も可',
+      'api.say.detail': '別名 <code>/</code>、<code>/bubble</code>。プレーンテキストの body も可、クリックできるリンクを 1 行付けられます',
       'api.action.purpose': '動作をさせる',
       'api.action.detail': 'body に <code>action</code> と任意の <code>loop</code>',
       'api.getaction.purpose': '動作をさせる（アドレスバー / webhook 向け）',
@@ -645,10 +660,18 @@ window.SITE_I18N = (function () {
       'api.field.seconds': '表示秒数 1–120（<code>duration</code> も可）。省略時は設定画面の「表示時間」',
       'api.field.color': '吹き出しの背景色（<code>background</code> / <code>bg</code> も可）。省略時は設定値',
       'api.field.opacity': '不透明度：<code>60</code> も <code>0.6</code> も 60%、範囲 30–100。省略時は設定値',
+      'api.field.type': 'メッセージ種別：<code>text</code>（既定）または <code>link</code>。 <code>link</code> なら下の URL が必須',
+      'api.field.link': 'リンク先（<code>link</code> / <code>href</code> も可）：<code>http</code> / <code>https</code> / <code>mailto</code> のみ、それ以外は 400',
+      'api.field.linkText': 'リンク行に出す文字（<code>label</code> も可）。省略すると URL をそのまま表示',
       'api.say.note':
         'テキスト・色・不透明度は「その 1 回だけ」有効です。次のメッセージで指定しなければ設定画面の\n' +
         '既定値に戻ります。ペットが非表示のときのメッセージは破棄され（ログのみ）、\n' +
         'あとでまとめて出ることはありません。',
+      'api.say.linknote':
+        'リンク付きメッセージでは本文の下に下線付きのリンク行が増え、クリックで既定のブラウザが開きます\n' +
+        '（<code>http</code> / <code>https</code> / <code>mailto</code> のみ、それ以外は 400 <code>invalid link</code>）。\n' +
+        'その行を押せるようにするため、この吹き出しは一時的にマウスを掴みます（他の場所をクリックしても何も\n' +
+        '起きません）。通常のテキストメッセージは今まで通り完全にマウス透過です。',
       'api.action.title': '<code>POST /action</code> · 動作をさせる',
       'api.action.names':
         '動作：<code>idle</code>、<code>waving</code>、<code>jumping</code>、<code>running</code>、\n' +
@@ -876,7 +899,7 @@ window.SITE_I18N = (function () {
       'th.purpose': 'Para qué sirve',
       'th.detail': 'Detalles',
       'api.say.purpose': 'Muestra una frase sobre la mascota',
-      'api.say.detail': 'Alias <code>/</code> y <code>/bubble</code>; también acepta texto plano',
+      'api.say.detail': 'Alias <code>/</code> y <code>/bubble</code>; también acepta texto plano; puede llevar un enlace pulsable',
       'api.action.purpose': 'Ejecuta una acción',
       'api.action.detail': 'El cuerpo lleva <code>action</code> y, opcionalmente, <code>loop</code>',
       'api.getaction.purpose': 'Ejecuta una acción (cómodo para la barra de direcciones o webhooks)',
@@ -894,10 +917,18 @@ window.SITE_I18N = (function () {
       'api.field.seconds': 'Segundos en pantalla, 1–120 (también <code>duration</code>); por defecto, lo de los ajustes',
       'api.field.color': 'Fondo de la burbuja (también <code>background</code> / <code>bg</code>); por defecto, lo de los ajustes',
       'api.field.opacity': 'Opacidad: <code>60</code> o <code>0.6</code> significan 60%, rango 30–100; por defecto, lo de los ajustes',
+      'api.field.type': 'Tipo de mensaje: <code>text</code> (por defecto) o <code>link</code>; <code>link</code> exige la URL de abajo',
+      'api.field.link': 'Destino del enlace (también <code>link</code> / <code>href</code>): solo <code>http</code> / <code>https</code> / <code>mailto</code>, el resto devuelve 400',
+      'api.field.linkText': 'Texto de la línea del enlace (también <code>label</code>); por defecto, la propia URL',
       'api.say.note':
         'Texto, color y opacidad valen solo para esa burbuja: el siguiente mensaje sin ellos vuelve a los\n' +
         'valores de los ajustes. Si la mascota está oculta, los mensajes se descartan (solo se registran),\n' +
         'no se acumulan para mostrarlos luego.',
+      'api.say.linknote':
+        'Un mensaje con enlace añade una línea subrayada bajo el texto; al pulsarla se abre el navegador del\n' +
+        'sistema (solo http / https / mailto, el resto es un 400 <code>invalid link</code>). Para que esa línea se\n' +
+        'pueda pulsar, esta burbuja toma el ratón un momento: pulsar en otro sitio no hace nada; los mensajes de\n' +
+        'texto siguen siendo totalmente transparentes al ratón.',
       'api.action.title': '<code>POST /action</code> · haz que actúe',
       'api.action.names':
         'Acciones: <code>idle</code>, <code>waving</code>, <code>jumping</code>, <code>running</code>,\n' +

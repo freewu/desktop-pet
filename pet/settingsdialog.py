@@ -994,7 +994,9 @@ class SettingsDialog(QDialog):
         style_row.addStretch(1)
         bubble_layout.addLayout(style_row)
 
-        bubble_hint = QLabel(tr("气泡在宠物正上方，不抢焦点也不挡鼠标；宠物走动时会跟着走。"))
+        bubble_hint = QLabel(
+            tr("气泡在宠物正上方，不抢焦点也不挡鼠标（带链接的消息除外，那一行能点）；宠物走动时会跟着走。")
+        )
         bubble_hint.setObjectName("hint")
         bubble_hint.setWordWrap(True)
         bubble_layout.addWidget(bubble_hint)
@@ -1115,7 +1117,7 @@ class SettingsDialog(QDialog):
             f'-H "X-Access-Token: {token}" '
             f'-H "Content-Type: application/json" '
             f'-d \'{{"text": "构建完成 ✅", "seconds": {self.bubble_seconds.value()}}}\'\n'
-            f'# 让宠物做动作的命令在下面「动作」里，跟着选中的动作一起生成'
+            f'# 带链接：{{"type": "link", "url": "https://…", "link_text": "查看日志"}}'
         )
         self._refresh_action_hint()
 

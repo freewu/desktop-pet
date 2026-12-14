@@ -134,7 +134,7 @@ MESSAGES: dict[str, str] = {
     "桌面宠物 v{version}": "Mascota de escritorio v{version}",
     "桌面宠物 · 设置": "Mascota de escritorio · Ajustes",
     "正在下载宠物…": "Descargando la mascota…",
-    "气泡在宠物正上方，不抢焦点也不挡鼠标；宠物走动时会跟着走。": "La burbuja aparece justo encima de la mascota, no roba el foco ni bloquea el ratón y la sigue cuando se mueve.",
+    "气泡在宠物正上方，不抢焦点也不挡鼠标（带链接的消息除外，那一行能点）；宠物走动时会跟着走。": "La burbuja aparece justo encima de la mascota, no roba el foco ni bloquea el ratón (salvo en los mensajes con enlace: esa línea se puede pulsar) y la sigue cuando se mueve.",
     "气泡背景色": "Fondo de la burbuja",
     "注视（右半圈）": "Mirar (media vuelta derecha)",
     "注视（左半圈）": "Mirar (media vuelta izquierda)",

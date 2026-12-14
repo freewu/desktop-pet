@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-297%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-308%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -213,7 +213,7 @@ mypet/
 
 | 介面 | 用途 |
 | --- | --- |
-| `POST /say`（別名 `/`、`/bubble`） | 彈一則氣泡。欄位：`text`（也接受 `message` / `msg` / `say`），可選 `seconds`、`color` / `background` / `bg`、`opacity` / `alpha` |
+| `POST /say`（別名 `/`、`/bubble`） | 彈一則氣泡。欄位：`text`（也接受 `message` / `msg` / `say`），可選 `seconds`、`color` / `background` / `bg`、`opacity` / `alpha`，以及生成可點連結列的 `type` / `url` / `link_text` |
 | `POST /action` · `GET /action?action=…&loop=1` | 做一個動作。欄位：`action`（也接受 `cmd` / `command` / `do` / `state`），可選 `loop` |
 | `GET /health` | 版本、可用介面與動作名稱，不需要 token |
 
@@ -228,6 +228,11 @@ curl -X POST http://127.0.0.1:8765/say \
      -H "X-Access-Token: <token>" -H "Content-Type: application/json" \
      -d '{"text": "下載完成，共 128 個檔案", "seconds": 8, "color": "#1E90FF", "opacity": 60}'
 
+# 連結訊息：正文下面多一行可點的連結，點一下用瀏覽器打開
+curl -X POST http://127.0.0.1:8765/say \
+     -H "X-Access-Token: <token>" -H "Content-Type: application/json" \
+     -d '{"type": "link", "text": "建置 #42 失敗了", "url": "https://ci.example.com/42", "link_text": "查看日誌"}'
+
 # 一直循環，直到下一次動作或點一下寵物
 curl -X POST http://127.0.0.1:8765/action \
      -H "Content-Type: application/json" \
@@ -238,9 +243,12 @@ curl -X POST http://127.0.0.1:8765/action \
 - 可選 token：請求標頭帶 `X-Access-Token: <token>` 或 `Authorization: Bearer <token>`。
 - 請求內容 ≤ 8 KB，文字 ≤ 500 字（超出截斷並附加 `…`）；`opacity` 支援百分比（`60`）
   與小數（`0.6`）；`color` / `opacity` 只對這一則氣泡生效。
+- 連結訊息（`{"type": "link", "url": …}`，`link_text` 可選）在正文下面多一行可點的連結，
+  只認 `http` / `https` / `mailto`（其餘回 `400 invalid link`）。為了讓那一行點得動，
+  這則氣泡會暫時接管滑鼠——點別的位置什麼也不做；純文字訊息仍然完全滑鼠穿透。
 - 動作名稱支援別名、大小寫與 `_`→`-` 正規化，也認中文（`look_a`、`wave`、`揮手`）。
   目前圖集沒有的動作（v1 寵物沒有 `look-a`）仍回 `200`，只寫一行日誌。
-- 狀態碼：`200` 成功 · `400` 文字為空 / 顏色不合法 / 動作不認識 / JSON 不合法 ·
+- 狀態碼：`200` 成功 · `400` 文字為空 / 顏色不合法 / 連結不合法 / 動作不認識 / JSON 不合法 ·
   `401` token 不對或沒帶 · `404` 路徑不對 · `413` 請求內容過大。
 
 完整參考（動作別名表、全部欄位、回應內容、Bash / PowerShell / Python / Node 現成腳本）
