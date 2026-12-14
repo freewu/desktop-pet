@@ -556,7 +556,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发布
+### 0.8.1（气泡链接消息 + 命令下拉 + 全套配色 + README 三语言）
 
 - **托盘菜单 / 宠物右键菜单上色**：新增 `pet/theme.py` —— `MENU_STYLE`（深底圆角、
   选中行淡蓝底，跟设置页同一套色）与 `menu_icon()`（18×18 彩色圆角方块 + 深色字形，
@@ -566,19 +566,19 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - 宠物右键菜单拆出 `PetApplication._build_pet_menu()`（方便直接拿菜单做断言，不用真的
   popup），「隐藏 / 显示宠物」的文字与图标跟窗口可见性一致（原来永远写“隐藏宠物”）。
 - 测试：`tests/test_ui.py` 新增 3 项（九个图标互不相同 / 宠物菜单样式与图标 / 托盘的
-  语言项只有一个勾且图标不同于其他），全量 314 项。
+  语言项只有一个勾且图标不同于其他）。
 
 - **信息页链接改用主题浅蓝**：QLabel 里的 `<a>` 不吃 QSS，默认画成 `#0000ff`，在深色底上
   刺眼；新增 `settingsdialog.LINK_COLOR`（`#6aa2ff`）与 `_link(url, text)` 拼内联样式，
   项目地址 / Issue / 下载 / 作者邮箱四处链接统一；`primary` 补了 pressed 态。
-  测试：`tests/test_ui.py` 新增 1 项（四个链接都带主题色、无 `#0000ff`），全量 311 项。
+  测试：`tests/test_ui.py` 新增 1 项（四个链接都带主题色、无 `#0000ff`）。
 
 - **设置页按钮加颜色**：「动手做点什么」的按钮（`导入…`、`随机生成`、`预览气泡`、
   `让它做这个动作`）改成淡蓝 accent 底 + 蓝字，工具按钮（刷新 / 导出 / 复制 / 恢复默认 /
   打开目录 / 取消）保持中性灰，主操作的实心蓝（确定 / 从链接导入 / 反馈问题）不变；
   所有按钮补了 hover 描边高亮与 pressed 态，大小滑块两侧的 `−` / `+` 悬停时变蓝。
   五张设置页截图重拍（连跑两次 md5 一致）。
-- 测试：`tests/test_ui.py` 新增 1 项（accent / 中性 / primary 三类按钮不串），全量 310 项。
+- 测试：`tests/test_ui.py` 新增 1 项（accent / 中性 / primary 三类按钮不串）。
 
 - 设置页「交互」的**命令提示改成下拉（select）**：新增 `command_combo`（分类定义在
   `settingsdialog.COMMAND_EXAMPLES`）——「说一句话（文本）」/「说一句话（链接）」/
@@ -605,7 +605,6 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - 测试：`tests/test_bridge.py` 新增 5 项（链接消息 / 不写 type / 只给网址 / 只给链接 /
   四种非法链接），`tests/test_bubble.py` 新增 6 项（链接行位置 / 默认文字 / 只有链接 /
   非法链接回落 / 点击打开与点正文不开 / 回到穿透）。
-- 版本号不变（未发版）。
 
 - **README 重写为三语言**：`README.md` 改成英文版（仓库默认门面），新增 `README.zh-CN.md`
   与 `README.zh-TW.md`；三份结构、章节、表格完全对应，顶部一行语言互切。
@@ -618,7 +617,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   那一段早就不存在了），正文按「特性 / 截图 / 下载 / 从源码跑 / 交互 / 图集与导入 /
   本地接口 / 五语言 / 配置与日志 / 目录结构 / 开发命令 / 打包发布 / FAQ / 许可」重排；
   接口细节（动作别名表、四种语言的现成脚本）不再在 README 里抄一遍，改为链到官网 `#api`。
-- 版本号不变（未发版）。
+- 官网 `#api` 补了链接消息字段表（`type` / `url` / `link_text`）与说明；
+  官网 hero / footer / `/health` 示例、README 的版本号一同步到 `v0.8.1`，
+  设置页按钮上色后五张设置页截图重拍（连跑两次 md5 一致）。
+- 测试：气泡链接 6 项、本地接口 5 项、命令下拉 1 项、按钮配色 1 项、
+  信息页链接 1 项、菜单图标 3 项，全量 314 项。
 
 ### 0.8.0（五语言界面 + 官网 i18n + 托盘切语言）
 
