@@ -250,6 +250,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     蓝字 `#c3d8ff` + 半透蓝描边，hover 加浓、pressed 再深一档；
   - 工具按钮（刷新 / 导出 / 复制 / 恢复默认 / 打开目录 / 取消）保持中性灰 `#2c3543`，
     **不要满屏涂蓝**，否则主次分不开。
+  - 信息页的链接色不归 QSS 管（QLabel 的 `<a>` 默认画成 `#0000ff`，深色底上刺眼），
+    所以用 `settingsdialog._link(url, text)` 拼内联 `style="color:{LINK_COLOR}"`（`#6aa2ff`）；
+    新加链接一律走它，别手写裸 `<a href>`。
 - **交互页套了 `QScrollArea`**（`widgetResizable`，横向滚动条关闭）：内容比一屏高时出纵向
   滚动条，宁滚不裁控件；设置页最小尺寸已调到 **900×720**，默认尺寸下刚好不出现滚动条。
   往这个页面加控件后要重新量一次（对比 `viewport()` 与内容 `size()`，再看
@@ -541,6 +544,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ## 8. 变更记录
 
 ### 未发布
+
+- **信息页链接改用主题浅蓝**：QLabel 里的 `<a>` 不吃 QSS，默认画成 `#0000ff`，在深色底上
+  刺眼；新增 `settingsdialog.LINK_COLOR`（`#6aa2ff`）与 `_link(url, text)` 拼内联样式，
+  项目地址 / Issue / 下载 / 作者邮箱四处链接统一；`primary` 补了 pressed 态。
+  测试：`tests/test_ui.py` 新增 1 项（四个链接都带主题色、无 `#0000ff`），全量 311 项。
 
 - **设置页按钮加颜色**：「动手做点什么」的按钮（`导入…`、`随机生成`、`预览气泡`、
   `让它做这个动作`）改成淡蓝 accent 底 + 蓝字，工具按钮（刷新 / 导出 / 复制 / 恢复默认 /

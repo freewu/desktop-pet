@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from PySide6.QtWidgets import QLabel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -1024,6 +1025,26 @@ def test_primary_action_buttons_are_accent_coloured(controller):
     assert dialog.export_button.objectName() == ""
     assert dialog.refresh_button.objectName() == ""
     assert dialog.ok_button.objectName() == "primary"
+
+
+def test_info_links_use_theme_colour(controller):
+    """信息页的链接不能是 QLabel 默认的 `#0000ff`（深色底上刺眼），要用主题浅蓝。"""
+    from pet.settingsdialog import LINK_COLOR
+
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.tabs.setCurrentIndex(4)
+
+    page = dialog.tabs.currentWidget()
+    links = [
+        label.text()
+        for label in page.findChildren(QLabel)
+        if 'href="' in label.text()
+    ]
+    assert len(links) == 4  # 项目地址 / Issue / 下载 / 作者邮箱
+    for text in links:
+        assert f"color:{LINK_COLOR}" in text
+        assert "#0000ff" not in text
 
 
 def test_action_picker_rebuilds_when_switching_pet(controller, tmp_path):

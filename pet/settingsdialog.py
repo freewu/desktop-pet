@@ -115,6 +115,17 @@ COMMAND_EXAMPLES: tuple[tuple[str, str], ...] = (
 
 logger = get_logger("settings")
 
+#: 信息页里链接的颜色：QLabel 的链接色不归 QSS 管（默认是刺眼的 `#0000ff`），只能内联写死。
+LINK_COLOR = "#6aa2ff"
+
+
+def _link(url: str, text: str = "") -> str:
+    """深色主题下可读的链接 HTML；``text`` 不给就显示地址本身。"""
+    label = text or url
+    return (
+        f'<a href="{url}" style="color:{LINK_COLOR}; text-decoration:none">{label}</a>'
+    )
+
 STYLE = """
 QDialog { background: #1e2228; }
 QWidget { color: #e6e9ef; font-size: 13px; }
@@ -227,6 +238,7 @@ QGroupBox::title {
 }
 QPushButton#primary { background: #3d7cf4; border-color: #3d7cf4; color: #ffffff; font-weight: 600; }
 QPushButton#primary:hover { background: #4b88ff; }
+QPushButton#primary:pressed { background: #3670dd; }
 QCheckBox { spacing: 8px; }
 QSlider::groove:horizontal { height: 4px; background: #3a4453; border-radius: 2px; }
 QSlider::handle:horizontal {
@@ -1297,13 +1309,13 @@ class SettingsDialog(QDialog):
             grid.addWidget(value_label, row, 1)
             return value_label
 
-        add_row(0, tr("项目地址"), f'<a href="{PROJECT_URL}">{PROJECT_URL}</a>')
-        add_row(1, tr("提交 Issue"), f'<a href="{ISSUES_URL}">{ISSUES_URL}</a>')
-        add_row(2, tr("下载最新版"), f'<a href="{RELEASES_URL}">{RELEASES_URL}</a>')
+        add_row(0, tr("项目地址"), _link(PROJECT_URL))
+        add_row(1, tr("提交 Issue"), _link(ISSUES_URL))
+        add_row(2, tr("下载最新版"), _link(RELEASES_URL))
         add_row(
             3,
             tr("开发者"),
-            f'{AUTHOR} &lt;<a href="mailto:{AUTHOR_EMAIL}">{AUTHOR_EMAIL}</a>&gt;',
+            f"{AUTHOR} &lt;{_link(f'mailto:{AUTHOR_EMAIL}', AUTHOR_EMAIL)}&gt;",
         )
         add_row(4, tr("开源协议"), f"{LICENSE_NAME} License")
         add_row(5, tr("日志文件"), f'<span style="color:#8b95a5">{log_file().as_posix()}</span>')
