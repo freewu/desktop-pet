@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-311%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-314%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -307,6 +307,7 @@ pet/
   favicons.py           網站 favicon 抓取與快取（市集分頁）
   logs.py               按日誌檔、例外鉤子與 Qt 訊息處理
   i18n.py               tr() / 語言偵測與切換
+  theme.py              深色選單樣式與自繪的彩色選單圖示
   locales/              zh_TW / en / ja / es 譯文（簡體中文即原文）
   importers/            連結匯入外掛，一個網站一個模組
 scripts/

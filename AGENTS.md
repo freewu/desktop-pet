@@ -53,6 +53,7 @@ pet/
   bubble.py             宠物头顶的卡通对话气泡（自绘 + 自动淡出 + 鼠标穿透）
   favicons.py           站点 favicon 抓取与缓存（市场 tab 用）
   i18n.py               界面文案翻译：tr() / 语言检测与切换 / 语言表
+  theme.py              菜单深色样式（MENU_STYLE）与自绘彩色菜单图标（menu_icon）
   locales/              五套译文模块：zh_TW.py / en.py / ja.py / es.py（简体中文即原文）
 docs/                  官网（GitHub Pages，纯静态、无外部依赖）
   index.html           首页：特性 / 截图 / 下载 / 本地接口 / 常见问题
@@ -231,6 +232,18 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     深色底按亮度自动切浅色文字；设置页调色时发 `bubbleStylePreview` 实时生效，
     取消 / 关闭设置页由 `_apply_bubble_style()` 按配置回滚。
   - 宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
+- **托盘菜单 / 宠物右键菜单**（`pet/theme.py`）：两边的 QMenu 都套 `MENU_STYLE`（深底 +
+  圆角 + 选中行淡蓝底，和设置页同一个色系）。
+  - **勾选状态用图标表达**：QSS 下的原生勾选框经常根本画不出来（实测 Fusion 与
+    windowsvista 都不画），所以 `MENU_STYLE` 把 `QMenu::indicator` 收成 0×0，
+    “当前宠物 / 当前语言”改用 `menu_icon("check")`（蓝底对勾），其余用
+    `menu_icon("dot", dot_color(名字))` 彩色圆点 —— 菜单里一列图标天然带颜色，
+    也顺手把“哪个是当前项”说清楚了。
+  - **图标全部 QPainter 现画**（`menu_icon(kind, color=None)`，18×18：彩色圆角方块 +
+    深色字形，字形有 `eye` / `eye-off` / `gear` / `target` / `power` / `paw` / `globe` /
+    `check` / `dot`）。**不要用 emoji**：offscreen 平台没有字形，会画成方框，也测不了。
+  - 宠物菜单的“隐藏 / 显示宠物”按 `window.isVisible()` 选文字和图标（eye / eye-off）。
+  - macOS 的托盘菜单是原生菜单，QSS 会被忽略（只是跟随系统外观），功能不受影响。
 - **设置页「交互 → 动作」**（`actionPreviewed(str, bool)` → `PetApplication._on_action_previewed`
   → `PetWindow.perform_action`）：下拉只列**当前宠物图集里有的**动作（所以 v1 宠物看不到
   `look-a` / `look-b`），可勾「循环」；点按钮立刻让桌面上的宠物做一次，不写配置。
@@ -544,6 +557,16 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ## 8. 变更记录
 
 ### 未发布
+
+- **托盘菜单 / 宠物右键菜单上色**：新增 `pet/theme.py` —— `MENU_STYLE`（深底圆角、
+  选中行淡蓝底，跟设置页同一套色）与 `menu_icon()`（18×18 彩色圆角方块 + 深色字形，
+  全部 QPainter 现画，不依赖图片 / emoji）。托盘与宠物右键菜单的每一项都挂上图标
+  （隐藏 / 显示、切换宠物、设置、重置位置、界面语言、退出），宠物与语言条目用彩色圆点，
+  **当前项换成蓝底对勾**（QSS 下原生勾选框靠不住，`QMenu::indicator` 直接收成 0×0）。
+- 宠物右键菜单拆出 `PetApplication._build_pet_menu()`（方便直接拿菜单做断言，不用真的
+  popup），「隐藏 / 显示宠物」的文字与图标跟窗口可见性一致（原来永远写“隐藏宠物”）。
+- 测试：`tests/test_ui.py` 新增 3 项（九个图标互不相同 / 宠物菜单样式与图标 / 托盘的
+  语言项只有一个勾且图标不同于其他），全量 314 项。
 
 - **信息页链接改用主题浅蓝**：QLabel 里的 `<a>` 不吃 QSS，默认画成 `#0000ff`，在深色底上
   刺眼；新增 `settingsdialog.LINK_COLOR`（`#6aa2ff`）与 `_link(url, text)` 拼内联样式，

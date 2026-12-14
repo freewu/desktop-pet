@@ -1238,3 +1238,76 @@ def test_tray_language_switch_syncs_open_settings_dialog(controller):
     back = controller.settings.copy()
     back.language = "zh_CN"
     controller.apply_settings(back)
+
+
+def _icon_bytes(icon) -> bytes:
+    """把 QIcon 画成 18×18 的图，取原始字节（用来比较两个图标是否不同）。"""
+    image = icon.pixmap(18, 18).toImage()
+    return bytes(image.constBits())
+
+
+def test_menu_icons_are_coloured_and_distinct():
+    """每个菜单图标都有彩色底 + 字形，而且各字形互不相同。"""
+    from pet.theme import ICON_COLORS, menu_icon
+
+    shas = {}
+    for kind in ICON_COLORS:
+        icon = menu_icon(kind)
+        assert icon.isNull() is False
+        image = icon.pixmap(18, 18).toImage()
+        colors = {
+            image.pixelColor(x, y).name()
+            for y in range(image.height())
+            for x in range(image.width())
+        }
+        # 彩色底 + 深色字形（+ 抗锯齿过渡色），只有底色说明字形没画出来
+        assert len(colors) > 3, kind
+        shas[kind] = _icon_bytes(icon)
+    assert len(set(shas.values())) == len(shas)  # 没有两张图是一样的
+
+
+def test_pet_menu_is_styled_with_coloured_icons(controller):
+    """宠物右键菜单：深色菜单样式 + 每项都有图标，当前宠物是蓝色对勾。"""
+    menu = controller._build_pet_menu()
+    assert "QMenu" in menu.styleSheet()
+
+    pets_menu = next(action.menu() for action in menu.actions() if action.menu())
+    assert pets_menu.icon().isNull() is False
+
+    items = [action for action in pets_menu.actions() if action.isCheckable()]
+    assert items
+    assert all(action.icon().isNull() is False for action in items)
+    checked = [action for action in items if action.isChecked()]
+    assert len(checked) == 1
+    others = {_icon_bytes(a.icon()) for a in items if not a.isChecked()}
+    assert _icon_bytes(checked[0].icon()) not in others
+
+    labels = [action.text() for action in menu.actions() if action.text()]
+    assert "设置…" in labels
+    assert "退出" in labels
+    for action in menu.actions():
+        if action.text() and not action.menu():
+            assert action.icon().isNull() is False, action.text()
+    menu.close()
+
+
+def test_tray_menu_is_styled_with_coloured_icons(controller):
+    """托盘菜单也套同一套深色样式，条目都有图标；勾选状态用图标表达。"""
+    from pet.theme import MENU_STYLE
+
+    tray = controller.tray
+    assert tray._menu.styleSheet() == MENU_STYLE
+    for action in tray._menu.actions():
+        if not action.text() or action.text().startswith("桌面宠物"):
+            continue  # 分隔符和版本号不挂图标
+        assert action.icon().isNull() is False, action.text()
+
+    actions = _language_actions(tray)
+    assert all(action.icon().isNull() is False for action in actions)
+    checked = [action for action in actions if action.isChecked()]
+    assert len(checked) == 1
+    assert _icon_bytes(checked[0].icon()) not in {
+        _icon_bytes(a.icon()) for a in actions if not a.isChecked()
+    }
+    # 原生勾选框在 QSS 下不画，收掉宽度避免有的平台又冒出一个勾
+    assert "QMenu::indicator" in MENU_STYLE

@@ -15,6 +15,7 @@ from .logs import get_logger
 from .package import PetEntry, PetPackage
 from .petwindow import PetWindow
 from .settingsdialog import SettingsDialog
+from .theme import MENU_STYLE, dot_color, menu_icon
 from .tray import PetTray
 
 logger = get_logger("app")
@@ -421,29 +422,44 @@ class PetApplication(QObject):
         self.settings.save()
 
     def _show_pet_menu(self, global_pos: QPoint) -> None:
+        menu = self._build_pet_menu()
+        menu.popup(global_pos)
+
+    def _build_pet_menu(self) -> QMenu:
+        """宠物头顶的右键菜单：和托盘同一套深色样式 + 彩色图标。"""
         menu = QMenu(self.window)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        menu.setStyleSheet(MENU_STYLE)
 
         pets_menu = menu.addMenu(tr("切换宠物"))
+        pets_menu.setIcon(menu_icon("paw"))
         group = QActionGroup(pets_menu)
         group.setExclusive(True)
         for entry in self.library.all_entries():
             action = QAction(entry.name, pets_menu)
             action.setCheckable(True)
             action.setChecked(entry.id == self.current_pet_id)
+            action.setIcon(
+                menu_icon("check") if entry.id == self.current_pet_id
+                else menu_icon("dot", dot_color(entry.id))
+            )
             action.triggered.connect(lambda _checked=False, pid=entry.id: self._switch_from_menu(pid))
             group.addAction(action)
             pets_menu.addAction(action)
 
         menu.addSeparator()
         settings_action = menu.addAction(tr("设置…"))
+        settings_action.setIcon(menu_icon("gear"))
         settings_action.triggered.connect(self.open_settings)
-        hide_action = menu.addAction(tr("隐藏宠物"))
+        visible = self.window.isVisible()
+        hide_action = menu.addAction(tr("隐藏宠物") if visible else tr("显示宠物"))
+        hide_action.setIcon(menu_icon("eye" if visible else "eye-off"))
         hide_action.triggered.connect(self.toggle_pet_visibility)
         menu.addSeparator()
         quit_action = menu.addAction(tr("退出"))
+        quit_action.setIcon(menu_icon("power"))
         quit_action.triggered.connect(self.quit)
-        menu.popup(global_pos)
+        return menu
 
     def _switch_from_menu(self, pet_id: str) -> None:
         switched = self.switch_pet(pet_id, notify_errors=True)

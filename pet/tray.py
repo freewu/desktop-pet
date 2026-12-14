@@ -11,6 +11,7 @@ from .i18n import AUTO_CODE, LANGUAGES, language_name, system_language, tr
 from .library import PetLibrary
 from .package import PetPackage
 from .resources import app_icon
+from .theme import MENU_STYLE, dot_color, menu_icon
 
 
 class PetTray(QObject):
@@ -33,20 +34,26 @@ class PetTray(QObject):
         self._tray.activated.connect(self._on_activated)
 
         self._menu = QMenu()
+        self._menu.setStyleSheet(MENU_STYLE)
         self._visible_action = self._menu.addAction(tr("隐藏宠物"))
+        self._visible_action.setIcon(menu_icon("eye"))
         self._visible_action.triggered.connect(self.toggleRequested.emit)
 
         self._pets_menu = self._menu.addMenu(tr("切换宠物"))
+        self._pets_menu.setIcon(menu_icon("paw"))
         self._menu.addSeparator()
 
         self._settings_action = self._menu.addAction(tr("设置…"))
+        self._settings_action.setIcon(menu_icon("gear"))
         self._settings_action.triggered.connect(self.settingsRequested.emit)
 
         self._reset_action = self._menu.addAction(tr("重置宠物位置"))
+        self._reset_action.setIcon(menu_icon("target"))
         self._reset_action.triggered.connect(self.resetPositionRequested.emit)
 
         # 语言：托盘里直接切，不用打开设置页（选项全是母语名，本身不用翻译）
         self._language_menu = self._menu.addMenu(tr("界面语言"))
+        self._language_menu.setIcon(menu_icon("globe"))
         self._language_group = QActionGroup(self._language_menu)
         self._language_group.setExclusive(True)
         self._language_group.triggered.connect(self._on_language_action)
@@ -55,6 +62,7 @@ class PetTray(QObject):
 
         self._menu.addSeparator()
         self._quit_action = self._menu.addAction(tr("退出"))
+        self._quit_action.setIcon(menu_icon("power"))
         self._quit_action.triggered.connect(self.quitRequested.emit)
 
         self._menu.addSeparator()
@@ -103,6 +111,7 @@ class PetTray(QObject):
     def set_pet_visible(self, visible: bool) -> None:
         self._text_visible = visible
         self._visible_action.setText(tr("隐藏宠物") if visible else tr("显示宠物"))
+        self._visible_action.setIcon(menu_icon("eye" if visible else "eye-off"))
 
     # -- 语言 ---------------------------------------------------------
     def set_language(self, code: str) -> None:
@@ -123,7 +132,12 @@ class PetTray(QObject):
             action = QAction(label, self._language_menu)
             action.setCheckable(True)
             action.setData(code)
-            action.setChecked(code == self._language_code)
+            selected = code == self._language_code
+            action.setChecked(selected)
+            # 选中的那门打勾（QSS 下原生勾选框靠不住，用图标表达），其余给个色点
+            action.setIcon(
+                menu_icon("check") if selected else menu_icon("dot", dot_color(code))
+            )
             self._language_group.addAction(action)
             self._language_menu.addAction(action)
 
@@ -139,6 +153,7 @@ class PetTray(QObject):
         """语言切换后重刷菜单文字（宠物名不翻译，数量也不变，不用重建列表）。"""
         visible = getattr(self, "_text_visible", True)
         self._visible_action.setText(tr("隐藏宠物") if visible else tr("显示宠物"))
+        self._visible_action.setIcon(menu_icon("eye" if visible else "eye-off"))
         self._pets_menu.setTitle(tr("切换宠物"))
         self._settings_action.setText(tr("设置…"))
         self._reset_action.setText(tr("重置宠物位置"))
@@ -165,11 +180,16 @@ class PetTray(QObject):
             action.setCheckable(True)
             action.setData(entry.id)
             action.setChecked(entry.id == current_id)
+            action.setIcon(
+                menu_icon("check") if entry.id == current_id
+                else menu_icon("dot", dot_color(entry.id))
+            )
             self._pet_group.addAction(action)
             self._pets_menu.addAction(action)
         self._pets_menu.addSeparator()
         # 每次重建菜单都会新建这个动作，语言切换后靠 retranslate() 改文字
         self._more_action = self._pets_menu.addAction(tr("浏览全部宠物…"))
+        self._more_action.setIcon(menu_icon("gear"))
         self._more_action.triggered.connect(self.settingsRequested.emit)
 
     def _on_pet_action(self, action: QAction) -> None:
