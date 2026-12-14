@@ -485,6 +485,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - `v0.8.0` 实测：windows-x86_64 39.1 MB / macos-arm64 53.8 MB / linux-x86_64 68.7 MB，
   正文正确地取了上一个 tag `v0.7.0`（本机要 `git fetch --tags` 才有这个 tag，
   否则本地预览会退化成 `v0.6.0` 起点——CI 里 `fetch-tags: true` 不受影响）。
+- `v0.8.1` 实测：windows-x86_64 39.1 MB / macos-arm64 53.9 MB / linux-x86_64 68.7 MB，
+  三平台测试与打包全绿，正文取 `v0.8.0`..`v0.8.1` 共 8 个提交（跟本地
+  `python scripts/tasks.py release-notes` 预览一致）。
 - **发版取 tag 前先 `git fetch --tags`**：`previous_tag()` 只读本地 tag 列表，
   「已发布」判断也是这样，本机看不到新 tag 就会把上一版的内容也卷进正文。
 
