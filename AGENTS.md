@@ -242,6 +242,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   「说一句话（链接）」/「查健康状态」。下拉里选哪一条，`_refresh_bridge_hint()` 就**只**
   生成那一条 curl（端口 / token / 时长一变跟着变），不再把三条命令堆在一个 QLabel 里。
   测试断言的是 `itemData()` 顺序与「切分类只换一条 curl」，别断言 QLabel 里有几条 `curl`。
+- **按钮配色分两层**（`settingsdialog.STYLE`）：
+  - 主操作（`确定` / `从链接导入…` / `反馈问题…`）用 `objectName("primary")` —— 实心蓝
+    `#3d7cf4` + 白字，一个对话框只该有一两个；
+  - 「动手做点什么」的按钮（`导入…`（QToolButton）、`随机生成`、`预览气泡`、
+    `让它做这个动作`）用 `objectName("accent")` —— 淡蓝底 `rgba(61,124,244,0.20)` +
+    蓝字 `#c3d8ff` + 半透蓝描边，hover 加浓、pressed 再深一档；
+  - 工具按钮（刷新 / 导出 / 复制 / 恢复默认 / 打开目录 / 取消）保持中性灰 `#2c3543`，
+    **不要满屏涂蓝**，否则主次分不开。
 - **交互页套了 `QScrollArea`**（`widgetResizable`，横向滚动条关闭）：内容比一屏高时出纵向
   滚动条，宁滚不裁控件；设置页最小尺寸已调到 **900×720**，默认尺寸下刚好不出现滚动条。
   往这个页面加控件后要重新量一次（对比 `viewport()` 与内容 `size()`，再看
@@ -317,6 +325,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 7. 日志测试用 `DESKTOP_PET_LOG_DIR` 指到临时目录，**别让测试往仓库根目录写 `logs/`**；
    验证线程异常时直接调 `logs._make_thread_excepthook()` 返回的钩子，真起线程会让
    pytest 报 `PytestUnhandledThreadExceptionWarning`。
+8. **半透明底色要抓父窗口才看得到混色**：按钮（QSS `rgba(...)` 底）单独 `btn.grab()`
+   拿到的是**未混色**的颜色（看起来像实心 `#3d7cf4`），得 `dialog.grab()` 再按
+   `btn.mapTo(dialog, …)` 取像素，才是屏幕上真正的 `#283856`。断言配色就断言
+   `objectName()` / 样式表里有那条规则，别抓单控件的像素。
 8. 新增站点插件必须给 `parse()` / `fetch_remote()` 写**离线**用例（`fake_fetch` +
    假 JSON / 假 HTML），`test_import_sources.py` 已有四个站点的四组用例。
 9. 译文改动跑 `tests/test_i18n.py`（`just test -k i18n`）：它用 `importlib` 加载
@@ -529,6 +541,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ## 8. 变更记录
 
 ### 未发布
+
+- **设置页按钮加颜色**：「动手做点什么」的按钮（`导入…`、`随机生成`、`预览气泡`、
+  `让它做这个动作`）改成淡蓝 accent 底 + 蓝字，工具按钮（刷新 / 导出 / 复制 / 恢复默认 /
+  打开目录 / 取消）保持中性灰，主操作的实心蓝（确定 / 从链接导入 / 反馈问题）不变；
+  所有按钮补了 hover 描边高亮与 pressed 态，大小滑块两侧的 `−` / `+` 悬停时变蓝。
+  五张设置页截图重拍（连跑两次 md5 一致）。
+- 测试：`tests/test_ui.py` 新增 1 项（accent / 中性 / primary 三类按钮不串），全量 310 项。
 
 - 设置页「交互」的**命令提示改成下拉（select）**：新增 `command_combo`（分类定义在
   `settingsdialog.COMMAND_EXAMPLES`）——「说一句话（文本）」/「说一句话（链接）」/

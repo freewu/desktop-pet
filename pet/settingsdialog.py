@@ -139,10 +139,12 @@ QLabel#petName { font-size: 20px; font-weight: 600; }
 QLabel#petMeta { color: #8b95a5; }
 QLabel#petDesc { color: #b9c2d0; }
 QToolButton {
-    background: #2f3742; border: 1px solid #3d4653; border-radius: 8px;
+    background: #2c3543; border: 1px solid #3e4a5c; border-radius: 8px;
     padding: 6px 12px; color: #e6e9ef;
 }
-QToolButton:hover { background: #3a4453; }
+QToolButton:hover { background: #37475c; border-color: #4d5f78; }
+QToolButton:pressed { background: #263141; }
+QToolButton:disabled { color: #6b7280; background: #2a3038; border-color: #333a44; }
 QToolButton::menu-indicator { image: none; }
 QMenu {
     background: #262b33; border: 1px solid #333a44; border-radius: 8px;
@@ -151,17 +153,48 @@ QMenu {
 QMenu::item { padding: 6px 18px; border-radius: 6px; }
 QMenu::item:selected { background: #3a4453; }
 QPushButton {
-    background: #2f3742; border: 1px solid #3d4653; border-radius: 8px;
+    background: #2c3543; border: 1px solid #3e4a5c; border-radius: 8px;
     padding: 6px 14px; color: #e6e9ef;
 }
-QPushButton:hover { background: #3a4453; }
-QPushButton:disabled { color: #6b7280; }
+QPushButton:hover { background: #37475c; border-color: #4d5f78; }
+QPushButton:pressed { background: #263141; }
+QPushButton:disabled { color: #6b7280; background: #2a3038; border-color: #333a44; }
+/* 「动手做点什么」的按钮：淡蓝底 + 蓝字，和「确定」同一个色系但不抢主色 */
+QPushButton#accent {
+    background: rgba(61, 124, 244, 0.20);
+    border: 1px solid rgba(61, 124, 244, 0.55);
+    color: #c3d8ff;
+}
+QPushButton#accent:hover {
+    background: rgba(61, 124, 244, 0.32); border-color: rgba(106, 162, 255, 0.85);
+    color: #dbe8ff;
+}
+QPushButton#accent:pressed { background: rgba(61, 124, 244, 0.44); }
+QPushButton#accent:disabled {
+    background: rgba(61, 124, 244, 0.08);
+    border-color: rgba(61, 124, 244, 0.25); color: #6b7280;
+}
+QToolButton#accent {
+    background: rgba(61, 124, 244, 0.20);
+    border: 1px solid rgba(61, 124, 244, 0.55);
+    color: #c3d8ff;
+}
+QToolButton#accent:hover {
+    background: rgba(61, 124, 244, 0.32); border-color: rgba(106, 162, 255, 0.85);
+    color: #dbe8ff;
+}
+QToolButton#accent:pressed { background: rgba(61, 124, 244, 0.44); }
+QToolButton#accent:disabled {
+    background: rgba(61, 124, 244, 0.08);
+    border-color: rgba(61, 124, 244, 0.25); color: #6b7280;
+}
 QPushButton#colorSwatch { padding: 0; }
 QPushButton#step {
     padding: 0px; font-size: 15px; font-weight: 700; border-radius: 9px;
     min-height: 22px; color: #cfd6e2;
 }
-QPushButton#step:hover { background: #3a4453; }
+QPushButton#step:hover { background: rgba(61, 124, 244, 0.28); border-color: rgba(106, 162, 255, 0.75); color: #ffffff; }
+QPushButton#step:pressed { background: rgba(61, 124, 244, 0.44); }
 QLabel#version { color: #6b7280; font-size: 12px; }
 QFrame#siteCard {
     background: #262b33; border: 1px solid #333a44; border-radius: 12px;
@@ -630,6 +663,7 @@ class SettingsDialog(QDialog):
 
         self.import_button = QToolButton()
         self.import_button.setText(tr("导入…"))
+        self.import_button.setObjectName("accent")
         self.import_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.import_button.setToolTip(tr("从文件夹 / .zip 文件 / 链接导入宠物"))
         import_menu = QMenu(self.import_button)
@@ -940,6 +974,7 @@ class SettingsDialog(QDialog):
         self.bridge_token.setToolTip(tr("请求需要带 X-Access-Token 头，或 Authorization: Bearer <token>"))
         token_row.addWidget(self.bridge_token, 1)
         generate_button = QPushButton(tr("随机生成"))
+        generate_button.setObjectName("accent")
         generate_button.clicked.connect(self._generate_token)
         token_row.addWidget(generate_button)
         copy_button = QPushButton(tr("复制"))
@@ -986,6 +1021,7 @@ class SettingsDialog(QDialog):
         self.bubble_seconds.setToolTip(tr("一条消息在气泡里停留多久，到时间自动淡出"))
         seconds_row.addWidget(self.bubble_seconds)
         preview_button = QPushButton(tr("预览气泡"))
+        preview_button.setObjectName("accent")
         preview_button.clicked.connect(self._on_preview_bubble)
         seconds_row.addWidget(preview_button)
         seconds_row.addStretch(1)
@@ -1043,6 +1079,7 @@ class SettingsDialog(QDialog):
         self.action_loop.toggled.connect(lambda _checked: self._refresh_action_hint())
         action_row.addWidget(self.action_loop)
         self.action_button = QPushButton(tr("让它做这个动作"))
+        self.action_button.setObjectName("accent")
         self.action_button.setToolTip(tr("立刻让桌面上的宠物做一次（不改配置）"))
         self.action_button.clicked.connect(self._on_do_action)
         action_row.addWidget(self.action_button)

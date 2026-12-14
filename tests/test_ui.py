@@ -1009,6 +1009,23 @@ def test_command_select_shows_one_example_at_a_time(controller):
     assert '"seconds": 9' in updated
 
 
+def test_primary_action_buttons_are_accent_coloured(controller):
+    """「动手做点什么」的按钮（导入 / 随机生成 / 预览气泡 / 让它做这个动作）带淡蓝 accent，
+    其余工具按钮（导出、复制、恢复默认）保持中性灰，主色的「确定」仍是实心蓝。"""
+    controller.open_settings()
+    dialog = controller._dialog
+
+    assert dialog.import_button.objectName() == "accent"
+    assert dialog.action_button.objectName() == "accent"
+    for name in ("QPushButton#accent", "QToolButton#accent"):
+        assert name in dialog.styleSheet()
+
+    # 工具按钮不涂色，否则满屏都是蓝的
+    assert dialog.export_button.objectName() == ""
+    assert dialog.refresh_button.objectName() == ""
+    assert dialog.ok_button.objectName() == "primary"
+
+
 def test_action_picker_rebuilds_when_switching_pet(controller, tmp_path):
     controller.open_settings()
     dialog = controller._dialog
