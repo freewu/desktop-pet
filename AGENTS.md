@@ -236,7 +236,12 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   `look-a` / `look-b`），可勾「循环」；点按钮立刻让桌面上的宠物做一次，不写配置。
   旁边那条 curl 由 `_refresh_action_hint()` 现拼（动作 / 循环 / 端口 / token 四个值一起变），
   与 `/action` 接口完全等价。宠物被隐藏时点按钮会先把它请出来（用户显式操作，不能没反应）。
-  接口那块只留 `/say` 一条 curl，`/action` 的示例统一放在「动作」里，别两处各写一份。
+  接口那块只留 `/say` 的示例，`/action` 的示例统一放在「动作」里，别两处各写一份。
+- **设置页「交互 → 命令」是一个下拉（`command_combo`）**：分类定义在
+  `settingsdialog.COMMAND_EXAMPLES`（`(翻译键, 内部标识)` 元组）——「说一句话（文本）」/
+  「说一句话（链接）」/「查健康状态」。下拉里选哪一条，`_refresh_bridge_hint()` 就**只**
+  生成那一条 curl（端口 / token / 时长一变跟着变），不再把三条命令堆在一个 QLabel 里。
+  测试断言的是 `itemData()` 顺序与「切分类只换一条 curl」，别断言 QLabel 里有几条 `curl`。
 - **交互页套了 `QScrollArea`**（`widgetResizable`，横向滚动条关闭）：内容比一屏高时出纵向
   滚动条，宁滚不裁控件；设置页最小尺寸已调到 **900×720**，默认尺寸下刚好不出现滚动条。
   往这个页面加控件后要重新量一次（对比 `viewport()` 与内容 `size()`，再看
@@ -261,7 +266,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     「设置页重新打开一次就是新语言」。
   - **不翻译**：`objectName` / 配置键名 / 日志（中文更好排查）/ 接口 `error` 字段 /
     curl 示例 / 宠物名等用户数据；`STATE_LABELS` 的值算翻译键（`state_label()` 里过一遍
-    `tr()`，`i18n_check.collect_keys()` 专门扫这个字典）。
+    `tr()`），`settingsdialog.COMMAND_EXAMPLES` 的第一列也是（`tr(label)` 进下拉）。
+    这两张表都由 `i18n_check.TRANSLATED_TABLES` 显式列出：`collect_keys()` 除了字面
+    `tr("…")`，还会把表里的字符串算进来（字典取值、元组取每项第一个字符串），
+    否则「用变量传进 `tr()`」的键会被当成多余译文报出来。
   - `just i18n`（`scripts/i18n_check.py`）报缺键 / 多余键 / 占位符不一致，
     `--list` / `--missing <语言>` / `--json` 三种输出。
   - **托盘也能切语言**：菜单里的「界面语言」子菜单（`PetTray._sync_language_menu()`，
@@ -522,6 +530,17 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ### 未发布
 
+- 设置页「交互」的**命令提示改成下拉（select）**：新增 `command_combo`（分类定义在
+  `settingsdialog.COMMAND_EXAMPLES`）——「说一句话（文本）」/「说一句话（链接）」/
+  「查健康状态」，选哪一条下面就只生成那一条 curl，不再把三条命令（含两行注释）堆在一个
+  QLabel 里；端口 / token / 驻留时长变了，选中的那条跟着变。新增 5 个翻译键
+  （四语言各 190 条）。
+- `scripts/i18n_check.py` 把「键表」从只认 `STATE_LABELS` 改成 `TRANSLATED_TABLES`
+  （字典取值、元组取每项第一个字符串），所以 `COMMAND_EXAMPLES` 里的下拉文案也算
+  必须翻译的键，不会因为「用变量传进 `tr()`」被报成多余译文。
+- 测试：`tests/test_ui.py` 新增 1 项（下拉三项顺序 / 三个分类各自一条 curl / 端口与 token
+  变了跟着变），全量 309 项。
+
 - **气泡支持链接消息**：`POST /say` 多了 `type` / `url` / `link_text` 三个字段——
   `{"type": "link", "text": "构建 #42 失败了", "url": "https://…", "link_text": "查看日志"}`
   会在正文下面多画一行带下划线的链接，点一下用系统浏览器打开。协议只认 `http` / `https` /
@@ -535,7 +554,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   那一行能点」；官网 `#api` 补了字段表（`type` / `url` / `link_text`）与链接说明。
 - 测试：`tests/test_bridge.py` 新增 5 项（链接消息 / 不写 type / 只给网址 / 只给链接 /
   四种非法链接），`tests/test_bubble.py` 新增 6 项（链接行位置 / 默认文字 / 只有链接 /
-  非法链接回落 / 点击打开与点正文不开 / 回到穿透），全量 308 项。
+  非法链接回落 / 点击打开与点正文不开 / 回到穿透）。
 - 版本号不变（未发版）。
 
 - **README 重写为三语言**：`README.md` 改成英文版（仓库默认门面），新增 `README.zh-CN.md`

@@ -975,6 +975,40 @@ def test_action_curl_example_follows_selection(controller):
     assert dialog.bridge_hint.text().count("curl") == 1
 
 
+def test_command_select_shows_one_example_at_a_time(controller):
+    """「命令」下拉选哪一条就只显示那一条，不再堆三行注释。"""
+    controller.open_settings()
+    dialog = controller._dialog
+    combo = dialog.command_combo
+
+    assert [combo.itemData(i) for i in range(combo.count())] == ["say", "link", "health"]
+    assert combo.currentData() == "say"
+
+    say_hint = dialog.bridge_hint.text()
+    assert say_hint.count("curl") == 1
+    assert "/say" in say_hint and "type" not in say_hint
+
+    combo.setCurrentIndex(combo.findData("link"))
+    link_hint = dialog.bridge_hint.text()
+    assert link_hint.count("curl") == 1
+    assert '"type": "link"' in link_hint and "link_text" in link_hint
+
+    combo.setCurrentIndex(combo.findData("health"))
+    health_hint = dialog.bridge_hint.text().strip()
+    assert health_hint == f"curl http://127.0.0.1:{dialog.bridge_port.value()}/health"
+    assert "X-Access-Token" not in health_hint
+
+    # 端口 / token / 时长一变，选中的那条跟着变
+    combo.setCurrentIndex(combo.findData("say"))
+    dialog.bridge_port.setValue(9560)
+    dialog.bridge_token.setText("tkn-9")
+    dialog.bubble_seconds.setValue(9)
+    updated = dialog.bridge_hint.text()
+    assert "127.0.0.1:9560/say" in updated
+    assert "X-Access-Token: tkn-9" in updated
+    assert '"seconds": 9' in updated
+
+
 def test_action_picker_rebuilds_when_switching_pet(controller, tmp_path):
     controller.open_settings()
     dialog = controller._dialog

@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-308%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-309%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -95,7 +95,7 @@
     </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-interaction.png" width="430" alt="设置页：交互">
-      <br><sub><b>交互</b> — 接口端口与 token、气泡时长 / 底色 / 不透明度、选动作立刻执行并生成 curl</sub>
+      <br><sub><b>交互</b> — 接口端口与 token、气泡时长 / 底色 / 不透明度、命令下拉选一条现成 curl、选动作立刻执行并生成 curl</sub>
     </td>
   </tr>
   <tr>
@@ -155,6 +155,7 @@ Windows 上也可以直接双击 `run.bat` 或执行 `run.ps1`（走 `pythonw`�
 | 设置页 → 基本 → `−` / `+` | 每次微调 1 px，按住连续调 |
 | 设置页 → 交互 → 预览气泡 | 立刻在宠物头顶显示一条示例气泡（不改配置、不占端口） |
 | 设置页 → 交互 → 动作 | 选一个动作（可勾「循环」）点一下立刻生效，旁边的 curl 示例跟着动作 / 端口 / token 自动生成 |
+| 设置页 → 交互 → 命令 | 下拉选一条现成命令（说话 / 链接 / 查健康状态），下面的 curl 只显示这一条 |
 | 托盘 → 界面语言 | 立刻切换界面语言并写配置，不用打开设置页 |
 
 ## 宠物与图集

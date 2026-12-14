@@ -105,6 +105,14 @@ SIZE_STEP = 1
 #: 滑块翻页（PageUp / PageDown、点空白处）的跨度，比微调大一些。
 PAGE_STEP = 10
 
+#: 「交互 → 命令」下拉里的示例分类：(翻译键, 内部标识)。
+#: 选哪一条就只显示那一条 curl，换分类不占额外高度。
+COMMAND_EXAMPLES: tuple[tuple[str, str], ...] = (
+    ("说一句话（文本）", "say"),
+    ("说一句话（链接）", "link"),
+    ("查健康状态", "health"),
+)
+
 logger = get_logger("settings")
 
 STYLE = """
@@ -939,6 +947,21 @@ class SettingsDialog(QDialog):
         token_row.addWidget(copy_button)
         server_layout.addLayout(token_row)
 
+        command_row = QHBoxLayout()
+        command_row.setSpacing(8)
+        command_row.addWidget(QLabel(tr("命令")))
+        self.command_combo = QComboBox()
+        self.command_combo.setMinimumWidth(190)
+        self.command_combo.setToolTip(tr("选一条现成命令，下面只显示这一条"))
+        for label, value in COMMAND_EXAMPLES:
+            self.command_combo.addItem(tr(label), value)
+        self.command_combo.currentIndexChanged.connect(
+            lambda _index: self._refresh_bridge_hint()
+        )
+        command_row.addWidget(self.command_combo)
+        command_row.addStretch(1)
+        server_layout.addLayout(command_row)
+
         self.bridge_hint = QLabel()
         self.bridge_hint.setObjectName("hint")
         self.bridge_hint.setWordWrap(True)
@@ -1109,16 +1132,27 @@ class SettingsDialog(QDialog):
         self._refresh_bridge_hint()
 
     def _refresh_bridge_hint(self) -> None:
+        """按「命令」下拉里选的那条生成 curl（端口 / token / 时长一变就跟着变）。"""
         port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
         token = self.bridge_token.text().strip() or "<token>"
-        self.bridge_hint.setText(
-            f'# 说一句话（color / opacity 可选，不传用下面的设置）\n'
-            f'curl -X POST http://127.0.0.1:{port}/say '
-            f'-H "X-Access-Token: {token}" '
-            f'-H "Content-Type: application/json" '
-            f'-d \'{{"text": "构建完成 ✅", "seconds": {self.bubble_seconds.value()}}}\'\n'
-            f'# 带链接：{{"type": "link", "url": "https://…", "link_text": "查看日志"}}'
-        )
+        base = f"http://127.0.0.1:{port}"
+        which = self.command_combo.currentData() or "say"
+        if which == "link":
+            text = (
+                f'curl -X POST {base}/say -H "X-Access-Token: {token}" '
+                f'-H "Content-Type: application/json" '
+                f'-d \'{{"type": "link", "text": "构建 #42 失败了", '
+                f'"url": "https://…", "link_text": "查看日志"}}\''
+            )
+        elif which == "health":
+            text = f"curl {base}/health"
+        else:
+            text = (
+                f'curl -X POST {base}/say -H "X-Access-Token: {token}" '
+                f'-H "Content-Type: application/json" '
+                f'-d \'{{"text": "构建完成 ✅", "seconds": {self.bubble_seconds.value()}}}\''
+            )
+        self.bridge_hint.setText(text)
         self._refresh_action_hint()
 
     # -- 动作 ---------------------------------------------------------

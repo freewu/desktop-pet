@@ -36,13 +36,17 @@ if str(ROOT) not in sys.path:  # 直接从仓库根运行（`python scripts/i18n
 #: ``{name}`` 这类具名占位符
 _PLACEHOLDER = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 
+#: 「键表」常量名：它们的字符串内容也是翻译键（不靠字面 ``tr("…")`` 写出来）
+TRANSLATED_TABLES = ("STATE_LABELS", "COMMAND_EXAMPLES")
+
 
 def collect_keys(package: Path = PACKAGE) -> dict[str, list[str]]:
     """键 → 出现在哪些文件（``pet/locales/`` 自己不参与，避免自指）。
 
     除了字面上的 ``tr("…")``，还会把「变量传进 ``tr()``」的键算进来：
-    状态名走的是 ``state_label()`` → ``tr(STATE_LABELS[state])``，
-    所以 ``animations.STATE_LABELS`` 的值也是必须翻译的键。
+    状态名走的是 ``state_label()`` → ``tr(STATE_LABELS[state])``，设置页的
+    命令下拉走的是 ``tr(label)``（``COMMAND_EXAMPLES``），所以这两张表里的
+    字符串也算必须翻译的键（见 ``TRANSLATED_TABLES``）。
     """
     found: dict[str, list[str]] = {}
     for path in sorted(package.rglob("*.py")):
@@ -58,8 +62,8 @@ def collect_keys(package: Path = PACKAGE) -> dict[str, list[str]]:
                 else [node.target] if isinstance(node, ast.AnnAssign)
                 else []
             )
-            if any(getattr(t, "id", None) == "STATE_LABELS" for t in targets):
-                for value in _dict_str_values(node.value):
+            if any(getattr(t, "id", None) in TRANSLATED_TABLES for t in targets):
+                for value in _table_keys(node.value):
                     found.setdefault(value, []).append(
                         path.relative_to(ROOT).as_posix()
                     )
@@ -81,15 +85,29 @@ def collect_keys(package: Path = PACKAGE) -> dict[str, list[str]]:
     return found
 
 
-def _dict_str_values(node: ast.AST) -> list[str]:
-    """字典字面量里的字符串值（只认最外层，够用了）。"""
-    if not isinstance(node, ast.Dict):
-        return []
-    return [
-        value.value
-        for value in node.values
-        if isinstance(value, ast.Constant) and isinstance(value.value, str)
-    ]
+def _table_keys(node: ast.AST) -> list[str]:
+    """从「键表」里取出要翻译的字符串（只认最外层，够用了）。
+
+    - 字典（``STATE_LABELS``）：取**值**，键是图集状态名，不翻译；
+    - 元组 / 列表（``COMMAND_EXAMPLES``）：每项取第一个字符串，
+      第二个是内部标识（如 ``"say"``），不翻译。
+    """
+    if isinstance(node, ast.Dict):
+        return [
+            value.value
+            for value in node.values
+            if isinstance(value, ast.Constant) and isinstance(value.value, str)
+        ]
+    if isinstance(node, (ast.Tuple, ast.List)):
+        keys: list[str] = []
+        for element in node.elts:
+            if not isinstance(element, (ast.Tuple, ast.List)) or not element.elts:
+                continue
+            first = element.elts[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                keys.append(first.value)
+        return keys
+    return []
 
 
 def load_catalogs() -> dict[str, dict[str, str]]:
