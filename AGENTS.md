@@ -53,7 +53,8 @@ pet/
   bubble.py             宠物头顶的卡通对话气泡（自绘 + 自动淡出 + 鼠标穿透）
   favicons.py           站点 favicon 抓取与缓存（市场 tab 用）
   i18n.py               界面文案翻译：tr() / 语言检测与切换 / 语言表
-  theme.py              菜单深色样式（MENU_STYLE）与自绘彩色菜单图标（menu_icon）
+  theme.py              菜单深色样式（MENU_STYLE）、自绘彩色图标（menu_icon）、
+                        宠物 idle 帧菜单图标（pet_icon，20×20，带对勾徽标）
   locales/              五套译文模块：zh_TW.py / en.py / ja.py / es.py（简体中文即原文）
 docs/                  官网（GitHub Pages，纯静态、无外部依赖）
   index.html           首页：特性 / 截图 / 下载 / 本地接口 / 常见问题
@@ -234,14 +235,26 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
 - **托盘菜单 / 宠物右键菜单**（`pet/theme.py`）：两边的 QMenu 都套 `MENU_STYLE`（深底 +
   圆角 + 选中行淡蓝底，和设置页同一个色系）。
-  - **勾选状态用图标表达**：QSS 下的原生勾选框经常根本画不出来（实测 Fusion 与
-    windowsvista 都不画），所以 `MENU_STYLE` 把 `QMenu::indicator` 收成 0×0，
-    “当前宠物 / 当前语言”改用 `menu_icon("check")`（蓝底对勾），其余用
-    `menu_icon("dot", dot_color(名字))` 彩色圆点 —— 菜单里一列图标天然带颜色，
-    也顺手把“哪个是当前项”说清楚了。
-  - **图标全部 QPainter 现画**（`menu_icon(kind, color=None)`，18×18：彩色圆角方块 +
+  - **「切换宠物」的图标 = 这只宠物的 idle 首帧**（`pet_icon(entry, checked)`，20×20）：
+    取 `entry.thumbnail()`（idle 首帧）按 2 倍渲染缩进 20px，当前那只右下角叠一个
+    **白底深蓝勾 + 深色描边**的小圆徽标（蓝底白勾试过，蓝精灵图上完全看不见）。
+    图集坏掉 / 全透明就回落到 `menu_icon("dot" / "check", dot_color(id))`，菜单里不会出现空图标。
+  - **图标是懒加载的**：`sync_pets()` / `_build_pet_menu()` 先挂占位圆点 / 对勾，
+    真正的精灵图图标接在子菜单 `aboutToShow` → `upgrade_pet_icons(items)` 里现算
+    （第一次展开 ~0.25s，之后走 `_PET_ICON_CACHE`，键是 `目录|id + 图集 mtime + 是否当前`）。
+    这样启动时**不用**把整库宠物图集都解码一遍（实测切图标前 `start()` 0.28s → 现在 0.10s）。
+  - **其它图标全部 QPainter 现画**（`menu_icon(kind, color=None)`，18×18：彩色圆角方块 +
     深色字形，字形有 `eye` / `eye-off` / `gear` / `target` / `power` / `paw` / `globe` /
     `check` / `dot`）。**不要用 emoji**：offscreen 平台没有字形，会画成方框，也测不了。
+  - **图标 pixmap 一律 2 倍渲染**（`ICON_SCALE = 2`）：`QPixmap(size*2, size*2)` +
+    `setDevicePixelRatio(2)`，`QPainter` 的坐标就已经是逻辑像素——**不要再 `scale(2,2)`**，
+    再乘一次等于放大一倍、只留左上角那一块在 20×20 的图里（实测：对勾徽标被裁到只剩右下角几个点）。
+    位图源（精灵图）要缩到设备像素后 `setDevicePixelRatio(2)` 再 `drawPixmap`（用
+    `deviceIndependentSize()` 算居中偏移），否则发虚。
+  - **勾选状态用图标表达**：QSS 下的原生勾选框经常根本画不出来（实测 Fusion 与
+    windowsvista 都不画），所以 `MENU_STYLE` 把 `QMenu::indicator` 收成 0×0，
+    “当前宠物 / 当前语言”改用 `menu_icon("check")`（蓝底对勾）或宠物图标上的对勾徽标，
+    其余用 `menu_icon("dot", dot_color(名字))` 彩色圆点。
   - 宠物菜单的“隐藏 / 显示宠物”按 `window.isVisible()` 选文字和图标（eye / eye-off）。
   - macOS 的托盘菜单是原生菜单，QSS 会被忽略（只是跟随系统外观），功能不受影响。
 - **设置页「交互 → 动作」**（`actionPreviewed(str, bool)` → `PetApplication._on_action_previewed`
@@ -558,6 +571,17 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布
+
+- **「切换宠物」的图标换成宠物 idle 首帧**：托盘菜单与宠物右键菜单的宠物条目不再只是
+  彩色圆点，而是这只宠物精灵图的 **idle 首帧**（`theme.pet_icon()`，20×20，按 2 倍渲染）；
+  当前那只在右下角叠一个白底深蓝勾的徽标（蓝底白勾在蓝精灵图上看不见，所以改成白底 +
+  深色描边）。图集坏掉 / 全透明就退回彩色圆点。图标懒加载：先挂占位图标，子菜单
+  `aboutToShow` 才解码（启动 0.10s，不再因为合图标而预解码整库图集），按
+  `目录|id + mtime + 是否当前` 缓存。菜单图标全部改成 2 倍渲染（高分屏不糊）。
+- 测试：`tests/test_ui.py` 新增 3 项（宠物图标 = idle 首帧且带缓存 / 坏图集回落圆点 /
+  菜单展开才换成精灵图），全量 317 项。
 
 ### 0.8.1（气泡链接消息 + 命令下拉 + 全套配色 + README 三语言）
 

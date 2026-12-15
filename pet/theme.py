@@ -14,12 +14,26 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QImage,
+    QPainter,
+    QPen,
+    QPixmap,
+    QPolygonF,
+)
 
 from .animations import FALLBACK_COLORS
 
 #: 图标边长（逻辑像素）；菜单行高 20 左右，18 刚好不撑高菜单。
 ICON_SIZE = 18
+
+#: 宠物列表图标边长：比普通菜单图标大两像素，才看得出是哪只宠物。
+PET_ICON_SIZE = 20
+
+#: 图标按 2 倍渲染，高分屏菜单里不糊（QPixmap 设 DPR，笔画按逻辑像素算）。
+ICON_SCALE = 2
 
 #: 每个图标一种颜色，一眼能分出「哪个是设置、哪个是退出」。
 ICON_COLORS: dict[str, str] = {
@@ -146,11 +160,14 @@ def _glyph(painter: QPainter, kind: str, color: QColor) -> None:
 def menu_icon(kind: str, color: str | None = None) -> QIcon:
     """菜单项的彩色图标：``kind`` 决定字形，``color`` 不给就用 ``ICON_COLORS``。"""
     color = color or ICON_COLORS.get(kind, "#60a5fa")
-    pixmap = QPixmap(ICON_SIZE, ICON_SIZE)
+    pixmap = QPixmap(ICON_SIZE * ICON_SCALE, ICON_SIZE * ICON_SCALE)
+    pixmap.setDevicePixelRatio(ICON_SCALE)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     try:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        # 设了 DPR 的 pixmap，QPainter 的坐标已经是逻辑像素：**不要再 scale**，
+        # 再乘一次就等于放大一倍，而且只有左上角那一块留在图里
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(color))
         size = float(ICON_SIZE)
@@ -160,3 +177,122 @@ def menu_icon(kind: str, color: str | None = None) -> QIcon:
     finally:
         painter.end()
     return QIcon(pixmap)
+
+
+def _has_pixels(pixmap: QPixmap | None) -> bool:
+    """精灵图里有没有可见像素（全透明的行 / 坏图集当没有）。"""
+    if pixmap is None or pixmap.isNull():
+        return False
+    image = pixmap.toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    for y in range(image.height()):
+        for x in range(image.width()):
+            if image.pixelColor(x, y).alpha() > 8:
+                return True
+    return False
+
+
+_PET_ICON_CACHE: dict[tuple[str, float, bool], QIcon] = {}
+
+
+def upgrade_pet_icons(items) -> None:
+    """把 ``(action, entry, checked)`` 的图标换成精灵图 idle 首帧。
+
+    菜单先带彩色圆点弹出来，接在子菜单的 ``aboutToShow`` 上：启动时不用把整库
+    宠物图集都解码一遍，第一次展开菜单才现算（之后走缓存，不再重算）。
+    """
+    for action, entry, checked in items:
+        action.setIcon(pet_icon(entry, checked=checked))
+
+
+def pet_icon(entry, checked: bool = False, size: int = PET_ICON_SIZE) -> QIcon:
+    """宠物列表图标：用精灵图 **idle 首帧**，当前那只右下角加一个蓝色对勾。
+
+    图集取不出来（坏目录 / 全透明）时回落到彩色圆点，保证菜单里每行都有图标。
+    结果按 (id, 图集 mtime, 是否当前) 缓存：菜单每次重建都拿同一张图，不重复解码。
+    """
+    meta = getattr(entry, "meta", None)
+    sheet = getattr(meta, "sheet", None)
+    folder = str(getattr(meta, "folder", "") or "")
+    try:
+        stamp = sheet.stat().st_mtime if sheet else 0.0
+    except OSError:
+        stamp = 0.0
+    # 缓存键带目录：不同宠物库里的同名 id 不能串图
+    key = (f"{folder}|{getattr(entry, 'id', '')}", stamp, bool(checked))
+    cached = _PET_ICON_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    try:
+        sprite = entry.thumbnail(size)
+    except Exception:  # noqa: BLE001 - 第三方图集不可信，坏了就回落
+        sprite = None
+
+    if not _has_pixels(sprite):
+        # 色点用宠物 id 取色（跟 settingsdialog / 托盘里保持一致）
+        icon = menu_icon(
+            "check" if checked else "dot", dot_color(str(getattr(entry, "id", "")))
+        )
+        _PET_ICON_CACHE[key] = icon
+        return icon
+
+    # 2 倍渲染：先把精灵图缩到设备像素，再按设备坐标画（不叠加 QPainter.scale，
+    # 否则位图会被二次放大而发虚）
+    dev = size * ICON_SCALE
+    pixmap = QPixmap(dev, dev)
+    pixmap.setDevicePixelRatio(ICON_SCALE)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        scaled = sprite.scaled(
+            dev,
+            dev,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        # 源图也按 2 倍渲染并声明 DPR，这样在逻辑坐标里画刚好 1:1 落到设备像素，
+        # 既清晰又不会被剪掉
+        scaled.setDevicePixelRatio(ICON_SCALE)
+        drawn = scaled.deviceIndependentSize()
+        painter.drawPixmap(
+            int(round((size - drawn.width()) / 2)),
+            int(round((size - drawn.height()) / 2)),
+            scaled,
+        )
+        if checked:
+            _draw_check_badge(painter, float(size))
+    finally:
+        painter.end()
+    icon = QIcon(pixmap)
+    _PET_ICON_CACHE[key] = icon
+    return icon
+
+
+def _draw_check_badge(painter: QPainter, size: float) -> None:
+    """右下角的小对勾徽标：白底 + 深蓝勾 + 深色描边。
+
+    底用白的、勾用深蓝、外面再圈一道深色：不管底下是哪只宠物（白色精灵图、
+    蓝色精灵图都试过），这个徽标都看得见。
+    """
+    radius = size * 0.32
+    center = QPointF(size - radius - 0.5, size - radius - 0.5)
+    painter.setPen(QPen(QColor("#0f172a"), max(1.0, size * 0.07)))
+    painter.setBrush(QColor("#ffffff"))
+    painter.drawEllipse(center, radius, radius)
+    pen = QPen(QColor("#1d4ed8"), max(1.2, size * 0.09))
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    ox, oy = center.x(), center.y()
+    painter.drawPolyline(
+        QPolygonF(
+            [
+                QPointF(ox - radius * 0.42, oy),
+                QPointF(ox - radius * 0.08, oy + radius * 0.38),
+                QPointF(ox + radius * 0.46, oy - radius * 0.40),
+            ]
+        )
+    )

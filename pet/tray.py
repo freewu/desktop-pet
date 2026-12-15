@@ -11,7 +11,7 @@ from .i18n import AUTO_CODE, LANGUAGES, language_name, system_language, tr
 from .library import PetLibrary
 from .package import PetPackage
 from .resources import app_icon
-from .theme import MENU_STYLE, dot_color, menu_icon
+from .theme import MENU_STYLE, dot_color, menu_icon, pet_icon, upgrade_pet_icons
 
 
 class PetTray(QObject):
@@ -73,6 +73,9 @@ class PetTray(QObject):
         self._pet_group = QActionGroup(self._menu)
         self._pet_group.setExclusive(True)
         self._pet_group.triggered.connect(self._on_pet_action)
+        # 宠物条目先带彩色圆点，菜单真正展开时才把图标换成精灵图 idle 首帧
+        self._pet_items: list[tuple[QAction, object, bool]] = []
+        self._pets_menu.aboutToShow.connect(self._upgrade_pet_icons)
 
     # -- 生命周期 -----------------------------------------------------
     @staticmethod
@@ -173,6 +176,7 @@ class PetTray(QObject):
     # -- 宠物列表 -----------------------------------------------------
     def sync_pets(self, current_id: str) -> None:
         self._pets_menu.clear()
+        self._pet_items = []
         for action in list(self._pet_group.actions()):
             self._pet_group.removeAction(action)
         for entry in self._library.all_entries():
@@ -180,10 +184,12 @@ class PetTray(QObject):
             action.setCheckable(True)
             action.setData(entry.id)
             action.setChecked(entry.id == current_id)
+            # 占位图标：菜单展开时 _upgrade_pet_icons() 换成本宠物的 idle 首帧
+            current = entry.id == current_id
             action.setIcon(
-                menu_icon("check") if entry.id == current_id
-                else menu_icon("dot", dot_color(entry.id))
+                menu_icon("check") if current else menu_icon("dot", dot_color(entry.id))
             )
+            self._pet_items.append((action, entry, current))
             self._pet_group.addAction(action)
             self._pets_menu.addAction(action)
         self._pets_menu.addSeparator()
@@ -191,6 +197,10 @@ class PetTray(QObject):
         self._more_action = self._pets_menu.addAction(tr("浏览全部宠物…"))
         self._more_action.setIcon(menu_icon("gear"))
         self._more_action.triggered.connect(self.settingsRequested.emit)
+
+    def _upgrade_pet_icons(self) -> None:
+        """菜单展开前换成精灵图图标（启动时不预解码，第一次展开才现算）。"""
+        upgrade_pet_icons(self._pet_items)
 
     def _on_pet_action(self, action: QAction) -> None:
         pet_id = action.data()

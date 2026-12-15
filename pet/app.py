@@ -15,7 +15,7 @@ from .logs import get_logger
 from .package import PetEntry, PetPackage
 from .petwindow import PetWindow
 from .settingsdialog import SettingsDialog
-from .theme import MENU_STYLE, dot_color, menu_icon
+from .theme import MENU_STYLE, dot_color, menu_icon, pet_icon, upgrade_pet_icons
 from .tray import PetTray
 
 logger = get_logger("app")
@@ -435,17 +435,21 @@ class PetApplication(QObject):
         pets_menu.setIcon(menu_icon("paw"))
         group = QActionGroup(pets_menu)
         group.setExclusive(True)
+        pet_items: list[tuple[QAction, object, bool]] = []
         for entry in self.library.all_entries():
             action = QAction(entry.name, pets_menu)
             action.setCheckable(True)
             action.setChecked(entry.id == self.current_pet_id)
+            current = entry.id == self.current_pet_id
+            # 占位图标：子菜单展开时才换成本宠物的 idle 首帧（菜单秒开）
             action.setIcon(
-                menu_icon("check") if entry.id == self.current_pet_id
-                else menu_icon("dot", dot_color(entry.id))
+                menu_icon("check") if current else menu_icon("dot", dot_color(entry.id))
             )
             action.triggered.connect(lambda _checked=False, pid=entry.id: self._switch_from_menu(pid))
             group.addAction(action)
             pets_menu.addAction(action)
+            pet_items.append((action, entry, current))
+        pets_menu.aboutToShow.connect(lambda: upgrade_pet_icons(pet_items))
 
         menu.addSeparator()
         settings_action = menu.addAction(tr("设置…"))

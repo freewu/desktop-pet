@@ -1311,3 +1311,61 @@ def test_tray_menu_is_styled_with_coloured_icons(controller):
     }
     # 原生勾选框在 QSS 下不画，收掉宽度避免有的平台又冒出一个勾
     assert "QMenu::indicator" in MENU_STYLE
+
+
+def test_pet_menu_icon_uses_idle_sprite(controller):
+    """宠物列表图标 = 这只宠物 idle 首帧（不是色块），当前那只还多一个对勾徽标。"""
+    from pet.theme import dot_color, menu_icon, pet_icon
+
+    entries = controller.library.all_entries()
+    assert entries
+    entry = entries[0]
+
+    icon = pet_icon(entry)
+    dot = menu_icon("dot", dot_color(entry.id))
+    assert _icon_bytes(icon) != _icon_bytes(dot)  # 真画了精灵图，不是圆点
+    # 同一只宠物 + 同一状态 → 命中缓存，不会每次重建菜单都重新解码图集
+    assert pet_icon(entry) is icon
+    # 当前那只多一个对勾徽标，所以图不一样
+    assert _icon_bytes(pet_icon(entry, checked=True)) != _icon_bytes(icon)
+
+
+def test_pet_menu_icon_falls_back_to_dot_for_broken_pet(tmp_path, qapp):
+    """图集坏掉 / 全透明的宠物退回彩色圆点，菜单里不会出现空图标。"""
+    from pet.package import PetEntry, PetMeta
+    from pet.theme import dot_color, menu_icon, pet_icon
+
+    folder = tmp_path / "broken-pet"
+    folder.mkdir()
+    sheet = folder / "spritesheet.webp"
+    sheet.write_bytes(b"not really an image")
+    meta = PetMeta(id="broken-pet", name="坏宠物", folder=folder, sheet=sheet)
+
+    icon = pet_icon(PetEntry(meta))
+    assert icon.isNull() is False
+    assert _icon_bytes(icon) == _icon_bytes(menu_icon("dot", dot_color("broken-pet")))
+
+
+def test_pet_menus_load_sprite_icons_when_opened(controller):
+    """菜单先挂占位圆点弹出来，子菜单展开时才换成 idle 首帧（启动不用解码整库图集）。"""
+    from pet.theme import menu_icon, pet_icon
+
+    entry = next(
+        e for e in controller.library.all_entries() if e.id == controller.current_pet_id
+    )
+    expected = _icon_bytes(pet_icon(entry, checked=True))
+
+    tray = controller.tray
+    tray.sync_pets(controller.current_pet_id)
+    action = next(a for a, e, _ in tray._pet_items if e.id == entry.id)
+    assert _icon_bytes(action.icon()) == _icon_bytes(menu_icon("check"))
+    tray._pets_menu.aboutToShow.emit()
+    assert _icon_bytes(action.icon()) == expected
+
+    menu = controller._build_pet_menu()
+    submenu = next(a.menu() for a in menu.actions() if a.menu())
+    item = next(a for a in submenu.actions() if a.isCheckable() and a.isChecked())
+    assert _icon_bytes(item.icon()) == _icon_bytes(menu_icon("check"))
+    submenu.aboutToShow.emit()
+    assert _icon_bytes(item.icon()) == expected
+    menu.close()
