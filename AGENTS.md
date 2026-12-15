@@ -601,7 +601,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发布（更新检测 + 一键自更新）
+### 0.9.0（更新检测 + 一键自更新）
 
 - **更新检测**：启动 4 秒后向 GitHub Releases 查询最新版本（设置页「基本 → 启动时自动
   检查更新」可关，`DESKTOP_PET_OFFLINE=1` 时跳过）；发现新版本在托盘弹通知，点通知或
