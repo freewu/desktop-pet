@@ -12,7 +12,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-317%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-362%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -54,6 +54,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 - **De-duplicated imports** — pets are compared by a sha256 fingerprint of the sprite sheet, so importing the same pet twice never leaves a second copy: identical content reuses the existing entry, same id with new content upgrades it in place.
 - **Desktop window** — frameless, transparent, always-on-top, click-through, free dragging, idle wandering, click / double-click reactions and scroll-wheel resizing.
 - **Tray menu** — show / hide, switch pet, settings, reset position, interface language and quit, with the version pinned in the tooltip and at the bottom of the menu. Every entry carries a coloured icon, and each pet in the switch list is previewed by its own idle frame (the current one has a tick badge).
+- **Update detection** — checks GitHub Releases on startup (can be turned off in **General → Check for updates on startup**) and posts a tray notification when a newer version exists; clicking the notification or **About → Check for Updates…** downloads the release package for your platform, replaces the app and restarts (running from source just offers the download page).
 - **Five-tab settings dialog** — Pets (list, live preview, coloured animation-state tags, import / export), Market (cards for the supported pet sites), General (size, behaviour, launch at login, language), Interaction (local API, speech bubble, action runner) and About.
 - **Local HTTP API and speech bubbles** — any local program can post a line (with optional per-message colour and opacity) and the pet shows it in a cartoon bubble above its head, or post an action (waving, jumping, running, failed, thinking…) to make it move. Binds `127.0.0.1` only, optional access token.
 - **Five interface languages** — Simplified Chinese, Traditional Chinese, English, Japanese and Spanish. Follows the system by default and can be switched from the settings dialog or straight from the tray menu without restarting.
@@ -144,6 +145,7 @@ On Windows you can also double-click `run.bat` / run `run.ps1` — both start th
 | Settings → Interaction → Action | pick an action (optionally loop), click once and the desktop pet performs it; the curl example below follows the action, port and token |
 | Settings → Interaction → Command | pick a ready-made command (say / link / health check); only that curl is shown below |
 | Tray → Interface language | switch the UI language instantly and persist it, without opening the settings dialog |
+| Tray / About → Check for Updates… | query GitHub Releases; a newer version opens a dialog with the release notes and a one-click download & install |
 
 ## Pets and sprite sheets
 
@@ -261,7 +263,7 @@ Switching from the tray applies immediately; the settings dialog needs one reope
 ## Configuration, logs and environment
 
 The configuration directory holds `config.json` (window position, size, current pet, toggles,
-API port / token, bubble style, language) and the imported pets under `pets/`. Writes are atomic
+auto update check, API port / token, bubble style, language) and the imported pets under `pets/`. Writes are atomic
 (temp file + replace) and a corrupt file falls back to defaults.
 
 Logs go to `logs/<yyyy-mm-dd>.log` — next to the repo when running from source, next to the
@@ -273,7 +275,7 @@ swallowed error are recorded with a stack trace.
 | `DESKTOP_PET_HOME` | override the configuration directory (default: system config dir + `DesktopPet`) |
 | `CODEX_HOME` | override the Codex directory (default `~/.codex`); pets are read from `$CODEX_HOME/pets` |
 | `DESKTOP_PET_LOG_DIR` | override the log directory (default `logs/`) |
-| `DESKTOP_PET_OFFLINE` | set to `1` to keep the Market tab offline (favicons from cache only) |
+| `DESKTOP_PET_OFFLINE` | set to `1` to keep the Market tab and update checks offline |
 | `QT_QPA_PLATFORM` | set to `offscreen` for headless runs (tests / CI) |
 
 ## Project layout
@@ -297,6 +299,8 @@ pet/
   singleinstance.py     QLocalServer single-instance guard
   petzip.py             .zip pack / unpack with path-traversal protection
   favicons.py           site favicon fetch + cache for the Market tab
+  updater.py            GitHub release lookup, download, zip staging, self-replace scripts
+  updatedialog.py       update dialog (progress, notes, one-click install)
   logs.py               daily log files, exception hooks, Qt message handler
   i18n.py               tr(), language detection and switching
   theme.py              dark menu style, hand-drawn coloured icons, pet idle-frame icons

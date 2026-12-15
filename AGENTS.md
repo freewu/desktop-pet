@@ -52,6 +52,8 @@ pet/
   bridge.py             本地 HTTP 接口（127.0.0.1 + access token）→ 气泡消息
   bubble.py             宠物头顶的卡通对话气泡（自绘 + 自动淡出 + 鼠标穿透）
   favicons.py           站点 favicon 抓取与缓存（市场 tab 用）
+  updater.py            GitHub Release 查询、下载与解压暂存、自替换脚本（无 Qt 对象）
+  updatedialog.py       更新对话框：发行说明、下载进度、一键下载并安装
   i18n.py               界面文案翻译：tr() / 语言检测与切换 / 语言表
   theme.py              菜单深色样式（MENU_STYLE）、自绘彩色图标（menu_icon）、
                         宠物 idle 帧菜单图标（pet_icon，20×20，带对勾徽标）
@@ -257,6 +259,31 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     其余用 `menu_icon("dot", dot_color(名字))` 彩色圆点。
   - 宠物菜单的“隐藏 / 显示宠物”按 `window.isVisible()` 选文字和图标（eye / eye-off）。
   - macOS 的托盘菜单是原生菜单，QSS 会被忽略（只是跟随系统外观），功能不受影响。
+- **更新检测 / 自更新**（`pet/updater.py` + `pet/updatedialog.py`）：
+  - 启动 4 秒后（`PetApplication.AUTO_UPDATE_DELAY_MS`）向 `RELEASES_API_URL`
+    （GitHub `releases/latest`）查询；`settings.check_updates` 为 False 或
+    `DESKTOP_PET_OFFLINE=1` 时不发请求。用守护线程 + `_UpdateChecker(QObject)` 的
+    `checked` / `failed` 信号把结果送回主线程，不阻塞退出。
+  - 自动检查（`manual=False`）发现新版本只发托盘通知 `tray.notify_update(version)`；
+    点通知（`QSystemTrayIcon.messageClicked` → `updateNotificationClicked`）才打开
+    `UpdateDialog` 并开始下载。手动检查（托盘 / 宠物右键菜单「检查更新…」、设置页
+    「信息 → 检查更新…」）直接打开对话框显示结果或错误。
+  - 识别平台安装包按 `DesktopPet-<version>-<platform>-<arch>.zip` 的 `platform_tag()`
+    （`windows-x86_64` / `macos-arm64` / `linux-x86_64`），与 `scripts/build.py` 一致。
+  - 下载在 `_DownloadWorker(QThread)` 里：`updater.download_update()` 写到
+    `<配置目录>/updates/<asset>.part`，校验 256 MB 上限 + `zipfile.is_zipfile` 后再
+    rename；`stage_update()` 解压到 `staging/`（路径穿越 / 64 个文件 / 512 MB 上限）
+    并找出 `DesktopPet.exe`（Windows）、`DesktopPet.app`（macOS）或 `DesktopPet`
+    （Linux）。**线程里不建任何 Qt GUI 对象**；`updatedialog._ACTIVE_WORKERS` 持有引用
+    防止关闭对话框时 QThread 被销毁。
+  - 替换程序靠外部脚本：`schedule_install()` 在 `updates/` 写 `apply-update.ps1`
+    （utf-8-sig BOM，PowerShell 5.1 中文路径必需；`Wait-Process -Id <pid> -Timeout 30`
+    等旧进程退出后 `Copy-Item` + `File.Copy` 重试覆盖、`Start-Process` 重启、删掉自己）
+    或 `apply-update.sh`（`kill -0` 等待、`mv -f`、`nohup` 重启、`chmod 755`），
+    然后 `_spawn_detached` 启动它；macOS 目标是 `DesktopPet.app` 整个目录。
+  - 源码运行（`sys.frozen` 不存在）不能自替换：对话框禁用「下载并安装」并提示去下载页；
+    当前平台没有对应 asset 时同理。按钮「打开下载页」用 `QDesktopServices.openUrl`
+    打开 `html_url`。新增文案全部已进 `pet/locales/` 四份译文（`just i18n` 232/232）。
 - **设置页「交互 → 动作」**（`actionPreviewed(str, bool)` → `PetApplication._on_action_previewed`
   → `PetWindow.perform_action`）：下拉只列**当前宠物图集里有的**动作（所以 v1 宠物看不到
   `look-a` / `look-b`），可勾「循环」；点按钮立刻让桌面上的宠物做一次，不写配置。
@@ -573,6 +600,23 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布（更新检测 + 一键自更新）
+
+- **更新检测**：启动 4 秒后向 GitHub Releases 查询最新版本（设置页「基本 → 启动时自动
+  检查更新」可关，`DESKTOP_PET_OFFLINE=1` 时跳过）；发现新版本在托盘弹通知，点通知或
+  托盘 / 宠物右键 / 设置页「信息」的「检查更新…」打开 `UpdateDialog`。手动检查无新版
+  显示「已是最新版本」，失败 / 离线显示错误，均只开对话框。
+- **一键下载并安装**：对话框显示发行说明与下载进度，`pet/updater.py` 按平台挑
+  `DesktopPet-<ver>-<platform>-<arch>.zip` 下载到 `<配置目录>/updates/`、校验 zip 并
+  解压暂存，再写 PowerShell / sh 脚本等本进程退出后替换程序并重启；有大小 / 文件数 /
+  路径穿越校验。源码运行时或没有当前平台安装包时禁用安装按钮，只留「打开下载页」。
+- 设置页「基本」新增「启动时自动检查更新」（`AppSettings.check_updates`）；
+  `pet/theme.py` 新增 `update` 图标；托盘 / 宠物右键菜单新增「检查更新…」；
+  `pet/__init__.py` 新增 `RELEASES_API_URL`。
+- 新增 `tests/test_update.py`（45 项：版本比较 / Release 解析 / 平台匹配 / 下载取消与
+  校验 / 解压防穿越 / 替换脚本 / 对话框状态 / 控制器与托盘接线），全量 362 项；
+  四语言各补 42 条译文（232/232）。三份 README 同步更新。
 
 ### 0.8.2（切换宠物列表显示宠物 idle 首帧）
 

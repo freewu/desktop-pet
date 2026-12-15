@@ -1,0 +1,703 @@
+"""更新检测与自更新（pet/updater.py + pet/updatedialog.py）。"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from pet import RELEASES_API_URL, updater
+from pet.i18n import tr
+
+# -- 版本号 ---------------------------------------------------------------
+def test_parse_version_and_is_newer():
+    assert updater.parse_version("v0.8.2") == (0, 8, 2)
+    assert updater.parse_version("0.8.2-beta1") == (0, 8, 2)
+    assert updater.parse_version("garbage") == ()
+
+    assert updater.is_newer("0.9.0", "0.8.2")
+    assert updater.is_newer("0.8.10", "0.8.2")  # 按数字比，不是字符串
+    assert updater.is_newer("1.0", "0.9.9")
+    assert updater.is_newer("0.9", "0.9.0") is False  # 缺的段补 0
+    assert updater.is_newer("0.8.2", "0.8.2") is False
+    assert updater.is_newer("0.8.1", "0.8.2") is False
+    assert updater.is_newer("garbage", "0.8.2") is False
+    assert updater.is_newer("1.0.0", "") is False
+
+
+# -- 解析 Release JSON -----------------------------------------------------
+def _release_json(**overrides):
+    data = {
+        "tag_name": "v0.9.0",
+        "name": "Desktop Pet v0.9.0",
+        "body": "## 本版本改动\r\n- 更新检测\r\n",
+        "html_url": "https://github.com/freewu/desktop-pet/releases/tag/v0.9.0",
+        "published_at": "2026-01-01T00:00:00Z",
+        "assets": [
+            {
+                "name": "DesktopPet-0.9.0-windows-x86_64.zip",
+                "browser_download_url": "https://example.com/win.zip",
+                "size": 1234,
+            },
+            {
+                "name": "DesktopPet-0.9.0-linux-x86_64.zip",
+                "browser_download_url": "https://example.com/linux.zip",
+                "size": 2345,
+            },
+        ],
+    }
+    data.update(overrides)
+    return data
+
+
+def test_parse_release_extracts_version_notes_and_assets():
+    info = updater.parse_release(json.dumps(_release_json()).encode("utf-8"))
+    assert info.version == "0.9.0"
+    assert info.tag == "v0.9.0"
+    assert info.notes.startswith("## 本版本改动")
+    assert "\r" not in info.notes
+    assert info.page_url.endswith("/v0.9.0")
+    assert [a.name for a in info.assets] == [
+        "DesktopPet-0.9.0-windows-x86_64.zip",
+        "DesktopPet-0.9.0-linux-x86_64.zip",
+    ]
+    assert info.assets[0].size == 1234
+
+
+def test_parse_release_truncates_long_notes():
+    info = updater.parse_release(_release_json(body="x" * (updater.MAX_NOTES_CHARS + 50)))
+    assert len(info.notes) == updater.MAX_NOTES_CHARS + 1
+    assert info.notes.endswith("…")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"not json",
+        b"[]",
+        json.dumps({"tag_name": ""}),
+        json.dumps({"tag_name": "nightly"}),
+    ],
+)
+def test_parse_release_rejects_bad_payload(payload):
+    with pytest.raises(updater.UpdateError):
+        updater.parse_release(payload)
+
+
+# -- 平台匹配 -------------------------------------------------------------
+def test_pick_asset_matches_current_platform(monkeypatch):
+    info = updater.parse_release(_release_json())
+    windows = info.asset_for("windows-x86_64")
+    linux = info.asset_for("linux-x86_64")
+    assert windows is not None and windows.url.endswith("win.zip")
+    assert linux is not None and linux.url.endswith("linux.zip")
+    assert info.asset_for("macos-arm64") is None
+
+
+def test_platform_tag_normalizes(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(updater.platform, "machine", lambda: "AMD64")
+    assert updater.platform_tag() == "windows-x86_64"
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(updater.platform, "machine", lambda: "arm64")
+    assert updater.platform_tag() == "macos-arm64"
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(updater.platform, "machine", lambda: "aarch64")
+    assert updater.platform_tag() == "linux-arm64"
+
+
+# -- 检查更新 -------------------------------------------------------------
+def test_check_for_update_uses_api_and_detects_newer(monkeypatch):
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+    calls = []
+
+    def fake_fetch(url, timeout=0):
+        calls.append((url, timeout))
+        return json.dumps(_release_json()).encode("utf-8")
+
+    info = updater.check_for_update(current="0.8.2", fetch=fake_fetch)
+    assert info is not None and info.version == "0.9.0"
+    assert calls == [(RELEASES_API_URL, updater.UPDATE_TIMEOUT)]
+
+
+def test_check_for_update_returns_none_when_not_newer(monkeypatch):
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+    fetch = lambda url, timeout=0: json.dumps(_release_json(tag_name="v0.8.2"))
+    assert updater.check_for_update(current="0.8.2", fetch=fetch) is None
+    older = updater.check_for_update(current="0.9.0", fetch=fetch)
+    assert older is None
+
+
+def test_check_for_update_reports_offline():
+    # conftest 默认置位 DESKTOP_PET_OFFLINE=1
+    with pytest.raises(updater.UpdateError) as caught:
+        updater.check_for_update(current="0.8.2", fetch=lambda *a, **k: b"{}")
+    assert "离线" in str(caught.value)
+
+
+def test_check_for_update_wraps_network_error(monkeypatch):
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+
+    def boom(url, timeout=0):
+        raise RuntimeError("network down")
+
+    with pytest.raises(updater.UpdateError) as caught:
+        updater.check_for_update(current="0.8.2", fetch=boom)
+    assert "network down" in str(caught.value)
+
+
+# -- 下载 -----------------------------------------------------------------
+class _FakeResponse:
+    def __init__(self, chunks, length=None):
+        self._chunks = list(chunks)
+        self.headers = {} if length is None else {"Content-Length": str(length)}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, size=-1):
+        return self._chunks.pop(0) if self._chunks else b""
+
+
+def _zip_bytes(tmp_path: Path, names=("DesktopPet.exe",)) -> bytes:
+    path = tmp_path / "payload.zip"
+    with zipfile.ZipFile(path, "w") as zf:
+        for name in names:
+            zf.writestr(name, b"payload")
+    return path.read_bytes()
+
+
+def test_download_update_writes_valid_zip_and_reports_progress(tmp_path):
+    payload = _zip_bytes(tmp_path)
+    chunks = [payload[:10], payload[10:]]
+    asset = updater.UpdateAsset("DesktopPet-0.9.0-test.zip", "https://example.com/a.zip", len(payload))
+    seen = []
+
+    def opener(url, timeout=0):
+        assert url == asset.url
+        return _FakeResponse(chunks, length=len(payload))
+
+    path = updater.download_update(
+        asset, tmp_path, progress=lambda done, total: seen.append((done, total)), opener=opener
+    )
+    assert path == tmp_path / "DesktopPet-0.9.0-test.zip"
+    assert path.is_file() and path.read_bytes() == payload
+    assert not path.with_name(path.name + ".part").exists()
+    assert seen and seen[-1] == (len(payload), len(payload))
+
+
+def test_download_update_rejects_non_zip_and_cleans_up(tmp_path):
+    dest = tmp_path / "dest"
+    asset = updater.UpdateAsset("update.zip", "https://example.com/a.zip")
+    opener = lambda url, timeout=0: _FakeResponse([b"not a zip"])
+    with pytest.raises(updater.UpdateError) as caught:
+        updater.download_update(asset, dest, opener=opener)
+    assert "zip" in str(caught.value)
+    assert list(dest.glob("*")) == []
+
+
+def test_download_update_rejects_bad_url(tmp_path):
+    for url in ("ftp://example.com/a.zip", "http://example.com/a.zip"):
+        asset = updater.UpdateAsset("update.zip", url)
+        with pytest.raises(updater.UpdateError):
+            updater.download_update(asset, tmp_path, opener=lambda *a, **k: None)
+
+
+def test_download_update_rejects_oversized_package(tmp_path):
+    payload = _zip_bytes(tmp_path)
+    asset = updater.UpdateAsset(
+        "big.zip", "https://example.com/a.zip", updater.MAX_DOWNLOAD_BYTES + 1
+    )
+    opener = lambda url, timeout=0: _FakeResponse([payload])
+    dest = tmp_path / "dest"
+    with pytest.raises(updater.UpdateError) as caught:
+        updater.download_update(asset, dest, opener=opener)
+    assert "MB" in str(caught.value)
+    assert list(dest.glob("*")) == []
+
+
+def test_download_update_can_be_cancelled(tmp_path):
+    payload = _zip_bytes(tmp_path)
+    asset = updater.UpdateAsset("cancel.zip", "https://example.com/a.zip")
+    opener = lambda url, timeout=0: _FakeResponse([payload[:10], payload[10:]])
+    dest = tmp_path / "dest"
+    with pytest.raises(updater.UpdateCancelled):
+        updater.download_update(
+            asset, dest, opener=opener, should_cancel=lambda: True
+        )
+    assert list(dest.glob("*")) == []
+
+
+def test_download_update_wraps_network_error(tmp_path):
+    asset = updater.UpdateAsset("x.zip", "https://example.com/a.zip")
+
+    def boom(url, timeout=0):
+        raise OSError("connection reset")
+
+    with pytest.raises(updater.UpdateError) as caught:
+        updater.download_update(asset, tmp_path, opener=boom)
+    assert "connection reset" in str(caught.value)
+
+
+# -- 解压 / 找可执行文件 ---------------------------------------------------
+def test_stage_update_finds_windows_exe(tmp_path):
+    archive = tmp_path / "update.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("DesktopPet-0.9.0-windows-x86_64/DesktopPet.exe", b"exe")
+        zf.writestr("DesktopPet-0.9.0-windows-x86_64/README.txt", b"readme")
+    payload = updater.stage_update(archive, tmp_path / "staging", windows=True)
+    assert payload.name == "DesktopPet.exe"
+    assert payload.read_bytes() == b"exe"
+
+
+def test_stage_update_finds_mac_app_and_linux_binary(tmp_path):
+    mac_archive = tmp_path / "mac.zip"
+    with zipfile.ZipFile(mac_archive, "w") as zf:
+        zf.writestr("DesktopPet.app/Contents/MacOS/DesktopPet", b"bin")
+    payload = updater.stage_update(mac_archive, tmp_path / "mac", windows=False)
+    assert payload.name == "DesktopPet.app" and payload.is_dir()
+
+    linux_archive = tmp_path / "linux.zip"
+    with zipfile.ZipFile(linux_archive, "w") as zf:
+        zf.writestr("DesktopPet", b"bin")
+    payload = updater.stage_update(linux_archive, tmp_path / "linux", windows=False)
+    assert payload.name == "DesktopPet" and payload.read_bytes() == b"bin"
+
+
+def test_stage_update_rejects_path_traversal(tmp_path):
+    archive = tmp_path / "evil.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("../evil.txt", b"x")
+        zf.writestr("DesktopPet.exe", b"exe")
+    with pytest.raises(updater.UpdateError) as caught:
+        updater.stage_update(archive, tmp_path / "staging", windows=True)
+    assert not (tmp_path / "evil.txt").exists()
+    assert "非法路径" in str(caught.value)
+
+
+def test_stage_update_rejects_too_many_files(tmp_path):
+    archive = tmp_path / "many.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        for index in range(updater.MAX_ZIP_FILES + 1):
+            zf.writestr(f"f{index}.txt", b"")
+    with pytest.raises(updater.UpdateError):
+        updater.stage_update(archive, tmp_path / "staging", windows=True)
+
+
+def test_stage_update_requires_executable(tmp_path):
+    archive = tmp_path / "empty.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("README.txt", b"nothing")
+    with pytest.raises(updater.UpdateError) as caught:
+        updater.stage_update(archive, tmp_path / "staging", windows=True)
+    assert "可执行文件" in str(caught.value)
+
+
+# -- 替换脚本 -------------------------------------------------------------
+def test_install_target_handles_macos_app_bundle(tmp_path, monkeypatch):
+    app = tmp_path / "DesktopPet.app"
+    exe = app / "Contents" / "MacOS" / "DesktopPet"
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert updater.install_target(exe) == app.resolve()
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert updater.install_target(exe) == exe
+
+
+def test_install_script_builders_quote_paths_and_wait_for_pid():
+    payload = Path("C:/tmp/Desktop Pet's/DesktopPet.exe")
+    target = Path("C:/Program Files/DesktopPet/DesktopPet.exe")
+
+    ps = updater.windows_install_script(payload, target, 4321)
+    assert "Wait-Process -Id 4321 -Timeout 30" in ps
+    assert "Desktop Pet''s" in ps  # PowerShell 单引号转义
+    assert "Copy-Item -LiteralPath $source" in ps
+    assert "Start-Process -FilePath $target" in ps
+    assert "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path" in ps
+
+    sh_text = updater.posix_install_script(payload, target, 4321)
+    assert "kill -0 4321" in sh_text
+    assert "Desktop Pet'\\''s" in sh_text  # sh 单引号转义
+    assert 'mv -f "$src" "$dst"' in sh_text
+    assert 'chmod +x "$dst/Contents/MacOS/DesktopPet"' in sh_text
+    assert 'nohup "$dst"' in sh_text
+
+
+def test_schedule_install_writes_script_and_spawns_detached(tmp_path):
+    payload = tmp_path / "staging" / "DesktopPet.exe"
+    payload.parent.mkdir()
+    payload.write_bytes(b"exe")
+    target = tmp_path / "app" / "DesktopPet.exe"
+    spawned = []
+
+    script = updater.schedule_install(
+        payload,
+        target=target,
+        pid=777,
+        spawn=spawned.append,
+        folder=tmp_path / "updates",
+    )
+    assert script.is_file()
+    assert len(spawned) == 1
+    cmd = spawned[0]
+    if sys.platform == "win32":
+        assert script.name == "apply-update.ps1"
+        assert cmd[:4] == ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass"]
+        assert str(script) in cmd
+        raw = script.read_bytes()
+        assert raw.startswith(b"\xef\xbb\xbf")  # PS 5.1 读 UTF-8 需要 BOM
+        assert "777" in raw.decode("utf-8-sig")
+    else:
+        assert script.name == "apply-update.sh"
+        assert cmd == ["/bin/sh", str(script)]
+        assert script.stat().st_mode & 0o111
+
+
+def test_schedule_install_reports_spawn_failure(tmp_path):
+    payload = tmp_path / "DesktopPet.exe"
+    payload.write_bytes(b"exe")
+
+    def boom(cmd):
+        raise OSError("no powershell")
+
+    with pytest.raises(updater.UpdateError) as caught:
+        updater.schedule_install(
+            payload, target=tmp_path / "t.exe", pid=1, spawn=boom, folder=tmp_path
+        )
+    assert "no powershell" in str(caught.value)
+
+
+def test_can_self_update_requires_frozen(monkeypatch):
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert updater.is_frozen() is False
+    assert updater.can_self_update() is False
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert updater.can_self_update() is True
+
+
+# -- 更新对话框 -------------------------------------------------------------
+def _info(notes="## 改动\n- 更新检测", assets=True):
+    tag = updater.platform_tag()
+    items = (
+        [
+            {
+                "name": f"DesktopPet-0.9.0-{tag}.zip",
+                "browser_download_url": "https://example.com/update.zip",
+                "size": 2048,
+            }
+        ]
+        if assets
+        else []
+    )
+    return updater.parse_release(_release_json(assets=items, body=notes))
+
+
+def _wait_until(predicate, timeout=3.0):
+    from PySide6.QtWidgets import QApplication
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        QApplication.processEvents()
+        if predicate():
+            return True
+        time.sleep(0.01)
+    QApplication.processEvents()
+    return predicate()
+
+
+def test_update_dialog_up_to_date_and_error_states(qapp):
+    from pet.updatedialog import UpdateDialog
+
+    fresh = UpdateDialog(None, current="0.8.2")
+    try:
+        assert fresh.title_label.text() == tr("已是最新版本")
+        assert "0.8.2" in fresh.body_label.text()
+        assert fresh.install_button.isHidden()
+    finally:
+        fresh.close()
+
+    failed = UpdateDialog(None, current="0.8.2", error="网络不可用")
+    try:
+        assert failed.title_label.text() == tr("检查更新失败")
+        assert failed.body_label.text() == "网络不可用"
+        assert failed.install_button.isHidden()
+    finally:
+        failed.close()
+
+
+def test_update_dialog_shows_new_version_and_notes(qapp):
+    from pet.updatedialog import UpdateDialog
+
+    info = _info()
+    dialog = UpdateDialog(info, current="0.8.2", can_install=True)
+    try:
+        assert dialog.title_label.text() == tr("发现新版本 v{version}", version="0.9.0")
+        assert "0.8.2" in dialog.body_label.text() and "0.9.0" in dialog.body_label.text()
+        assert dialog.notes_view is not None
+        assert "更新检测" in dialog.notes_view.toPlainText()
+        assert dialog.install_button.isEnabled()
+        assert dialog.page_button.isVisible() or not dialog.isVisible()
+    finally:
+        dialog.close()
+
+
+def test_update_dialog_disables_install_when_source_run(qapp):
+    from pet.updatedialog import UpdateDialog
+
+    dialog = UpdateDialog(_info(), current="0.8.2", can_install=False)
+    try:
+        assert not dialog.install_button.isEnabled()
+        assert "源码" in dialog.hint_label.text()
+    finally:
+        dialog.close()
+
+
+def test_update_dialog_hints_missing_platform_asset(qapp):
+    from pet.updatedialog import UpdateDialog
+
+    dialog = UpdateDialog(_info(assets=False), current="0.8.2", can_install=True)
+    try:
+        assert not dialog.install_button.isEnabled()
+        assert "安装包" in dialog.hint_label.text()
+    finally:
+        dialog.close()
+
+
+def test_update_dialog_installs_and_signals_scheduled(qapp, tmp_path, monkeypatch):
+    from pet.updatedialog import UpdateDialog
+
+    info = _info()
+    archive = tmp_path / "update.zip"
+    archive.write_bytes(b"zip")
+    payload = tmp_path / "staging" / "DesktopPet.exe"
+    payload.parent.mkdir()
+    payload.write_bytes(b"exe")
+    scheduled = []
+    downloaded = []
+
+    def fake_download(asset, dest_dir=None, *, progress=None, should_cancel=None, **kwargs):
+        downloaded.append(asset.name)
+        if progress is not None:
+            progress(512, 1024)
+            progress(1024, 1024)
+        return archive
+
+    monkeypatch.setattr(updater, "download_update", fake_download)
+    monkeypatch.setattr(updater, "stage_update", lambda path, staging_dir=None: payload)
+    monkeypatch.setattr(
+        updater,
+        "schedule_install",
+        lambda path, *a, **k: scheduled.append(path) or tmp_path / "apply.ps1",
+    )
+
+    dialog = UpdateDialog(info, current="0.8.2", can_install=True)
+    emitted = []
+    dialog.installScheduled.connect(lambda: emitted.append(True))
+    try:
+        dialog.install_button.click()
+        assert _wait_until(lambda: bool(scheduled))
+        assert _wait_until(lambda: bool(emitted))
+        assert downloaded and downloaded[0].endswith(".zip")
+        assert scheduled == [payload]
+        assert dialog.status_label.text() == tr("正在安装更新并重启…")
+        assert dialog.progress.value() == 100
+        assert not dialog.close_button.isEnabled()
+    finally:
+        dialog.close()
+
+
+def test_update_dialog_reports_download_failure(qapp, tmp_path, monkeypatch):
+    from pet.updatedialog import UpdateDialog
+
+    def boom(*args, **kwargs):
+        raise updater.UpdateError("网络中断了")
+
+    monkeypatch.setattr(updater, "download_update", boom)
+    dialog = UpdateDialog(_info(), current="0.8.2", can_install=True)
+    try:
+        dialog.install_button.click()
+        assert _wait_until(
+            lambda: tr("更新失败：{error}", error="网络中断了") in dialog.status_label.text()
+        )
+        assert dialog.install_button.isEnabled()  # 可以重试
+        assert "color" in dialog.status_label.styleSheet()
+    finally:
+        dialog.close()
+
+
+def test_update_dialog_reports_cancel(qapp, monkeypatch):
+    from pet.updatedialog import UpdateDialog
+
+    def cancel(*args, **kwargs):
+        raise updater.UpdateCancelled("cancelled")
+
+    monkeypatch.setattr(updater, "download_update", cancel)
+    dialog = UpdateDialog(_info(), current="0.8.2", can_install=True)
+    try:
+        dialog.install_button.click()
+        assert _wait_until(
+            lambda: dialog.status_label.text() == tr("已取消下载更新")
+        )
+        assert dialog.install_button.isEnabled()
+    finally:
+        dialog.close()
+
+
+def test_update_dialog_page_button_opens_release_url(qapp, monkeypatch):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+
+    from pet.updatedialog import UpdateDialog
+
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url) or True)
+    info = _info()
+    dialog = UpdateDialog(info, current="0.8.2", can_install=True)
+    try:
+        dialog.page_button.click()
+        assert [url.toString() for url in opened] == [info.page_url]
+    finally:
+        dialog.close()
+
+
+# -- 控制器 / 托盘 / 设置页接线 ---------------------------------------------
+def test_tray_has_check_update_item_and_notification_click(controller):
+    actions = {a.text(): a for a in controller.tray._menu.actions()}
+    assert "检查更新…" in actions
+    assert not actions["检查更新…"].icon().isNull()
+
+    clicked = []
+    controller.tray.updateNotificationClicked.connect(lambda: clicked.append(True))
+    notified = []
+    controller.tray.notify = lambda title, message: notified.append((title, message))
+    controller.tray.notify_update("0.9.0")
+    assert controller.tray._pending_update_version == "0.9.0"
+    assert notified and "0.9.0" in notified[0][0]
+    controller.tray._tray.messageClicked.emit()
+    assert clicked == [True]
+    # 没有待处理版本时再点通知不会重复触发
+    controller.tray._tray.messageClicked.emit()
+    assert clicked == [True]
+
+
+def test_pet_menu_has_check_update_item(controller):
+    menu = controller._build_pet_menu()
+    try:
+        titles = [a.text() for a in menu.actions()]
+        assert "检查更新…" in titles
+    finally:
+        menu.close()
+
+
+def test_settings_update_checkbox_and_button(controller):
+    from pet.config import AppSettings
+
+    controller.open_settings()
+    dialog = controller._dialog
+    assert dialog.update_check.isChecked() is True
+    assert dialog.basic_page.isAncestorOf(dialog.update_check)
+    assert dialog.check_update_button.objectName() == "accent"
+    assert dialog.info_page.isAncestorOf(dialog.check_update_button)
+
+    dialog.update_check.setChecked(False)
+    result = dialog.result_settings()
+    assert result.check_updates is False
+    result.save()
+    assert AppSettings.load().check_updates is False
+
+
+def test_manual_check_reports_offline(controller):
+    assert controller._update_dialog is None
+    controller.check_for_updates(manual=True)
+    dialog = controller._update_dialog
+    assert dialog is not None and dialog.isVisible()
+    assert dialog.title_label.text() == tr("检查更新失败")
+    assert dialog.body_label.text() == tr("当前离线，无法检查更新")
+    dialog.close()
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.processEvents()
+    assert controller._update_dialog is None
+
+
+def test_manual_check_shows_new_version_dialog(controller, monkeypatch):
+    info = _info()
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+    monkeypatch.setattr(updater, "check_for_update", lambda **kwargs: info)
+    controller.check_for_updates(manual=True)
+    assert _wait_until(lambda: controller._update_dialog is not None)
+    assert controller._update_checker is None  # 手工检查完成后也要清掉
+    dialog = controller._update_dialog
+    assert dialog.isVisible()
+    assert "0.9.0" in dialog.title_label.text()
+    assert controller._update_info is info
+    dialog.close()
+    # 再查一次仍然可用（之前如果没清 _update_checker 就会一直被跳过）
+    controller.check_for_updates(manual=True)
+    assert _wait_until(lambda: controller._update_dialog is not None)
+    controller._update_dialog.close()
+
+
+def test_manual_check_failure_shows_error_dialog(controller, monkeypatch):
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+
+    def boom(**kwargs):
+        raise updater.UpdateError("GitHub 连不上")
+
+    monkeypatch.setattr(updater, "check_for_update", boom)
+    controller.check_for_updates(manual=True)
+    assert _wait_until(lambda: controller._update_dialog is not None)
+    assert controller._update_checker is None
+    dialog = controller._update_dialog
+    assert dialog.title_label.text() == tr("检查更新失败")
+    assert dialog.body_label.text() == "GitHub 连不上"
+    dialog.close()
+
+
+def test_auto_check_notifies_tray_and_notification_opens_dialog(controller):
+    from PySide6.QtCore import QObject
+
+    info = _info()
+    notified = []
+    controller.tray.notify_update = lambda version: notified.append(version)
+    checker = QObject()
+    controller._on_update_checked(info, False, checker)
+    assert notified == ["0.9.0"]
+    assert controller._update_info is info
+    assert controller._update_dialog is None
+
+    # 点托盘通知 → 打开更新对话框
+    controller.tray._pending_update_version = "0.9.0"
+    controller.tray._tray.messageClicked.emit()
+    assert controller._update_dialog is not None
+    assert controller._update_dialog.isVisible()
+    controller._update_dialog.close()
+
+
+def test_auto_check_skipped_when_disabled_or_offline(controller, monkeypatch):
+    scheduled = []
+    monkeypatch.setattr(
+        "pet.app.QTimer.singleShot",
+        lambda ms, fn: scheduled.append((ms, fn)),
+    )
+    # conftest 里 DESKTOP_PET_OFFLINE=1：自动检查不排程
+    controller._maybe_auto_check_update()
+    assert scheduled == []
+
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+    controller.settings.check_updates = False
+    controller._maybe_auto_check_update()
+    assert scheduled == []
+
+    controller.settings.check_updates = True
+    controller._maybe_auto_check_update()
+    assert len(scheduled) == 1 and scheduled[0][0] == 4_000

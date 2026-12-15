@@ -1,0 +1,604 @@
+"""更新检测与自更新：问 GitHub Release 要最新版、下载安装包、替换当前程序。
+
+分工：
+
+* :func:`check_for_update` / :func:`fetch_latest` —— 只联网读 JSON，可以放后台线程；
+* :func:`download_update` / :func:`stage_update` —— 下载 zip 并安全解压到暂存目录；
+* :func:`schedule_install` —— 写一个等待当前进程退出的辅助脚本，由它替换可执行文件
+  并重新启动新版本（Windows 用 PowerShell，macOS / Linux 用 sh）。当前 exe 正在运行，
+  Windows 上没法原地覆盖，所以替换必须交给外部脚本在退出后动手。
+
+本模块不创建任何 Qt 图形对象，网络与文件逻辑可以在 ``QThread`` 里跑。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import PROJECT_URL, RELEASES_API_URL, RELEASES_URL, __version__
+from .config import app_data_dir
+from .i18n import tr
+from .logs import get_logger
+
+logger = get_logger("update")
+
+#: 置位后完全不联网（测试与无网环境用），检查更新直接报离线。
+OFFLINE_ENV = "DESKTOP_PET_OFFLINE"
+
+#: 检查更新（读 JSON）的超时秒数。
+UPDATE_TIMEOUT = 15.0
+
+#: 下载更新包的 socket 超时秒数（不是整个下载的总时长）。
+DOWNLOAD_TIMEOUT = 60.0
+
+MAX_JSON_BYTES = 512 * 1024
+MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
+MAX_EXTRACT_BYTES = 512 * 1024 * 1024
+MAX_ZIP_FILES = 64
+
+#: 发行说明最多显示这么多字符（GitHub 的 body 可能很长）。
+MAX_NOTES_CHARS = 4000
+
+#: 每次从网络读取的块大小（下载进度按这个粒度刷新）。
+CHUNK_SIZE = 64 * 1024
+
+EXECUTABLE_NAME = "DesktopPet"
+
+USER_AGENT = f"DesktopPet/{__version__} (+{PROJECT_URL})"
+
+
+class UpdateError(Exception):
+    """检查更新 / 下载 / 安装失败（消息可以直接显示给用户）。"""
+
+
+class UpdateCancelled(UpdateError):
+    """用户取消下载（不是错误，界面不用提示红字）。"""
+
+
+@dataclass(frozen=True)
+class UpdateAsset:
+    """一个可下载的发行产物（zip）。"""
+
+    name: str
+    url: str
+    size: int = 0
+
+
+@dataclass(frozen=True)
+class UpdateInfo:
+    """GitHub 最新 Release 的信息。"""
+
+    version: str
+    tag: str
+    notes: str = ""
+    page_url: str = RELEASES_URL
+    assets: tuple[UpdateAsset, ...] = ()
+    published_at: str = ""
+
+    def asset_for(self, tag: str | None = None) -> UpdateAsset | None:
+        """挑出当前平台对应的安装包。"""
+        return pick_asset(self.assets, tag=tag)
+
+
+# -- 版本号 ---------------------------------------------------------------
+def parse_version(text: str) -> tuple[int, ...]:
+    """把 ``v0.8.2`` / ``0.8.2`` / ``0.8.2-beta1`` 解析成 ``(0, 8, 2)``。
+
+    解析不出来返回空元组（调用方把它当作「不认识」，绝不判定为更新）。
+    """
+    match = re.match(r"^[vV]?(\d+(?:\.\d+)*)", str(text or "").strip())
+    if match is None:
+        return ()
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def is_newer(latest: str, current: str) -> bool:
+    """``latest`` 是否比 ``current`` 新（按数字段比较，长度不足补 0）。"""
+    left, right = parse_version(latest), parse_version(current)
+    if not left or not right:
+        return False
+    width = max(len(left), len(right))
+    left = left + (0,) * (width - len(left))
+    right = right + (0,) * (width - len(right))
+    return left > right
+
+
+# -- 平台与产物匹配 ---------------------------------------------------------
+def platform_tag() -> str:
+    """产物名里的平台标签，和 ``scripts/build.py`` 的命名规则保持一致。"""
+    system = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+    machine = platform.machine().lower() or "unknown"
+    if machine in {"amd64", "x86_64"}:
+        machine = "x86_64"
+    elif machine in {"arm64", "aarch64"}:
+        machine = "arm64"
+    return f"{system}-{machine}"
+
+
+def pick_asset(assets, tag: str | None = None) -> UpdateAsset | None:
+    """从产物里挑出当前平台的 zip：文件名以 ``-<平台>-<架构>.zip`` 结尾。"""
+    wanted = f"-{(tag or platform_tag()).lower()}.zip"
+    for asset in assets:
+        name = str(getattr(asset, "name", "") or "").lower()
+        if name.endswith(wanted):
+            return asset
+    return None
+
+
+# -- 检查更新 -------------------------------------------------------------
+def _http_get(url: str, *, timeout: float = UPDATE_TIMEOUT) -> bytes:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "application/vnd.github+json, application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = response.read(MAX_JSON_BYTES + 1)
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        logger.warning("读取发布信息失败：%s（%s）", url, exc, exc_info=exc)
+        raise UpdateError(tr("检查更新失败：{error}", error=exc)) from exc
+    if len(data) > MAX_JSON_BYTES:
+        raise UpdateError(tr("检查更新失败：返回内容过大"))
+    return data
+
+
+def parse_release(payload) -> UpdateInfo:
+    """把 GitHub 的 Release JSON（bytes / str / dict）解析成 :class:`UpdateInfo`。"""
+    if isinstance(payload, (bytes, bytearray, str)):
+        try:
+            data = json.loads(payload)
+        except ValueError as exc:
+            logger.warning("发布信息不是合法 JSON：%s", exc, exc_info=exc)
+            raise UpdateError(tr("检查更新失败：返回内容无法解析")) from exc
+    else:
+        data = payload
+    if not isinstance(data, dict):
+        raise UpdateError(tr("检查更新失败：返回内容无法解析"))
+
+    tag = str(data.get("tag_name") or data.get("name") or "").strip()
+    version = tag[1:] if tag[:1] in ("v", "V") else tag
+    if not version or not parse_version(version):
+        raise UpdateError(tr("检查更新失败：找不到版本号"))
+
+    assets: list[UpdateAsset] = []
+    for item in data.get("assets") or []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        url = str(item.get("browser_download_url") or "").strip()
+        if not name or not url:
+            continue
+        try:
+            size = int(item.get("size") or 0)
+        except (TypeError, ValueError):
+            size = 0
+        assets.append(UpdateAsset(name=name, url=url, size=size))
+
+    notes = str(data.get("body") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(notes) > MAX_NOTES_CHARS:
+        notes = notes[:MAX_NOTES_CHARS] + "…"
+    return UpdateInfo(
+        version=version,
+        tag=tag,
+        notes=notes,
+        page_url=str(data.get("html_url") or RELEASES_URL),
+        assets=tuple(assets),
+        published_at=str(data.get("published_at") or ""),
+    )
+
+
+def fetch_latest(fetch=None, *, timeout: float = UPDATE_TIMEOUT) -> UpdateInfo:
+    """读取 GitHub 最新 Release；离线 / 网络 / 格式问题抛 :class:`UpdateError`。
+
+    ``fetch`` 默认是 :func:`_http_get`（调用时才查，方便测试替换）。
+    """
+    if os.environ.get(OFFLINE_ENV):
+        raise UpdateError(tr("当前离线，无法检查更新"))
+    fetch = fetch or _http_get
+    try:
+        raw = fetch(RELEASES_API_URL, timeout=timeout)
+    except UpdateError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - 测试替换 / 网络异常统一成 UpdateError
+        logger.warning("检查更新失败：%s", exc, exc_info=exc)
+        raise UpdateError(tr("检查更新失败：{error}", error=exc)) from exc
+    return parse_release(raw)
+
+
+def check_for_update(
+    *, current: str | None = None, fetch=None, timeout: float = UPDATE_TIMEOUT
+) -> UpdateInfo | None:
+    """检查是否有比 ``current``（默认当前版本）更新的版本；没有返回 ``None``。"""
+    current = current or __version__
+    info = fetch_latest(fetch=fetch, timeout=timeout)
+    if not is_newer(info.version, current):
+        logger.info("已是最新版：v%s（当前 v%s）", info.version, current)
+        return None
+    logger.info("发现新版本：v%s（当前 v%s）", info.version, current)
+    return info
+
+
+# -- 下载与解压 -------------------------------------------------------------
+def updates_dir() -> Path:
+    """更新包与暂存目录所在位置：``<配置目录>/updates``。"""
+    path = app_data_dir() / "updates"
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        logger.warning("无法创建更新目录 %s：%s", path, exc, exc_info=exc)
+        raise UpdateError(tr("无法创建更新目录：{error}", error=exc)) from exc
+    return path
+
+
+def _open_url(url: str, *, timeout: float):
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
+    )
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def _unlink(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.debug("删除临时文件失败：%s（%s）", path, exc)
+
+
+def download_update(
+    asset: UpdateAsset,
+    dest_dir: Path | None = None,
+    *,
+    progress=None,
+    should_cancel=None,
+    opener=None,
+    timeout: float = DOWNLOAD_TIMEOUT,
+) -> Path:
+    """下载更新 zip 到 ``dest_dir``（默认 :func:`updates_dir`），返回保存路径。
+
+    先写 ``.part``，下载完用 :mod:`zipfile` 确认是合法 zip 再改名，坏包不会留在
+    正式文件名上。``progress(done, total)`` 每读一块调用一次（总长未知时 ``total=0``）；
+    ``should_cancel()`` 返回真就中止并抛 :class:`UpdateCancelled`。
+    """
+    if not str(asset.url or "").lower().startswith("https://"):
+        raise UpdateError(tr("更新包地址不合法"))
+    folder = Path(dest_dir) if dest_dir is not None else updates_dir()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        logger.warning("无法创建更新目录 %s：%s", folder, exc, exc_info=exc)
+        raise UpdateError(tr("无法创建更新目录：{error}", error=exc)) from exc
+
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(str(asset.name)).name)
+    if not name:
+        name = f"{EXECUTABLE_NAME}.zip"
+    if not name.lower().endswith(".zip"):
+        name += ".zip"
+    target = folder / name
+    part = target.with_name(target.name + ".part")
+    open_url = opener or _open_url
+
+    done = 0
+    total = int(asset.size or 0)
+    try:
+        with open_url(asset.url, timeout=timeout) as response:
+            headers = getattr(response, "headers", None)
+            raw_length = None
+            if headers is not None and hasattr(headers, "get"):
+                raw_length = headers.get("Content-Length")
+            try:
+                length = int(raw_length or 0)
+            except (TypeError, ValueError):
+                length = 0
+            total = length or total
+            if total > MAX_DOWNLOAD_BYTES:
+                raise UpdateError(
+                    tr("更新包超过 {limit} MB，已取消", limit=MAX_DOWNLOAD_BYTES // 1024 // 1024)
+                )
+            with open(part, "wb") as handle:
+                while True:
+                    if should_cancel is not None and should_cancel():
+                        raise UpdateCancelled(tr("已取消下载更新"))
+                    chunk = response.read(CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    done += len(chunk)
+                    if done > MAX_DOWNLOAD_BYTES:
+                        raise UpdateError(
+                            tr(
+                                "更新包超过 {limit} MB，已取消",
+                                limit=MAX_DOWNLOAD_BYTES // 1024 // 1024,
+                            )
+                        )
+                    handle.write(chunk)
+                    if progress is not None:
+                        progress(done, total)
+    except UpdateError:
+        _unlink(part)
+        raise
+    except Exception as exc:  # noqa: BLE001 - 网络 / 文件异常都变成可显示的错误
+        _unlink(part)
+        logger.warning("下载更新包失败（%s）：%s", asset.url, exc, exc_info=exc)
+        raise UpdateError(tr("下载更新失败：{error}", error=exc)) from exc
+
+    if not zipfile.is_zipfile(part):
+        _unlink(part)
+        raise UpdateError(tr("下载到的更新包不是有效的 zip 文件"))
+    try:
+        part.replace(target)
+    except OSError as exc:
+        _unlink(part)
+        logger.warning("保存更新包失败：%s（%s）", target, exc, exc_info=exc)
+        raise UpdateError(tr("保存更新包失败：{error}", error=exc)) from exc
+    logger.info("更新包已下载：%s（%d B）", target, done)
+    return target
+
+
+def _safe_member_path(name: str) -> bool:
+    """zip 成员路径是否安全（拒绝绝对路径、``..``、盘符）。"""
+    text = str(name)
+    if not text or text.startswith(("/", "\\")):
+        return False
+    if ":" in text:  # C:\... 或 ADS 写法
+        return False
+    pure = Path(text.replace("\\", "/"))
+    return not any(part == ".." for part in pure.parts)
+
+
+def find_payload(folder: Path, *, windows: bool | None = None) -> Path | None:
+    """在解压出来的目录里找到要替换的可执行文件 / 应用包。"""
+    if windows is None:
+        windows = os.name == "nt"
+    root = Path(folder)
+    if windows:
+        wanted = f"{EXECUTABLE_NAME}.exe".lower()
+        candidates = [
+            path for path in sorted(root.rglob("*"))
+            if path.is_file() and path.name.lower() == wanted
+        ]
+        if not candidates:
+            return None
+        # 优先顶层那个，嵌套的（比如套了一层目录）其次
+        candidates.sort(key=lambda path: (len(path.relative_to(root).parts), str(path)))
+        return candidates[0]
+    apps = [path for path in sorted(root.rglob("*.app")) if path.is_dir()]
+    if apps:
+        apps.sort(key=lambda path: (len(path.relative_to(root).parts), str(path)))
+        return apps[0]
+    binaries = [
+        path for path in sorted(root.rglob(EXECUTABLE_NAME))
+        if path.is_file() and path.name == EXECUTABLE_NAME
+    ]
+    if not binaries:
+        return None
+    binaries.sort(key=lambda path: (len(path.relative_to(root).parts), str(path)))
+    return binaries[0]
+
+
+def stage_update(
+    zip_path: Path, staging_dir: Path | None = None, *, windows: bool | None = None
+) -> Path:
+    """把更新 zip 安全解压到暂存目录，返回要装上去的可执行文件路径。
+
+    先校验成员路径（拒绝绝对路径 / ``..`` / 盘符）、文件数与解压后总大小，再解压。
+    """
+    archive = Path(zip_path)
+    folder = Path(staging_dir) if staging_dir is not None else updates_dir() / "staging"
+    if folder.exists():
+        try:
+            shutil.rmtree(folder)
+        except OSError as exc:
+            logger.warning("清理更新暂存目录失败：%s（%s）", folder, exc, exc_info=exc)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        logger.warning("无法创建更新暂存目录 %s：%s", folder, exc, exc_info=exc)
+        raise UpdateError(tr("无法创建更新目录：{error}", error=exc)) from exc
+
+    try:
+        with zipfile.ZipFile(archive) as handle:
+            members = handle.infolist()
+            if len(members) > MAX_ZIP_FILES:
+                raise UpdateError(tr("更新包里的文件过多，已取消"))
+            total = 0
+            for member in members:
+                if not _safe_member_path(member.filename):
+                    raise UpdateError(tr("更新包包含非法路径，已取消"))
+                total += int(member.file_size or 0)
+                if total > MAX_EXTRACT_BYTES:
+                    raise UpdateError(tr("更新包解压后过大，已取消"))
+            handle.extractall(folder)
+    except UpdateError:
+        raise
+    except (zipfile.BadZipFile, OSError) as exc:
+        logger.warning("解压更新包失败（%s）：%s", archive, exc, exc_info=exc)
+        raise UpdateError(tr("解压更新包失败：{error}", error=exc)) from exc
+
+    payload = find_payload(folder, windows=windows)
+    if payload is None:
+        raise UpdateError(tr("更新包里没有找到可执行文件"))
+    logger.info("更新包已解压，待安装：%s", payload)
+    return payload
+
+
+# -- 替换当前程序 -----------------------------------------------------------
+def is_frozen() -> bool:
+    """当前是否是以打包后的单文件在运行（只有这时才能替换本体）。"""
+    return bool(getattr(sys, "frozen", False))
+
+
+def can_self_update() -> bool:
+    return is_frozen()
+
+
+def current_executable() -> Path:
+    return Path(sys.executable).resolve()
+
+
+def install_target(executable: Path | None = None) -> Path:
+    """要被替换的目标：macOS 若是从 ``.app`` 启动就替换整个 ``.app``。"""
+    exe = Path(executable) if executable is not None else current_executable()
+    if sys.platform == "darwin":
+        for parent in exe.resolve().parents:
+            if parent.name.lower().endswith(".app"):
+                return parent
+    return exe
+
+
+def _ps_quote(value) -> str:
+    """PowerShell 单引号字符串字面量（里面的单引号写两遍）。"""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _sh_quote(value) -> str:
+    """POSIX sh 单引号字面量。"""
+    return "'" + str(value).replace("'", "'\\''") + "'"
+
+
+def windows_install_script(payload: Path, target: Path, pid: int) -> str:
+    """Windows 用的替换脚本（PowerShell）：等旧进程退出 → 覆盖 exe → 重新启动。"""
+    return (
+        "# 由 Desktop Pet 生成：等旧进程退出后替换程序并重新启动\r\n"
+        "$ErrorActionPreference = 'SilentlyContinue'\r\n"
+        f"Wait-Process -Id {int(pid)} -Timeout 30\r\n"
+        "Start-Sleep -Milliseconds 400\r\n"
+        f"$source = {_ps_quote(payload)}\r\n"
+        f"$target = {_ps_quote(target)}\r\n"
+        f"$staged = {_ps_quote(str(target) + '.new')}\r\n"
+        "$copied = $false\r\n"
+        "for ($i = 0; $i -lt 40; $i++) {\r\n"
+        "    try {\r\n"
+        "        Copy-Item -LiteralPath $source -Destination $staged -Force -ErrorAction Stop\r\n"
+        "        [System.IO.File]::Copy($staged, $target, $true)\r\n"
+        "        Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue\r\n"
+        "        $copied = $true\r\n"
+        "        break\r\n"
+        "    } catch {\r\n"
+        "        Start-Sleep -Milliseconds 300\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "if ($copied) {\r\n"
+        "    Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target)\r\n"
+        "}\r\n"
+        "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force\r\n"
+    )
+
+
+def posix_install_script(payload: Path, target: Path, pid: int) -> str:
+    """macOS / Linux 用的替换脚本（sh）：等旧进程退出 → 替换 → 重新启动。"""
+    return (
+        "#!/bin/sh\n"
+        "# 由 Desktop Pet 生成：等旧进程退出后替换程序并重新启动\n"
+        "i=0\n"
+        f'while kill -0 {int(pid)} 2>/dev/null && [ "$i" -lt 150 ]; do\n'
+        "  sleep 0.2\n"
+        "  i=$((i + 1))\n"
+        "done\n"
+        f"src={_sh_quote(payload)}\n"
+        f"dst={_sh_quote(target)}\n"
+        'if [ -d "$src" ]; then\n'
+        '  rm -rf "$dst.old"\n'
+        '  mv "$dst" "$dst.old" 2>/dev/null\n'
+        '  mv "$src" "$dst"\n'
+        '  rm -rf "$dst.old"\n'
+        '  chmod +x "$dst/Contents/MacOS/DesktopPet" 2>/dev/null\n'
+        '  open "$dst" >/dev/null 2>&1 &\n'
+        "else\n"
+        "  i=0\n"
+        '  while [ "$i" -lt 40 ]; do\n'
+        '    mv -f "$src" "$dst" && break\n'
+        "    sleep 0.3\n"
+        "    i=$((i + 1))\n"
+        "  done\n"
+        '  chmod +x "$dst" 2>/dev/null\n'
+        '  nohup "$dst" >/dev/null 2>&1 &\n'
+        "fi\n"
+        'rm -f -- "$0"\n'
+    )
+
+
+def _spawn_detached(cmd: list[str]) -> None:
+    """独立启动辅助脚本（不占着当前进程的控制台 / 会话）。"""
+    kwargs: dict = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "close_fds": True,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    else:
+        kwargs["start_new_session"] = True
+    subprocess.Popen(cmd, **kwargs)
+
+
+def schedule_install(
+    payload: Path,
+    target: Path | None = None,
+    pid: int | None = None,
+    *,
+    spawn=None,
+    folder: Path | None = None,
+) -> Path:
+    """写好替换脚本并独立启动它，返回脚本路径。
+
+    脚本会先等 ``pid``（默认当前进程）退出，再覆盖 ``target``（默认当前可执行文件）
+    并重新启动新版本。调用方随后应当关闭程序，让脚本接着干活。
+    """
+    source = Path(payload).resolve()
+    destination = Path(target) if target is not None else install_target()
+    process_id = os.getpid() if pid is None else int(pid)
+    script_dir = Path(folder) if folder is not None else updates_dir()
+    windows = os.name == "nt"
+    script_path = script_dir / ("apply-update.ps1" if windows else "apply-update.sh")
+    if windows:
+        text = windows_install_script(source, destination, process_id)
+        # 带 BOM：Windows PowerShell 5.1 读不带 BOM 的 UTF-8 会按 ANSI 解，中文路径会乱
+        encoding = "utf-8-sig"
+        cmd = [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-File",
+            str(script_path),
+        ]
+    else:
+        text = posix_install_script(source, destination, process_id)
+        encoding = "utf-8"
+        cmd = ["/bin/sh", str(script_path)]
+    try:
+        script_path.parent.mkdir(parents=True, exist_ok=True)
+        script_path.write_text(text, encoding=encoding)
+        if not windows:
+            script_path.chmod(0o755)
+    except OSError as exc:
+        logger.warning("写入更新脚本失败：%s（%s）", script_path, exc, exc_info=exc)
+        raise UpdateError(tr("无法写入更新脚本：{error}", error=exc)) from exc
+    runner = spawn or _spawn_detached
+    try:
+        runner(cmd)
+    except Exception as exc:  # noqa: BLE001 - Popen 失败 / 测试替身抛错
+        logger.warning("启动更新脚本失败：%s（%s）", cmd, exc, exc_info=exc)
+        raise UpdateError(tr("无法启动更新程序：{error}", error=exc)) from exc
+    logger.info("更新脚本已启动：%s → %s", source, destination)
+    return script_path

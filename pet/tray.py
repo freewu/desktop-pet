@@ -22,6 +22,8 @@ class PetTray(QObject):
     settingsRequested = Signal()
     resetPositionRequested = Signal()
     languageSelected = Signal(str)
+    checkUpdateRequested = Signal()
+    updateNotificationClicked = Signal()
     quitRequested = Signal()
 
     def __init__(self, library: PetLibrary, parent: QWidget | None = None):
@@ -32,6 +34,8 @@ class PetTray(QObject):
         self._tray.setToolTip(self._tooltip_with_version())
         self._tray.setIcon(app_icon())
         self._tray.activated.connect(self._on_activated)
+        self._tray.messageClicked.connect(self._on_message_clicked)
+        self._pending_update_version = ""
 
         self._menu = QMenu()
         self._menu.setStyleSheet(MENU_STYLE)
@@ -50,6 +54,10 @@ class PetTray(QObject):
         self._reset_action = self._menu.addAction(tr("重置宠物位置"))
         self._reset_action.setIcon(menu_icon("target"))
         self._reset_action.triggered.connect(self.resetPositionRequested.emit)
+
+        self._update_action = self._menu.addAction(tr("检查更新…"))
+        self._update_action.setIcon(menu_icon("update"))
+        self._update_action.triggered.connect(self.checkUpdateRequested.emit)
 
         # 语言：托盘里直接切，不用打开设置页（选项全是母语名，本身不用翻译）
         self._language_menu = self._menu.addMenu(tr("界面语言"))
@@ -160,6 +168,7 @@ class PetTray(QObject):
         self._pets_menu.setTitle(tr("切换宠物"))
         self._settings_action.setText(tr("设置…"))
         self._reset_action.setText(tr("重置宠物位置"))
+        self._update_action.setText(tr("检查更新…"))
         self._language_menu.setTitle(tr("界面语言"))
         self._sync_language_menu()
         self._quit_action.setText(tr("退出"))
@@ -172,6 +181,20 @@ class PetTray(QObject):
     def notify(self, title: str, message: str) -> None:
         if QSystemTrayIcon.supportsMessages():
             self._tray.showMessage(title, message, self._tray.icon(), 4000)
+
+    def notify_update(self, version: str) -> None:
+        """弹一条「发现新版本」通知；用户点通知后发 ``updateNotificationClicked``。"""
+        self._pending_update_version = version
+        self.notify(
+            tr("发现新版本 v{version}", version=version),
+            tr("点击这条通知下载并安装更新"),
+        )
+
+    def _on_message_clicked(self) -> None:
+        if not self._pending_update_version:
+            return
+        self._pending_update_version = ""
+        self.updateNotificationClicked.emit()
 
     # -- 宠物列表 -----------------------------------------------------
     def sync_pets(self, current_id: str) -> None:

@@ -83,6 +83,8 @@ class AppSettings:
     bubble_opacity: int = DEFAULT_BUBBLE_OPACITY
     # 界面语言：见 pet/i18n.py 的 LANGUAGES；"auto" = 跟随系统
     language: str = AUTO_CODE
+    # 启动时自动检查 GitHub Release 有没有新版本
+    check_updates: bool = True
 
     # -- 读写 ---------------------------------------------------------
     @classmethod

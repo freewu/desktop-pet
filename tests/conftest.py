@@ -68,4 +68,6 @@ def controller(qapp):
     controller.window.hide()
     if controller._dialog is not None:
         controller._dialog.close()
+    if controller._update_dialog is not None:
+        controller._update_dialog.close()
     controller.tray.hide()

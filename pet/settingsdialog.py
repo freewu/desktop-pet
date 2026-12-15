@@ -216,6 +216,15 @@ QLabel#siteHost { color: #8b95a5; font-size: 12px; }
 QLabel#siteBlurb { color: #b9c2d0; }
 QLabel#siteLink { font-size: 12px; }
 QLabel#hint { color: #6b7280; font-size: 12px; }
+QPlainTextEdit {
+    background: #262b33; border: 1px solid #333a44; border-radius: 8px;
+    padding: 6px; color: #b9c2d0;
+}
+QProgressBar {
+    background: #262b33; border: 1px solid #333a44; border-radius: 7px;
+    height: 14px; text-align: center; color: #e6e9ef; font-size: 11px;
+}
+QProgressBar::chunk { background: #3d7cf4; border-radius: 6px; }
 QLabel#infoTitle { font-size: 17px; font-weight: 600; }
 QLabel#infoText { color: #b9c2d0; }
 QLabel#infoKey { color: #8b95a5; }
@@ -575,6 +584,8 @@ class SettingsDialog(QDialog):
     bubbleStylePreview = Signal(str, int)
     # 「让它做这个动作」：动作名（图集状态名）+ 是否循环，立刻让桌面上的宠物做一次
     actionPreviewed = Signal(str, bool)
+    # 点「检查更新…」：由控制器去后台查 GitHub Release
+    checkUpdateRequested = Signal()
 
     def __init__(
         self,
@@ -884,6 +895,17 @@ class SettingsDialog(QDialog):
         if os.name != "nt":
             self.autostart_check.setText(tr("开机自动启动（仅 Windows）"))
         startup_layout.addWidget(self.autostart_check)
+        self.update_check = QCheckBox(tr("启动时自动检查更新"))
+        self.update_check.setChecked(self._settings.check_updates)
+        startup_layout.addWidget(self.update_check)
+        update_hint = QLabel(
+            tr(
+                "发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。"
+            )
+        )
+        update_hint.setObjectName("hint")
+        update_hint.setWordWrap(True)
+        startup_layout.addWidget(update_hint)
         layout.addWidget(startup)
 
         # 语言
@@ -1327,6 +1349,11 @@ class SettingsDialog(QDialog):
         home_button = QPushButton(tr("项目主页"))
         home_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(PROJECT_URL)))
         actions.addWidget(home_button)
+        self.check_update_button = QPushButton(tr("检查更新…"))
+        self.check_update_button.setObjectName("accent")
+        self.check_update_button.setToolTip(tr("向 GitHub Release 查询有没有新版本"))
+        self.check_update_button.clicked.connect(self.checkUpdateRequested.emit)
+        actions.addWidget(self.check_update_button)
         issue_button = QPushButton(tr("反馈问题…"))
         issue_button.setObjectName("primary")
         issue_button.setToolTip(tr("在浏览器里打开 GitHub Issue 新建页面"))
@@ -1665,6 +1692,7 @@ class SettingsDialog(QDialog):
         settings.wander = self.wander_check.isChecked()
         settings.click_through = self.through_check.isChecked()
         settings.autostart = self.autostart_check.isChecked()
+        settings.check_updates = self.update_check.isChecked()
         settings.language = self.language_combo.currentData() or AUTO_CODE
         return settings
 

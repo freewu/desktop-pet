@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QPoint, Qt
+import os
+import threading
+
+from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 
+from . import __version__, updater
 from .bridge import BridgeError, BridgeServer
 from .bubble import SpeechBubble
 from .config import AppSettings
@@ -17,8 +21,33 @@ from .petwindow import PetWindow
 from .settingsdialog import SettingsDialog
 from .theme import MENU_STYLE, dot_color, menu_icon, pet_icon, upgrade_pet_icons
 from .tray import PetTray
+from .updatedialog import UpdateDialog
 
 logger = get_logger("app")
+
+#: 启动后延迟多久再后台查更新（先把宠物 / 托盘起来，别跟启动抢时间）。
+AUTO_UPDATE_DELAY_MS = 4000
+
+
+class _UpdateChecker(QObject):
+    """后台查 GitHub Release 最新版本（守护线程，不阻塞界面 / 不拖住退出）。"""
+
+    checked = Signal(object)  # updater.UpdateInfo | None
+    failed = Signal(str)
+
+    def start(self) -> None:
+        threading.Thread(
+            target=self._run, name="desktop-pet-update-check", daemon=True
+        ).start()
+
+    def _run(self) -> None:
+        try:
+            info = updater.check_for_update()
+        except Exception as exc:  # noqa: BLE001 - 任何失败都回主线程提示（手动检查时）
+            logger.warning("检查更新失败：%s", exc, exc_info=exc)
+            self.failed.emit(str(exc) or exc.__class__.__name__)
+        else:
+            self.checked.emit(info)
 
 
 class PetApplication(QObject):
@@ -55,6 +84,8 @@ class PetApplication(QObject):
         self.tray.settingsRequested.connect(self.open_settings)
         self.tray.resetPositionRequested.connect(self.reset_position)
         self.tray.languageSelected.connect(self.select_language)
+        self.tray.checkUpdateRequested.connect(lambda: self.check_for_updates(manual=True))
+        self.tray.updateNotificationClicked.connect(self._on_update_notification_clicked)
         self.tray.quitRequested.connect(self.quit)
         self.tray.set_language(self.settings.language)
 
@@ -70,6 +101,11 @@ class PetApplication(QObject):
         self._current_entry: PetEntry | None = None
         self._started = False
         self._hidden_by_user = False
+        # 更新检测：最近一次发现的新版本 / 后台检查任务 / 更新对话框
+        self._update_info: updater.UpdateInfo | None = None
+        self._update_checker: _UpdateChecker | None = None
+        self._manual_when_done = False
+        self._update_dialog: UpdateDialog | None = None
 
     # -- 启动 ---------------------------------------------------------
     def start(self) -> None:
@@ -91,6 +127,7 @@ class PetApplication(QObject):
             self.window.set_quit_on_close(True)
         self._started = True
         self._sync_bridge()
+        self._maybe_auto_check_update()
 
     # -- 宠物切换 -----------------------------------------------------
     @property
@@ -287,6 +324,7 @@ class PetApplication(QObject):
         dialog.actionPreviewed.connect(self._on_action_previewed)
         dialog.petChanged.connect(self._on_pet_changed)
         dialog.heightPreviewed.connect(self._on_height_previewed)
+        dialog.checkUpdateRequested.connect(lambda: self.check_for_updates(manual=True))
         dialog.finished.connect(self._on_dialog_finished)
         self._preview_base_height = self.window.pet_height()
         self._dialog = dialog
@@ -409,7 +447,105 @@ class PetApplication(QObject):
         self.tray.hide()
         if self._dialog is not None:
             self._dialog.close()
+        if self._update_dialog is not None:
+            # 还在下载的话先取消并等线程收尾，别让 QThread 在进程退出时被销毁
+            self._update_dialog.cancel_download(3000)
+            self._update_dialog.close()
         self.app.quit()
+
+    # -- 更新检测 -----------------------------------------------------
+    def _maybe_auto_check_update(self) -> None:
+        if not self.settings.check_updates:
+            return
+        if os.environ.get(updater.OFFLINE_ENV):
+            logger.debug("离线模式（%s），跳过自动检查更新", updater.OFFLINE_ENV)
+            return
+        QTimer.singleShot(
+            AUTO_UPDATE_DELAY_MS, lambda: self.check_for_updates(manual=False)
+        )
+
+    def check_for_updates(self, manual: bool = False) -> None:
+        """在后台检查 GitHub Release。
+
+        ``manual=False`` 是启动时的自动检查：有新版本就弹托盘通知；
+        ``manual=True`` 是用户点「检查更新…」：结果 / 错误都用对话框展示。
+        """
+        if self._update_checker is not None:
+            if manual:
+                self._manual_when_done = True
+            return
+        if manual and os.environ.get(updater.OFFLINE_ENV):
+            self._open_update_dialog(None, error=tr("当前离线，无法检查更新"))
+            return
+        checker = _UpdateChecker()
+        # 明确排队回主线程：信号是在守护线程里发出的，不能直接改 UI / 托盘
+        checker.checked.connect(
+            lambda info, c=checker: self._on_update_checked(info, manual, c),
+            Qt.ConnectionType.QueuedConnection,
+        )
+        checker.failed.connect(
+            lambda message, c=checker: self._on_update_check_failed(message, manual, c),
+            Qt.ConnectionType.QueuedConnection,
+        )
+        self._update_checker = checker
+        checker.start()
+
+    def _finish_update_checker(self, checker: _UpdateChecker) -> bool:
+        if self._update_checker is checker:
+            self._update_checker = None
+        checker.deleteLater()
+        manual = bool(self._manual_when_done)
+        self._manual_when_done = False
+        return manual
+
+    def _on_update_checked(
+        self, info: updater.UpdateInfo | None, manual: bool, checker: _UpdateChecker
+    ) -> None:
+        manual = self._finish_update_checker(checker) or manual
+        if info is None:
+            if manual:
+                self._open_update_dialog(None)
+            return
+        self._update_info = info
+        if manual:
+            self._open_update_dialog(info)
+        else:
+            self.tray.notify_update(info.version)
+
+    def _on_update_check_failed(
+        self, message: str, manual: bool, checker: _UpdateChecker
+    ) -> None:
+        manual = self._finish_update_checker(checker) or manual
+        if manual:
+            self._open_update_dialog(None, error=message)
+
+    def _on_update_notification_clicked(self) -> None:
+        """用户点了「发现新版本」的托盘通知：打开更新对话框。"""
+        info = self._update_info
+        if info is None:
+            self.check_for_updates(manual=True)
+        else:
+            self._open_update_dialog(info)
+
+    def _open_update_dialog(
+        self, info: updater.UpdateInfo | None, error: str = ""
+    ) -> None:
+        if self._update_dialog is not None and self._update_dialog.isVisible():
+            self._update_dialog.raise_()
+            self._update_dialog.activateWindow()
+            return
+        dialog = UpdateDialog(info, current=__version__, error=error)
+        dialog.installScheduled.connect(self.quit)
+        dialog.finished.connect(self._on_update_dialog_finished)
+        self._update_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _on_update_dialog_finished(self, result: int) -> None:
+        if self._update_dialog is not None:
+            self._update_dialog.deleteLater()
+            self._update_dialog = None
 
     # -- 辅助 ---------------------------------------------------------
     def _remember_position(self) -> None:
@@ -460,6 +596,9 @@ class PetApplication(QObject):
         hide_action.setIcon(menu_icon("eye" if visible else "eye-off"))
         hide_action.triggered.connect(self.toggle_pet_visibility)
         menu.addSeparator()
+        update_action = menu.addAction(tr("检查更新…"))
+        update_action.setIcon(menu_icon("update"))
+        update_action.triggered.connect(lambda: self.check_for_updates(manual=True))
         quit_action = menu.addAction(tr("退出"))
         quit_action.setIcon(menu_icon("power"))
         quit_action.triggered.connect(self.quit)

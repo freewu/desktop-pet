@@ -7,6 +7,8 @@ APP_NAME = "Desktop Pet"
 PROJECT_URL = "https://github.com/freewu/desktop-pet"
 ISSUES_URL = f"{PROJECT_URL}/issues/new"
 RELEASES_URL = f"{PROJECT_URL}/releases"
+#: GitHub 最新 Release 的 API（更新检测用）。
+RELEASES_API_URL = "https://api.github.com/repos/freewu/desktop-pet/releases/latest"
 #: 开发者信息（LICENSE 里的作者）。
 AUTHOR = "bluefrog"
 AUTHOR_EMAIL = "bluefrog.wu@gmail.com"

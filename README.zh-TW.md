@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-317%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-362%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -62,6 +62,7 @@
 - **系統匣選單**：顯示 / 隱藏、切換寵物、設定、重設位置、介面語言、離開；
   每項都有彩色圖示，切換清單裡的每隻寵物用自己的 idle 首幀當預覽（目前那隻帶勾）；
   懸停提示與選單最底部都顯示目前版本號。
+- **更新檢查**：啟動時自動向 GitHub Releases 查詢新版本（設定頁「基本 → 啟動時自動檢查更新」可關），發現新版本時系統匣彈一則通知；點通知或 **資訊 → 檢查更新…** 會下載目前平台的安裝包、替換程式並重新啟動（原始碼執行時只提供下載頁）。
 - **五個分頁的設定頁**：「寵物」（清單 + 即時預覽 + 彩色狀態標籤 + 匯入 / 匯出）、
   「市集」（四個寵物網站卡片）、「基本」（大小、行為、開機自動啟動、介面語言）、
   「互動」（本機介面、對話氣泡、動作執行）、「資訊」（版本、專案網址、日誌路徑）。
@@ -158,6 +159,7 @@ Windows 上也能直接雙擊 `run.bat` 或執行 `run.ps1`（走 `pythonw`，�
 | 設定頁 → 互動 → 動作 | 選一個動作（可勾「循環」）點一下立刻生效，旁邊的 curl 範例跟著動作 / 埠 / token 自動產生 |
 | 設定頁 → 互動 → 指令 | 下拉選一則現成指令（說話 / 連結 / 查健康狀態），下面的 curl 只顯示這一則 |
 | 系統匣 → 介面語言 | 立刻切換介面語言並寫入設定，不必開啟設定頁 |
+| 系統匣 / 資訊 → 檢查更新… | 查詢 GitHub Releases；有新版本時對話框顯示發行說明，可一鍵下載並安裝 |
 
 ## 寵物與圖集
 
@@ -270,8 +272,8 @@ curl -X POST http://127.0.0.1:8765/action \
 
 ## 設定、日誌與環境變數
 
-設定目錄裡有 `config.json`（視窗位置、大小、目前寵物、各項開關、介面埠 / token、
-氣泡樣式、介面語言）與匯入的寵物 `pets/`。寫入採「暫存檔 + 取代」，
+設定目錄裡有 `config.json`（視窗位置、大小、目前寵物、各項開關、自動檢查更新、
+介面埠 / token、氣泡樣式、介面語言）與匯入的寵物 `pets/`。寫入採「暫存檔 + 取代」，
 壞檔案自動回復預設值。
 
 日誌寫在 `logs/<yyyy-mm-dd>.log`（原始碼執行時是儲存庫根目錄，封裝後是 exe 同目錄）：
@@ -282,7 +284,7 @@ curl -X POST http://127.0.0.1:8765/action \
 | `DESKTOP_PET_HOME` | 覆寫設定目錄（預設系統設定目錄下的 `DesktopPet`） |
 | `CODEX_HOME` | 覆寫 Codex 目錄（預設 `~/.codex`），寵物從 `$CODEX_HOME/pets` 讀取 |
 | `DESKTOP_PET_LOG_DIR` | 覆寫日誌目錄（預設 `logs/`） |
-| `DESKTOP_PET_OFFLINE` | 設為 `1` 時市集分頁只讀 favicon 快取、不連網 |
+| `DESKTOP_PET_OFFLINE` | 設為 `1` 時市集分頁與更新檢查都不連網 |
 | `QT_QPA_PLATFORM` | 設為 `offscreen` 可無視窗執行（測試 / CI） |
 
 ## 目錄結構
@@ -306,6 +308,8 @@ pet/
   singleinstance.py     QLocalServer 單一實例保護
   petzip.py             寵物包 .zip 封裝 / 解壓（含路徑穿越防護）
   favicons.py           網站 favicon 抓取與快取（市集分頁）
+  updater.py            GitHub Release 查詢、下載、解壓暫存、替換指令碼
+  updatedialog.py       更新對話框（進度、發行說明、一鍵安裝）
   logs.py               按日誌檔、例外鉤子與 Qt 訊息處理
   i18n.py               tr() / 語言偵測與切換
   theme.py              深色選單樣式、自繪彩色圖示、寵物 idle 首幀選單圖示

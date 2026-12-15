@@ -44,6 +44,7 @@ ICON_COLORS: dict[str, str] = {
     "power": "#f87171",
     "paw": "#fbbf24",
     "globe": "#38bdf8",
+    "update": "#f472b6",
     "check": "#3d7cf4",
     "dot": "#60a5fa",
 }
@@ -149,6 +150,21 @@ def _glyph(painter: QPainter, kind: str, color: QColor) -> None:
         painter.drawEllipse(QPointF(center, center), 4.3, 4.3)
         painter.drawEllipse(QRectF(center - 2.0, center - 4.3, 4.0, 8.6))
         painter.drawLine(QPointF(4.7, center), QPointF(ICON_SIZE - 4.7, center))
+        return
+
+    if kind == "update":
+        # 向下箭头 + 底线：下载 / 检查更新
+        painter.drawLine(QPointF(center, 3.6), QPointF(center, 10.2))
+        painter.drawPolyline(
+            QPolygonF(
+                [
+                    QPointF(center - 3.2, 7.4),
+                    QPointF(center, 10.6),
+                    QPointF(center + 3.2, 7.4),
+                ]
+            )
+        )
+        painter.drawLine(QPointF(4.8, 13.8), QPointF(ICON_SIZE - 4.8, 13.8))
         return
 
     # dot：宠物列表 / 语言条目前的实心圆点
