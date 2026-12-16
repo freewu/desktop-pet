@@ -1369,13 +1369,3 @@ def test_pet_menus_load_sprite_icons_when_opened(controller):
     submenu.aboutToShow.emit()
     assert _icon_bytes(item.icon()) == expected
     menu.close()
-
-
-def test_window_tooltip_only_shows_pet_name(controller):
-    """宠物窗口的悬停提示只显示名字，不带宠物说明。"""
-    window = controller.window
-    assert window.package is not None
-    assert window.toolTip() == window.package.meta.name
-    assert "\n" not in window.toolTip()
-    window.retranslate()
-    assert window.toolTip() == window.package.meta.name

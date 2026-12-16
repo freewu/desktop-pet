@@ -114,6 +114,7 @@ MESSAGES: dict[str, str] = {
     "找不到这个 zip 文件": "No se encuentra ese archivo zip",
     "把当前选中的宠物打包成一个 .zip，方便发给别人": "Empaqueta la mascota seleccionada en un .zip para poder enviarla",
     "拖动即可实时缩放桌面上的宠物": "Arrastra para cambiar el tamaño de la mascota al instante",
+    "拖动可以移动，单击会招手": "Arrastra para moverla, haz clic para que salude",
     "拖动滑块或点 − / + 微调，桌面宠物会立即缩放；点「确定」才保存": "Arrastra el control o pulsa − / + para ajustar: la mascota cambia de tamaño al momento, pero no se guarda hasta pulsar «Aceptar»",
     "挥手": "Saludar",
     "接口未开启": "API desactivada",

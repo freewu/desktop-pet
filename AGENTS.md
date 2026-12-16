@@ -615,11 +615,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   `pet/theme.py` 新增 `update` 图标；托盘 / 宠物右键菜单新增「检查更新…」；
   `pet/__init__.py` 新增 `RELEASES_API_URL`。
 - 新增 `tests/test_update.py`（45 项：版本比较 / Release 解析 / 平台匹配 / 下载取消与
-  校验 / 解压防穿越 / 替换脚本 / 对话框状态 / 控制器与托盘接线），全量 363 项；
-  四语言各补 42 条译文（231/231）。三份 README 同步更新。
-- 宠物窗口的悬停提示只显示宠物名称（不再带宠物说明与操作提示），`pet/petwindow.py`
-  的 `set_package()` / `retranslate()` 都只 `setToolTip(package.meta.name)`；
-  删掉不再使用的翻译键「拖动可以移动，单击会招手」（四语言各减 1 条）。
+  校验 / 解压防穿越 / 替换脚本 / 对话框状态 / 控制器与托盘接线），全量 362 项；
+  四语言各补 42 条译文（232/232）。三份 README 同步更新。
 
 ### 0.8.2（切换宠物列表显示宠物 idle 首帧）
 
