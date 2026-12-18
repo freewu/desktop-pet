@@ -696,6 +696,52 @@ def test_bridge_message_shows_bubble_above_pet(controller, qapp):
         controller.bubble.hide_now()
 
 
+def test_bridge_link_message_shows_link_text_and_color(controller, qapp):
+    """接口的 link_text / link_color 一路传到气泡：链接行显示文字且用指定颜色。"""
+    import json
+    import time
+    import urllib.request
+
+    from pet.config import AppSettings
+
+    port = _free_port()
+    settings = AppSettings.load()
+    settings.bridge_port = port
+    settings.bridge_token = "tok"
+    controller.settings = settings
+    controller._sync_bridge()
+    try:
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/say",
+            data=json.dumps(
+                {
+                    "type": "link",
+                    "text": "构建 #42 失败了",
+                    "url": "https://ci.example.com/42",
+                    "link_text": "查看日志",
+                    "link_color": "#ff0000",
+                }
+            ).encode("utf-8"),
+            method="POST",
+            headers={"X-Access-Token": "tok"},
+        )
+        assert urllib.request.urlopen(request, timeout=5).status == 200
+        for _ in range(50):
+            qapp.processEvents()
+            if controller.bubble.isVisible():
+                break
+            qapp.processEvents()
+            time.sleep(0.02)
+        assert controller.bubble.isVisible()
+        assert controller.bubble.text == "构建 #42 失败了"
+        assert controller.bubble.link == "https://ci.example.com/42"
+        assert controller.bubble.link_text == "查看日志"
+        assert controller.bubble.link_color == "#FF0000"
+    finally:
+        controller._stop_bridge()
+        controller.bubble.hide_now()
+
+
 def test_bridge_port_conflict_is_reported(controller, qapp):
     import socket
 

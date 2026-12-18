@@ -137,6 +137,8 @@ class SpeechBubble(QWidget):
         # 链接消息：_link 是可打开的目标（空 = 普通文本消息）
         self._link = ""
         self._link_text = ""
+        # 只对这一条生效的链接颜色（None = 按底色自动选浅蓝 / 深蓝）
+        self._custom_link_color: QColor | None = None
         self._link_pressed = False
         self._interactive = False
         self._text_rect = QRect()
@@ -195,6 +197,11 @@ class SpeechBubble(QWidget):
         """链接行显示的文字。"""
         return self._link_text
 
+    @property
+    def link_color(self) -> str:
+        """当前这条消息链接行实际用的颜色（``#RRGGBB``）。"""
+        return self._link_color().name(QColor.NameFormat.HexRgb).upper()
+
     def link_rect(self) -> QRect | None:
         """链接行的矩形（窗口坐标）；没有链接返回 ``None``。"""
         return self._link_rect if self._link else None
@@ -209,6 +216,7 @@ class SpeechBubble(QWidget):
         opacity: int | None = None,
         link: str | None = None,
         link_text: str = "",
+        link_color: str | None = None,
     ) -> None:
         """显示气泡；``anchor`` 是宠物窗口的几何（气泡会摆在它正上方）。
 
@@ -216,12 +224,14 @@ class SpeechBubble(QWidget):
         颜色与不透明度），不传就回到 ``set_style()`` 设置的默认样式。
 
         ``link`` 是可选的可点击链接（协议只认 http / https / mailto）：给了就在正文
-        下面多一行带下划线的链接，``link_text`` 不传就用链接本身当文字。
+        下面多一行带下划线的链接，``link_text`` 不传就用链接本身当文字，
+        ``link_color`` 不传就按底色自动选深蓝 / 浅蓝。
         只有链接消息会取消鼠标穿透，否则气泡照旧点不动。
         """
         message = (text or "").strip()
         target = normalize_link(link or "")
         caption = (link_text or "").strip() if target else ""
+        custom_color = normalize_color(link_color, fallback="") if (target and link_color) else ""
         if not message and not target:
             return
         self._bg = QColor(normalize_color(background or self._style_bg.name()))
@@ -231,6 +241,7 @@ class SpeechBubble(QWidget):
         self._text = message
         self._link = target
         self._link_text = caption or target
+        self._custom_link_color = QColor(custom_color) if custom_color else None
         self._link_pressed = False
         self._anchor = anchor
         self._set_interactive(bool(target))
@@ -355,6 +366,8 @@ class SpeechBubble(QWidget):
         return QColor(24, 28, 36) if _luminance(self._bg) >= 140 else QColor(246, 248, 252)
 
     def _link_color(self) -> QColor:
+        if self._custom_link_color is not None:
+            return QColor(self._custom_link_color)
         return QColor(LINK_COLOR_DARK if _luminance(self._bg) < 140 else LINK_COLOR_LIGHT)
 
     def _link_font(self) -> QFont:

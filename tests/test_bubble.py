@@ -283,3 +283,26 @@ def test_link_message_goes_back_to_click_through(qapp):
     assert bubble.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     assert bubble.link_rect() is None
     bubble.hide_now()
+
+
+def test_link_color_defaults_by_background_and_can_be_overridden(qapp):
+    """链接颜色默认跟底色走（浅底深蓝 / 深底浅蓝），传了 link_color 就只对这条生效。"""
+    from pet.bubble import LINK_COLOR_DARK, LINK_COLOR_LIGHT
+
+    bubble = SpeechBubble()
+    bubble.set_style("#FFFFFF", 100)
+    bubble.show_message("看这里", 5, _anchor(), link=LINK)
+    assert bubble.link_color == LINK_COLOR_LIGHT
+
+    bubble.show_message("看这里", 5, _anchor(), link=LINK, link_color="#ff0000")
+    assert bubble.link_color == "#FF0000"
+
+    # 下一条没传 link_color：回到默认，深底用浅蓝
+    bubble.set_style("#111111", 100)
+    bubble.show_message("看这里", 5, _anchor(), link=LINK)
+    assert bubble.link_color == LINK_COLOR_DARK
+
+    # 坏颜色不报错，回落默认
+    bubble.show_message("看这里", 5, _anchor(), link=LINK, link_color="not-a-color")
+    assert bubble.link_color == LINK_COLOR_DARK
+    bubble.hide_now()

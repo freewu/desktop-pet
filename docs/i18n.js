@@ -153,6 +153,7 @@ window.SITE_I18N = (function () {
       'api.field.type': '訊息類型：<code>text</code>（預設）或 <code>link</code>；寫了 <code>link</code> 就必須給下面那個連結',
       'api.field.link': '連結位址（也接受 <code>link</code> / <code>href</code>）：只認 <code>http</code> / <code>https</code> / <code>mailto</code>，寫錯回 400',
       'api.field.linkText': '連結列顯示的文字（也接受 <code>label</code>）；不傳就直接顯示連結',
+      'api.field.linkColor': '連結列的顏色（也接受 <code>linkColor</code>）；不傳就按氣泡底色自動選深藍 / 淺藍，寫錯回 400',
       'api.say.note':
         '文字、顏色、不透明度都是「只對這一則生效」：下一則不傳就回到設定頁的預設樣式。\n' +
         '寵物被隱藏時訊息會被丟棄（只寫日誌），不會攢著等你回來一起彈。',
@@ -407,6 +408,7 @@ window.SITE_I18N = (function () {
       'api.field.type': 'Message type: <code>text</code> (default) or <code>link</code>; <code>link</code> requires the URL below',
       'api.field.link': 'Link target (also <code>link</code> / <code>href</code>): only <code>http</code> / <code>https</code> / <code>mailto</code>, anything else returns 400',
       'api.field.linkText': 'Text shown on the link line (also <code>label</code>); defaults to the URL itself',
+      'api.field.linkColor': 'Colour of the link line (also <code>linkColor</code>); defaults to an automatic dark/light blue that matches the bubble background, 400 if malformed',
       'api.say.note':
         'Text, colour and opacity apply to that one bubble only: the next message without them goes\n' +
         'back to the settings defaults. While the pet is hidden messages are dropped (logged only) —\n' +
@@ -663,6 +665,7 @@ window.SITE_I18N = (function () {
       'api.field.type': 'メッセージ種別：<code>text</code>（既定）または <code>link</code>。 <code>link</code> なら下の URL が必須',
       'api.field.link': 'リンク先（<code>link</code> / <code>href</code> も可）：<code>http</code> / <code>https</code> / <code>mailto</code> のみ、それ以外は 400',
       'api.field.linkText': 'リンク行に出す文字（<code>label</code> も可）。省略すると URL をそのまま表示',
+      'api.field.linkColor': 'リンク行の色（<code>linkColor</code> も可）。省略すると気泡の背景色に合わせて濃紺 / 薄青を自動選択、不正値は 400',
       'api.say.note':
         'テキスト・色・不透明度は「その 1 回だけ」有効です。次のメッセージで指定しなければ設定画面の\n' +
         '既定値に戻ります。ペットが非表示のときのメッセージは破棄され（ログのみ）、\n' +
@@ -920,6 +923,7 @@ window.SITE_I18N = (function () {
       'api.field.type': 'Tipo de mensaje: <code>text</code> (por defecto) o <code>link</code>; <code>link</code> exige la URL de abajo',
       'api.field.link': 'Destino del enlace (también <code>link</code> / <code>href</code>): solo <code>http</code> / <code>https</code> / <code>mailto</code>, el resto devuelve 400',
       'api.field.linkText': 'Texto de la línea del enlace (también <code>label</code>); por defecto, la propia URL',
+      'api.field.linkColor': 'Color de la línea del enlace (también <code>linkColor</code>); por defecto se elige un azul oscuro o claro según el fondo del globo, 400 si es inválido',
       'api.say.note':
         'Texto, color y opacidad valen solo para esa burbuja: el siguiente mensaje sin ellos vuelve a los\n' +
         'valores de los ajustes. Si la mascota está oculta, los mensajes se descartan (solo se registran),\n' +

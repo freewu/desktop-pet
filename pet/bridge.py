@@ -11,11 +11,11 @@
          -H "Content-Type: application/json" \\
          -d '{"text": "构建完成 ✅", "seconds": 8, "color": "#1E90FF", "opacity": 60}'
 
-    # 带一个可点击的链接（气泡下方多一行，点一下用浏览器打开）
+    # 带一个可点击的链接（气泡下方多一行，点一下用浏览器打开；link_color 可选）
     curl -X POST http://127.0.0.1:8765/say \\
          -H "X-Access-Token: <token>" \\
          -H "Content-Type: application/json" \\
-         -d '{"type": "link", "text": "构建 #42 失败了", "url": "https://ci.example.com/42", "link_text": "查看日志"}'
+         -d '{"type": "link", "text": "构建 #42 失败了", "url": "https://ci.example.com/42", "link_text": "查看日志", "link_color": "#0B5FFF"}'
 
     # 让宠物做个动作
     curl -X POST http://127.0.0.1:8765/action \\
@@ -67,6 +67,9 @@ LINK_KEYS = ("url", "link", "href", "open", "target")
 
 #: 链接显示文字的键名（不传就用链接本身）。
 LINK_TEXT_KEYS = ("link_text", "linkText", "label", "link_label")
+
+#: 链接行颜色的键名（不传就按气泡底色自动选）。
+LINK_COLOR_KEYS = ("link_color", "linkColor", "link_colour")
 
 #: 动作别名 -> 图集里的状态名。对外只认这套（大小写 / 下划线都做了归一）。
 ACTION_ALIASES: dict[str, str] = {
@@ -225,6 +228,19 @@ def _extract_color(payload: dict) -> str:
     return ""
 
 
+def _extract_link_color(payload: dict) -> str:
+    """链接行颜色；没传返回空串（= 自动选），传了但不合法返回 ``"?"``。"""
+    for key in LINK_COLOR_KEYS:
+        if key not in payload:
+            continue
+        raw = payload.get(key)
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            continue
+        text = normalize_color(str(raw), fallback="")
+        return text or "?"
+    return ""
+
+
 def _extract_opacity(payload: dict) -> int:
     """气泡不透明度（0 = 用设置里的）。
 
@@ -261,8 +277,9 @@ class BridgeServer(QObject):
     """监听本地端口，把收到的请求通过信号抛给主线程处理。"""
 
     #: 文本、驻留秒数（0 = 用配置）、底色（空 = 用配置）、不透明度（0 = 用配置）、
-    #: 链接（空 = 普通文本消息，非空 = 可点击的链接）
-    messageReceived = Signal(str, int, str, int, str)
+    #: 链接（空 = 普通文本消息，非空 = 可点击的链接）、链接显示文字（空 = 显示链接本身）、
+    #: 链接颜色（空 = 按底色自动选）
+    messageReceived = Signal(str, int, str, int, str, str, str)
     #: 动作名（图集状态名）、是否循环
     actionReceived = Signal(str, bool)
 
@@ -466,7 +483,7 @@ class BridgeServer(QObject):
                     return
 
                 text, seconds, color, opacity = "", 0, "", 0
-                message_type, link, link_text = "", "", ""
+                message_type, link, link_text, link_color = "", "", "", ""
                 if raw:
                     payload = self._json_payload(raw)
                     if isinstance(payload, dict):
@@ -476,6 +493,7 @@ class BridgeServer(QObject):
                         opacity = _extract_opacity(payload)
                         message_type = _extract_message_type(payload)
                         link, link_text = _extract_link(payload)
+                        link_color = _extract_link_color(payload)
                     else:
                         text = raw.decode("utf-8", "replace").strip()
                 if color == "?":
@@ -488,6 +506,12 @@ class BridgeServer(QObject):
                     self._reply(
                         HTTPStatus.BAD_REQUEST,
                         {"ok": False, "error": "invalid link"},
+                    )
+                    return
+                if link_color == "?":
+                    self._reply(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "error": "invalid link color"},
                     )
                     return
                 if message_type == "link" and not link and text:
@@ -524,7 +548,9 @@ class BridgeServer(QObject):
                     opacity or "默认",
                     link or "无",
                 )
-                bridge.messageReceived.emit(text, seconds, color, opacity, link)
+                bridge.messageReceived.emit(
+                    text, seconds, color, opacity, link, link_text, link_color
+                )
                 self._reply(HTTPStatus.OK, {"ok": True})
 
             # -- 动作 --------------------------------------------------

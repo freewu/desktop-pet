@@ -45,10 +45,10 @@ def _get(port: int, path: str = "/health", *, token: str | None = None):
 def bridge(qapp):
     server = BridgeServer(token=TOKEN, port=0)
     port = server.start()
-    received: list[tuple[str, int, str, int, str]] = []
+    received: list[tuple[str, int, str, int, str, str, str]] = []
     server.messageReceived.connect(
-        lambda text, seconds, color, opacity, link: received.append(
-            (text, seconds, color, opacity, link)
+        lambda text, seconds, color, opacity, link, link_text, link_color: received.append(
+            (text, seconds, color, opacity, link, link_text, link_color)
         )
     )
     server.received = received  # 方便断言
@@ -65,7 +65,7 @@ def test_bridge_say_with_token(bridge, qapp):
     assert json.loads(response.read())["ok"] is True
     # 信号是排队送达主线程的，processEvents 一下
     qapp.processEvents()
-    assert bridge.received == [("构建完成 ✅", 0, "", 0, "")]
+    assert bridge.received == [("构建完成 ✅", 0, "", 0, "", "", "")]
 
 
 def test_bridge_rejects_wrong_token(bridge):
@@ -90,20 +90,20 @@ def test_bridge_accepts_bearer_header(bridge, qapp):
     )
     assert response.status == 200
     qapp.processEvents()
-    assert bridge.received == [("bearer", 0, "", 0, "")]
+    assert bridge.received == [("bearer", 0, "", 0, "", "", "")]
 
 
 def test_bridge_accepts_plain_text_body(bridge, qapp):
     response = _post(bridge.port, b"hello from curl")
     assert response.status == 200
     qapp.processEvents()
-    assert bridge.received == [("hello from curl", 0, "", 0, "")]
+    assert bridge.received == [("hello from curl", 0, "", 0, "", "", "")]
 
 
 def test_bridge_passes_seconds(bridge, qapp):
     _post(bridge.port, json.dumps({"text": "long", "seconds": 9}).encode("utf-8"))
     qapp.processEvents()
-    assert bridge.received == [("long", 9, "", 0, "")]
+    assert bridge.received == [("long", 9, "", 0, "", "", "")]
 
 
 def test_bridge_rejects_empty_body(bridge):
@@ -183,13 +183,13 @@ def test_say_accepts_color_and_opacity(bridge, qapp):
         json.dumps({"text": "蓝色", "color": "#1e90ff", "opacity": 60}).encode("utf-8"),
     )
     qapp.processEvents()
-    assert bridge.received == [("蓝色", 0, "#1E90FF", 60, "")]
+    assert bridge.received == [("蓝色", 0, "#1E90FF", 60, "", "", "")]
 
 
 def test_say_accepts_fraction_opacity_and_bg_alias(bridge, qapp):
     _post(bridge.port, json.dumps({"text": "x", "bg": "#abc", "alpha": 0.5}).encode("utf-8"))
     qapp.processEvents()
-    assert bridge.received == [("x", 0, "#AABBCC", 50, "")]
+    assert bridge.received == [("x", 0, "#AABBCC", 50, "", "", "")]
 
 
 def test_say_clamps_opacity_bounds(bridge, qapp):
@@ -204,13 +204,49 @@ def test_say_clamps_opacity_bounds(bridge, qapp):
 def test_say_without_style_uses_settings(bridge, qapp):
     _post(bridge.port, json.dumps({"text": "默认"}).encode("utf-8"))
     qapp.processEvents()
-    assert bridge.received[-1] == ("默认", 0, "", 0, "")
+    assert bridge.received[-1] == ("默认", 0, "", 0, "", "", "")
 
 
 def test_say_rejects_invalid_color(bridge):
     with pytest.raises(urllib.error.HTTPError) as excinfo:
         _post(bridge.port, json.dumps({"text": "x", "color": "not-a-color"}).encode("utf-8"))
     assert excinfo.value.code == 400
+    assert bridge.received == []
+
+
+def test_say_link_color_is_passed_through(bridge, qapp):
+    """link_color 是链接行的颜色：传了原样传出（归一成 #RRGGBB），不传为空（自动选）。"""
+    _post(
+        bridge.port,
+        json.dumps(
+            {
+                "type": "link",
+                "text": "看日志",
+                "url": "https://ci.example.com/42",
+                "link_color": "#ff0000",
+            }
+        ).encode("utf-8"),
+    )
+    qapp.processEvents()
+    assert bridge.received[-1][4] == "https://ci.example.com/42"
+    assert bridge.received[-1][6] == "#FF0000"
+
+
+def test_say_rejects_invalid_link_color(bridge):
+    with pytest.raises(urllib.error.HTTPError) as excinfo:
+        _post(
+            bridge.port,
+            json.dumps(
+                {
+                    "type": "link",
+                    "text": "x",
+                    "url": "https://ci.example.com/42",
+                    "link_color": "not-a-color",
+                }
+            ).encode("utf-8"),
+        )
+    assert excinfo.value.code == 400
+    assert json.loads(excinfo.value.read())["error"] == "invalid link color"
     assert bridge.received == []
 
 
@@ -230,7 +266,15 @@ def test_say_link_message(bridge, qapp):
     assert response.status == 200
     qapp.processEvents()
     assert bridge.received == [
-        ("构建 #42 失败了", 0, "", 0, "https://ci.example.com/42")
+        (
+            "构建 #42 失败了",
+            0,
+            "",
+            0,
+            "https://ci.example.com/42",
+            "查看日志",
+            "",
+        )
     ]
 
 
@@ -242,6 +286,7 @@ def test_say_link_without_type_still_works(bridge, qapp):
     )
     qapp.processEvents()
     assert bridge.received[-1][4] == "https://example.com/x"
+    assert bridge.received[-1][5] == ""  # 没传 link_text 就空着，气泡显示链接本身
 
 
 def test_say_link_only_body(bridge, qapp):
@@ -251,7 +296,7 @@ def test_say_link_only_body(bridge, qapp):
         json.dumps({"type": "link", "text": "https://example.com/a"}).encode("utf-8"),
     )
     qapp.processEvents()
-    text, _seconds, _color, _opacity, link = bridge.received[-1]
+    text, _seconds, _color, _opacity, link, _link_text, _link_color = bridge.received[-1]
     assert link == "https://example.com/a"
     assert text == ""  # 正文已经变成链接，不再重复画一遍
 
@@ -262,7 +307,7 @@ def test_say_link_keeps_body_text(bridge, qapp):
         json.dumps({"url": "https://example.com/b"}).encode("utf-8"),
     )
     qapp.processEvents()
-    text, _seconds, _color, _opacity, link = bridge.received[-1]
+    text, _seconds, _color, _opacity, link, _link_text, _link_color = bridge.received[-1]
     assert text == ""
     assert link == "https://example.com/b"
 

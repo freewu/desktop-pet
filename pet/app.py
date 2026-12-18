@@ -242,6 +242,8 @@ class PetApplication(QObject):
         background: str = "",
         opacity: int = 0,
         link: str = "",
+        link_text: str = "",
+        link_color: str = "",
     ) -> None:
         geometry = self._pet_geometry()
         if geometry is None:
@@ -256,6 +258,8 @@ class PetApplication(QObject):
             background=background or None,
             opacity=opacity or None,
             link=link or None,
+            link_text=link_text,
+            link_color=link_color or None,
         )
         self._raise_bubble()
 

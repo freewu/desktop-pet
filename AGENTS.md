@@ -187,7 +187,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     - **链接消息**（同一个 `/say`）：`type`/`kind`/`message_type` 写 `link`（或干脆不写，
       只要给了 `url`/`link`/`href`）就是链接消息，链接走
       `url`/`link`/`href`/`open`/`target`，显示文字走 `link_text`/`linkText`/`label`/`link_label`
-      （不传就直接显示链接）。`{"type": "link", "text": "https://…"}` 这种只给网址的写法
+      （不传就直接显示链接），链接颜色走 `link_color`/`linkColor`/`link_colour`（不传就按
+      气泡底色亮度自动选 `LINK_COLOR_DARK` / `LINK_COLOR_LIGHT`，写错直接 400
+      `invalid link color`，与底色 `color` 的 `invalid color` 分开报）。
+      `{"type": "link", "text": "https://…"}` 这种只给网址的写法
       会把正文当成链接、正文不再重复画一遍（所以「只有链接、没正文」也是合法的）。
       协议只认 `http` / `https` / `mailto`（`normalize_link()`，见 `pet/bubble.py`），
       写错 / 缺链接直接 400 `invalid link`。
@@ -200,8 +203,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
       （`["text", "link"]`）。
   - **413 要先 drain body 再回**：不读完就回错误码并关连接，客户端还在写，会看到
     `ConnectionReset` 而不是 413（测试里偶发 `ConnectionAbortedError`）。
-  - 讯号：`messageReceived(str, int, str, int, str)` = 文本 / 秒数（0=默认）/ 底色（空=默认）/
-    不透明度（0=默认）/ 链接（空=普通文本消息）；`actionReceived(str, bool)` = 动作名 / 是否循环。
+  - 讯号：`messageReceived(str, int, str, int, str, str, str)` = 文本 / 秒数（0=默认）/ 底色
+    （空=默认）/ 不透明度（0=默认）/ 链接（空=普通文本消息）/ 链接显示文字（空=显示链接本身）/
+    链接颜色（空=按底色自动选）；`actionReceived(str, bool)` = 动作名 / 是否循环。
+    少传 `link_text` 曾经导致气泡里只显示 URL，传参一路要接全（`BridgeServer` →
+    `PetApplication._on_bridge_message` → `SpeechBubble.show_message`）。
   - 线程：`ThreadingHTTPServer` 跑在守护线程里，收到请求只 `emit` 信号；
     窗口操作（气泡 / 动画）在主线程。`stop()` 走 `shutdown()` + `server_close()` + `join(5)`。
   - 动作执行：`PetApplication._on_bridge_action()` → `PetWindow.perform_action(state, loop)`，

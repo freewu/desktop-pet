@@ -248,7 +248,7 @@ curl -X POST http://127.0.0.1:8765/say \
 curl -X POST http://127.0.0.1:8765/say \
      -H "X-Access-Token: &lt;token&gt;" \
      -H "Content-Type: application/json" \
-     -d '{"type": "link", "text": "构建 #42 失败了", "url": "https://ci.example.com/42", "link_text": "查看日志"}'
+     -d '{"type": "link", "text": "构建 #42 失败了", "url": "https://ci.example.com/42", "link_text": "查看日志", "link_color": "#0B5FFF"}'
 
 # 纯文本 body 也行（不用 JSON）
 curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: &lt;token&gt;" -d "喝水时间到"</code></pre>
@@ -262,6 +262,7 @@ curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: &lt;token&gt;" -d "�
       <tr><td><code>type</code></td><td data-i18n-html="api.field.type">消息类型：<code>text</code>（默认）或 <code>link</code>；写了 <code>link</code> 就必须给下面那个链接</td></tr>
       <tr><td><code>url</code></td><td data-i18n-html="api.field.link">链接地址（也接受 <code>link</code> / <code>href</code>）：只认 <code>http</code> / <code>https</code> / <code>mailto</code>，写错回 400</td></tr>
       <tr><td><code>link_text</code></td><td data-i18n-html="api.field.linkText">链接行显示的文字（也接受 <code>label</code>）；不传就直接显示链接</td></tr>
+      <tr><td><code>link_color</code></td><td data-i18n-html="api.field.linkColor">链接行的颜色（也接受 <code>linkColor</code>）；不传就按气泡底色自动选深蓝 / 浅蓝，写错回 400</td></tr>
     </tbody>
   </table>
   <p class="sub" data-i18n="api.say.note">

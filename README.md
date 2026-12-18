@@ -12,7 +12,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-365%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-369%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -202,7 +202,7 @@ Turn on **Settings → Interaction → Enable local API** and the pet listens on
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /say` (aliases `/`, `/bubble`) | show a speech bubble. Body: `text` (also `message` / `msg` / `say`), optional `seconds`, `color` / `background` / `bg`, `opacity` / `alpha`, and `type` / `url` / `link_text` for a clickable link line |
+| `POST /say` (aliases `/`, `/bubble`) | show a speech bubble. Body: `text` (also `message` / `msg` / `say`), optional `seconds`, `color` / `background` / `bg`, `opacity` / `alpha`, and `type` / `url` / `link_text` / `link_color` for a clickable link line |
 | `POST /action` · `GET /action?action=…&loop=1` | perform an animation. Body: `action` (also `cmd` / `command` / `do` / `state`), optional `loop` |
 | `GET /health` | version, endpoints and action names — no token required |
 
@@ -220,7 +220,7 @@ curl -X POST http://127.0.0.1:8765/say \
 # a link message: one extra underlined line, click it to open the browser
 curl -X POST http://127.0.0.1:8765/say \
      -H "X-Access-Token: <token>" -H "Content-Type: application/json" \
-     -d '{"type": "link", "text": "Build #42 failed", "url": "https://ci.example.com/42", "link_text": "View log"}'
+     -d '{"type": "link", "text": "Build #42 failed", "url": "https://ci.example.com/42", "link_text": "View log", "link_color": "#0B5FFF"}'
 
 # keep running until the next action or a click
 curl -X POST http://127.0.0.1:8765/action \
@@ -232,14 +232,15 @@ curl -X POST http://127.0.0.1:8765/action \
 - Optional token: send `X-Access-Token: <token>` or `Authorization: Bearer <token>`.
 - Request body ≤ 8 KB, text ≤ 500 characters (truncated with `…`), `opacity` accepts percentages
   (`60`) or fractions (`0.6`), and `color` / `opacity` apply to that single bubble only.
-- Link messages (`{"type": "link", "url": …}`, `link_text` optional) draw one extra underlined
-  line under the text. Only `http` / `https` / `mailto` are accepted (`400 invalid link` otherwise).
+- Link messages (`{"type": "link", "url": …}`, `link_text` and `link_color` optional — the
+  link colour defaults to an automatic dark/light blue that matches the bubble background) draw one
+  extra underlined line under the text. Only `http` / `https` / `mailto` are accepted (`400 invalid link` otherwise).
   To make that line clickable the bubble briefly stops being click-through — clicking anywhere else
   in it does nothing, and plain text messages are still fully mouse-transparent.
 - Action names accept aliases, case and `_`→`-` normalisation, and Chinese names
   (`look_a`, `wave`, `挥手`). An action the current sheet does not have (v1 pets have no `look-a`)
   still returns `200` and only writes a log line.
-- Status codes: `200` ok · `400` empty text / invalid colour / invalid link / unknown action /
+- Status codes: `200` ok · `400` empty text / invalid colour / invalid link / invalid link colour / unknown action /
   invalid json · `401` bad or missing token · `404` unknown path · `413` body too large.
 
 The full reference — action alias table, all fields, response bodies and ready-made Bash /
