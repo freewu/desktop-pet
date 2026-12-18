@@ -617,6 +617,28 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
+### 0.9.1（交互页 curl 一键复制 / 执行 + 链接消息修复）
+
+- 设置页「交互」的 curl 提示（命令下拉 / 动作）各带一组「复制」/「执行」按钮：
+  「复制」把当前提示里的整条命令写进剪贴板（按钮闪「已复制」1.2 秒后恢复）；
+  「执行」用 `run_curl()`（`QProcess`，`split_curl()` 按 shell 规则拆参数、跳过 `#` 注释行，
+  超时 5 秒，不是 curl 的命令直接拒绝）运行，输出（≤ 300 字）显示在提示下面的结果标签里，
+  失败显示「执行失败：…」；命令一变旧结果自动收起。
+- 修「说一句话（链接）」示例里的 `"url": "https://…"` 是占位符，点「执行」只会拿到
+  400 `invalid link`：改成真链接 `https://example.com/build/42`，示例里也带上 `link_color`。
+- **修 `link_text` 不显示**：`BridgeServer.messageReceived` 之前只有 5 个参数，`link_text`
+  解析了却没往外传，气泡只能拿 URL 当文字；信号扩成 `Signal(str, int, str, int, str, str, str)`
+  （多了链接显示文字与链接颜色），一路接到 `SpeechBubble.show_message()`。
+- **新增 API 字段 `link_color`**（`/say`，别名 `linkColor` / `link_colour`）：给这一条气泡的
+  链接行指定颜色；不传就按底色亮度自动选 `LINK_COLOR_DARK` / `LINK_COLOR_LIGHT`（与之前一致），
+  写错直接 400 `invalid link color`（与底色的 `invalid color` 分开报）。`SpeechBubble` 新增
+  只读 `link_color` 属性，下一条没传自动回默认。
+- 四语言各补 10 条译文（242/242）；官网 `#api` 字段表补 `link_color`（四语言 +
+  `docs/index.html`），三份 README 的接口表 / 示例 / 链接说明同步更新。
+- 测试新增 7 项（复制按钮 / 执行按钮与失败提示 / `split_curl` 拆参数 / `link_color` 透传与
+  非法值 / 气泡链接色默认与覆盖 / bridge → 气泡的 `link_text` + `link_color` 端到端），
+  全量 369 项。
+
 ### 0.9.0（更新检测 + 一键自更新）
 
 - **更新检测**：启动 4 秒后向 GitHub Releases 查询最新版本（设置页「基本 → 启动时自动
