@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-369%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-370%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -212,7 +212,7 @@ mypet/
 ## 本機 HTTP 介面
 
 在 **設定頁 → 互動 → 啟用本機介面** 開啟後，寵物在 `127.0.0.1:<埠>` 上監聽
-（預設 8765，可選 1024–65535，預設關閉），本機任何程式都能讓它**說話**或**做動作**——
+（預設 8765，可選 1024–65535，預設開啟），本機任何程式都能讓它**說話**或**做動作**——
 建置完成、下載結束、番茄鐘到點、CI 變紅……
 
 | 介面 | 用途 |

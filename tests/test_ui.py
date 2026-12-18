@@ -69,6 +69,17 @@ def test_tray_menu_tracks_current_pet(controller):
     assert len(checked) == 1
 
 
+def test_settings_checkboxes_default_checked(controller):
+    """设置页里所有 checkbox 选项默认都选上。"""
+    from PySide6.QtWidgets import QCheckBox
+
+    dialog = SettingsDialog(controller.library, controller.settings)
+    boxes = dialog.findChildren(QCheckBox)
+    assert len(boxes) >= 7
+    assert all(box.isChecked() for box in boxes), [b.text() for b in boxes if not b.isChecked()]
+    dialog.close()
+
+
 def test_settings_dialog_lists_pets(controller):
     dialog = SettingsDialog(controller.library, controller.settings)
     dialog.show()
@@ -600,9 +611,9 @@ def test_interaction_tab_has_port_token_and_dwell(controller):
     assert dialog.tabs.tabText(dialog.tabs.indexOf(dialog.interaction_page)) == "交互"
     assert dialog.bridge_port.value() >= 1024
     assert dialog.bubble_seconds.value() >= 2
-    # 默认接口是关的，端口 / token 控件跟着禁用
-    assert dialog.bridge_check.isChecked() is False
-    assert dialog.bridge_port.isEnabled() is False
+    # 默认就开启本地接口，端口 / token 控件可用
+    assert dialog.bridge_check.isChecked() is True
+    assert dialog.bridge_port.isEnabled() is True
     # 命令提示里带端口和 token 占位
     assert "127.0.0.1" in dialog.bridge_hint.text()
     assert "/say" in dialog.bridge_hint.text()
@@ -944,8 +955,8 @@ def test_interaction_tab_has_action_picker(controller):
     hint = dialog.action_hint.text()
     assert "/action" in hint and "127.0.0.1" in hint
     assert f'"action": "{names[0]}"' in hint
-    # 只是预览按钮，不会顺手把接口打开
-    assert dialog.bridge_check.isChecked() is False
+    # 默认就开着本地接口
+    assert dialog.bridge_check.isChecked() is True
 
 
 def test_action_picker_lists_only_current_pet_states(controller, tmp_path):
@@ -966,6 +977,7 @@ def test_action_picker_makes_desktop_pet_perform(controller):
     controller.open_settings()
     dialog = controller._dialog
     dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("jumping"))
+    dialog.action_loop.setChecked(False)
 
     dialog._on_do_action()
     assert controller.window.state == "jumping"
@@ -1007,16 +1019,18 @@ def test_action_curl_example_follows_selection(controller):
     dialog.bridge_port.setValue(9560)
 
     dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("waving"))
+    # 「循环」默认选上，curl 里也带 loop
+    assert dialog.action_loop.isChecked() is True
+    looped = dialog.action_hint.text()
+    assert '"loop": true' in looped
+    assert "循环" in looped
+
+    dialog.action_loop.setChecked(False)
     hint = dialog.action_hint.text()
     assert "127.0.0.1:9560/action" in hint
     assert '"action": "waving"' in hint
     assert "X-Access-Token: tkn-123" in hint
     assert "loop" not in hint
-
-    dialog.action_loop.setChecked(True)
-    looped = dialog.action_hint.text()
-    assert '"loop": true' in looped
-    assert "循环" in looped
 
     # /say 的示例仍然在接口那块，/action 只保留在「动作」里（不重复两条 curl）
     assert dialog.bridge_hint.text().count("curl") == 1

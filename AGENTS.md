@@ -359,6 +359,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     「跟随系统（{name}）」里的 name 来自 `language_name(system_language())`。
   - 从托盘换语言时如果设置页正开着，`SettingsDialog.sync_language()` 把它的下拉拨过去，
     否则用户点「确定」会把语言又改回去（页面文字仍不重建）。
+- **设置页 checkbox 默认全选**：`AppSettings` 默认值 `always_on_top / wander /
+  click_through / autostart / check_updates` 都是 `True`，`bridge_port` 默认
+  `DEFAULT_BRIDGE_PORT`（8765，本地接口默认开启）；「动作」里的「循环」复选框也默认勾上。
+  开机自启复选框 = `self._settings.autostart or is_autostart_enabled()`（配置里关掉且
+  注册表里没有才不勾），非 Windows 仍置灰。
 - **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
   立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
   `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
@@ -616,6 +621,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布（设置页 checkbox 默认全选）
+
+- 设置页所有 checkbox 选项默认选上：`AppSettings` 默认 `wander` / `click_through` /
+  `autostart` / `bridge_port = 8765`（本地接口默认开启）全改为开（`always_on_top` /
+  `check_updates` 本来就是开）；「动作」里的「循环」也默认勾上。
+- 测试：`tests/test_ui.py` 新增 1 项（所有 checkbox 默认勾选），相关默认值断言同步更新，
+  全量 370 项。
 
 ### 0.9.1（交互页 curl 一键复制 / 执行 + 链接消息修复）
 

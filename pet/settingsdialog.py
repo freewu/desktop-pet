@@ -938,7 +938,9 @@ class SettingsDialog(QDialog):
         startup_layout = QVBoxLayout(startup)
         startup_layout.setSpacing(8)
         self.autostart_check = QCheckBox(tr("开机自动启动"))
-        self.autostart_check.setChecked(is_autostart_enabled())
+        self.autostart_check.setChecked(
+            self._settings.autostart or is_autostart_enabled()
+        )
         self.autostart_check.setEnabled(os.name == "nt")
         if os.name != "nt":
             self.autostart_check.setText(tr("开机自动启动（仅 Windows）"))
@@ -1171,6 +1173,7 @@ class SettingsDialog(QDialog):
         self.action_combo.currentIndexChanged.connect(lambda _index: self._refresh_action_hint())
         action_row.addWidget(self.action_combo)
         self.action_loop = QCheckBox(tr("循环"))
+        self.action_loop.setChecked(True)
         self.action_loop.setToolTip(tr("勾上就一直播，直到下一次动作或点一下宠物"))
         self.action_loop.toggled.connect(lambda _checked: self._refresh_action_hint())
         action_row.addWidget(self.action_loop)

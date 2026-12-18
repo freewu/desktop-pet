@@ -65,6 +65,7 @@ def controller(qapp):
     controller = PetApplication(qapp)
     controller.start()
     yield controller
+    controller._stop_bridge()
     controller.window.hide()
     if controller._dialog is not None:
         controller._dialog.close()

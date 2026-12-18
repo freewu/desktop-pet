@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-369%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-370%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -211,7 +211,7 @@ mypet/
 ## 本地 HTTP 接口
 
 在 **设置页 → 交互 → 启用本地接口** 打开后，宠物在 `127.0.0.1:<端口>` 上监听
-（默认 8765，可选 1024–65535，默认关闭），本机任何程序都能让它**说话**或**做动作**——
+（默认 8765，可选 1024–65535，默认开启），本机任何程序都能让它**说话**或**做动作**——
 构建完成、下载结束、番茄钟到点、CI 红了……
 
 | 接口 | 用途 |

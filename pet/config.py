@@ -69,14 +69,14 @@ class AppSettings:
     pet_id: str = ""
     pet_height: int = DEFAULT_PET_HEIGHT
     always_on_top: bool = True
-    wander: bool = False
-    click_through: bool = False
-    autostart: bool = False
+    wander: bool = True
+    click_through: bool = True
+    autostart: bool = True
     pos_x: int = -1
     pos_y: int = -1
     extra_dirs: list[str] = field(default_factory=list)
     # 交互：bridge_port = 0 表示不监听；bridge_token 为空表示本机不校验
-    bridge_port: int = 0
+    bridge_port: int = DEFAULT_BRIDGE_PORT
     bridge_token: str = ""
     bubble_seconds: int = DEFAULT_BUBBLE_SECONDS
     bubble_bg: str = DEFAULT_BUBBLE_BG
