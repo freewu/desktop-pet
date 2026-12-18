@@ -1010,6 +1010,36 @@ def test_command_select_shows_one_example_at_a_time(controller):
     assert '"seconds": 9' in updated
 
 
+def test_copy_curl_buttons(controller):
+    """「交互」里两条 curl 都能一键复制，且跟着当前选项变。"""
+    from PySide6.QtGui import QGuiApplication
+
+    controller.open_settings()
+    dialog = controller._dialog
+    clipboard = QGuiApplication.clipboard()
+
+    assert dialog.copy_command_button.text() == "复制"
+    assert dialog.copy_action_button.text() == "复制"
+
+    clipboard.clear()
+    dialog.copy_command_button.click()
+    assert clipboard.text() == dialog.bridge_hint.text().strip()
+    assert "/say" in clipboard.text()
+    assert dialog.copy_command_button.text() == "已复制"
+
+    # 切到另一条命令再复制，复制到的是新内容
+    dialog.command_combo.setCurrentIndex(dialog.command_combo.findData("health"))
+    dialog.copy_command_button.click()
+    assert clipboard.text() == dialog.bridge_hint.text().strip()
+    assert "/health" in clipboard.text()
+
+    dialog.action_loop.setChecked(True)
+    dialog.copy_action_button.click()
+    assert clipboard.text() == dialog.action_hint.text().strip()
+    assert '"loop": true' in clipboard.text()
+    assert dialog.copy_action_button.text() == "已复制"
+
+
 def test_primary_action_buttons_are_accent_coloured(controller):
     """「动手做点什么」的按钮（导入 / 随机生成 / 预览气泡 / 让它做这个动作）带淡蓝 accent，
     其余工具按钮（导出、复制、恢复默认）保持中性灰，主色的「确定」仍是实心蓝。"""

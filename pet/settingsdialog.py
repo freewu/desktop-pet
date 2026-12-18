@@ -1029,6 +1029,12 @@ class SettingsDialog(QDialog):
         )
         command_row.addWidget(self.command_combo)
         command_row.addStretch(1)
+        self.copy_command_button = QPushButton(tr("复制"))
+        self.copy_command_button.setToolTip(tr("复制这条 curl 命令"))
+        self.copy_command_button.clicked.connect(
+            lambda: self._copy_hint(self.bridge_hint, self.copy_command_button)
+        )
+        command_row.addWidget(self.copy_command_button)
         server_layout.addLayout(command_row)
 
         self.bridge_hint = QLabel()
@@ -1126,7 +1132,18 @@ class SettingsDialog(QDialog):
         self.action_hint.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
-        action_layout.addWidget(self.action_hint)
+        action_hint_row = QHBoxLayout()
+        action_hint_row.setSpacing(8)
+        action_hint_row.addWidget(self.action_hint, 1)
+        self.copy_action_button = QPushButton(tr("复制"))
+        self.copy_action_button.setToolTip(tr("复制这条 curl 命令"))
+        self.copy_action_button.clicked.connect(
+            lambda: self._copy_hint(self.action_hint, self.copy_action_button)
+        )
+        action_hint_row.addWidget(
+            self.copy_action_button, 0, Qt.AlignmentFlag.AlignTop
+        )
+        action_layout.addLayout(action_hint_row)
 
         action_note = QLabel(tr("点按钮立刻生效，不写配置；curl 跟着动作 / 循环 / 端口 / token 变。"))
         action_note.setObjectName("hint")
@@ -1279,6 +1296,15 @@ class SettingsDialog(QDialog):
             return
         QGuiApplication.clipboard().setText(token)
         self.bridge_state.setText(tr("token 已复制到剪贴板"))
+
+    def _copy_hint(self, label: QLabel, button: QPushButton) -> None:
+        """把某个提示里的 curl 命令复制到剪贴板，并在按钮上闪一下「已复制」。"""
+        text = label.text().strip()
+        if not text:
+            return
+        QGuiApplication.clipboard().setText(text)
+        button.setText(tr("已复制"))
+        QTimer.singleShot(1200, lambda: button.setText(tr("复制")))
 
     def _on_preview_bubble(self) -> None:
         self._preview_style()

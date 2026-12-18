@@ -70,6 +70,8 @@ MESSAGES: dict[str, str] = {
     "在浏览器里打开 {site}": "Abrir {site} en el navegador",
     "基本": "General",
     "复制": "Copiar",
+    "复制这条 curl 命令": "Copiar este comando curl",
+    "已复制": "Copiado",
     "外观": "Aspecto",
     "大小": "Tamaño",
     "失败": "Fallo",
