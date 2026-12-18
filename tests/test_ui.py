@@ -994,6 +994,18 @@ def test_command_select_shows_one_example_at_a_time(controller):
     assert link_hint.count("curl") == 1
     assert '"type": "link"' in link_hint and "link_text" in link_hint
 
+    # 链接示例能直接「执行」：url 必须是合法链接，否则服务端回 400 invalid link
+    import json
+
+    from pet import settingsdialog as settings_module
+    from pet.bubble import normalize_link
+
+    tokens = settings_module.split_curl(link_hint)
+    body = json.loads(tokens[tokens.index("-d") + 1])
+    assert body["type"] == "link"
+    assert normalize_link(body["url"]) == body["url"]
+    assert normalize_link(body["url"])
+
     combo.setCurrentIndex(combo.findData("health"))
     health_hint = dialog.bridge_hint.text().strip()
     assert health_hint == f"curl http://127.0.0.1:{dialog.bridge_port.value()}/health"

@@ -303,6 +303,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   写到提示下面的 `command_result` / `action_result` 标签（默认隐藏，命令一变就收起来）。
   `test_copy_curl_buttons` / `test_run_curl_buttons` / `test_split_curl_skips_comment_and_handles_quotes`
   锁住（测试里 mock 掉 `run_curl`，不真起进程）。
+  链接消息示例里的 `url` 必须是**真链接**（`https://example.com/build/42`）：写 `https://…`
+  这种占位符会被 `normalize_link()` 拒掉，点「执行」只拿到 400 `invalid link`。
 - **按钮配色分两层**（`settingsdialog.STYLE`）：
   - 主操作（`确定` / `从链接导入…` / `反馈问题…`）用 `objectName("primary")` —— 实心蓝
     `#3d7cf4` + 白字，一个对话框只该有一两个；

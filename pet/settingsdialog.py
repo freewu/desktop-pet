@@ -1296,7 +1296,8 @@ class SettingsDialog(QDialog):
                 f'curl -X POST {base}/say -H "X-Access-Token: {token}" '
                 f'-H "Content-Type: application/json" '
                 f'-d \'{{"type": "link", "text": "构建 #42 失败了", '
-                f'"url": "https://…", "link_text": "查看日志"}}\''
+                f'"url": "https://example.com/build/42", '
+                f'"link_text": "查看日志"}}\''
             )
         elif which == "health":
             text = f"curl {base}/health"
