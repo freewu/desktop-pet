@@ -295,9 +295,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   「说一句话（链接）」/「查健康状态」。下拉里选哪一条，`_refresh_bridge_hint()` 就**只**
   生成那一条 curl（端口 / token / 时长一变跟着变），不再把三条命令堆在一个 QLabel 里。
   测试断言的是 `itemData()` 顺序与「切分类只换一条 curl」，别断言 QLabel 里有几条 `curl`。
-  命令提示与「动作 → 让它做这个动作」下面的 curl 各带一个「复制」按钮（`copy_command_button` /
-  `copy_action_button` → `_copy_hint()`），复制的是当前 QLabel 里的整条命令，按钮文字闪
-  「已复制」1.2 秒后恢复（`test_copy_curl_buttons` 锁住）。
+  命令提示与「动作 → 让它做这个动作」下面的 curl 各带一组「复制」/「执行」按钮
+  （`copy_command_button` / `copy_action_button` → `_copy_hint()`，`run_command_button` /
+  `run_action_button` → `_run_hint()`），复制的是当前 QLabel 里的整条命令，按钮文字闪
+  「已复制」1.2 秒后恢复；「执行」用 `run_curl()`（`QProcess`，`split_curl()` 按 shell
+  规则拆参数、跳过 `#` 注释行，超时 5 秒，不是 curl 的命令直接拒绝）把输出（≤ 300 字）
+  写到提示下面的 `command_result` / `action_result` 标签（默认隐藏，命令一变就收起来）。
+  `test_copy_curl_buttons` / `test_run_curl_buttons` / `test_split_curl_skips_comment_and_handles_quotes`
+  锁住（测试里 mock 掉 `run_curl`，不真起进程）。
 - **按钮配色分两层**（`settingsdialog.STYLE`）：
   - 主操作（`确定` / `从链接导入…` / `反馈问题…`）用 `objectName("primary")` —— 实心蓝
     `#3d7cf4` + 白字，一个对话框只该有一两个；

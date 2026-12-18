@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import os
 import secrets
+import shlex
 from pathlib import Path
 
 from PySide6.QtCore import (
     QObject,
+    QProcess,
     QPoint,
     QRect,
     QSize,
@@ -112,6 +114,52 @@ COMMAND_EXAMPLES: tuple[tuple[str, str], ...] = (
     ("说一句话（链接）", "link"),
     ("查健康状态", "health"),
 )
+
+#: 「执行」按钮跑 curl 的超时时间（毫秒）；只打本地接口，超时只是防 curl 卡住。
+COMMAND_TIMEOUT_MS = 5000
+
+#: 执行结果最多显示的字符数，避免接口回一大段 JSON 把页面撞开。
+COMMAND_RESULT_MAX = 300
+
+
+def split_curl(text: str) -> list[str]:
+    """把提示里的 curl 命令拆成参数列表：跳过 `#` 注释行，按 shell 规则去引号。"""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            return shlex.split(line, posix=True)
+        except ValueError:
+            return []
+    return []
+
+
+def run_curl(text: str, timeout_ms: int = COMMAND_TIMEOUT_MS) -> tuple[bool, str]:
+    """执行一条 curl 命令并返回 ``(是否成功, 输出文本)``；不弹窗也不抛异常。"""
+    tokens = split_curl(text)
+    if not tokens or tokens[0].lower() not in ("curl", "curl.exe"):
+        return False, tr("不是一条 curl 命令")
+    process = QProcess()
+    process.start(tokens[0], tokens[1:])
+    if not process.waitForStarted(1000):
+        return False, tr("找不到 curl：{error}", error=process.errorString())
+    if not process.waitForFinished(timeout_ms):
+        process.kill()
+        process.waitForFinished(500)
+        return False, tr(
+            "执行超时（{seconds} 秒）", seconds=timeout_ms // 1000
+        )
+    stdout = bytes(process.readAllStandardOutput()).decode("utf-8", "replace").strip()
+    stderr = bytes(process.readAllStandardError()).decode("utf-8", "replace").strip()
+    if (
+        process.exitStatus() != QProcess.ExitStatus.NormalExit
+        or process.exitCode() != 0
+    ):
+        detail = stderr or stdout or tr("退出码 {code}", code=process.exitCode())
+        return False, detail
+    return True, stdout or stderr
+
 
 logger = get_logger("settings")
 
@@ -1035,6 +1083,12 @@ class SettingsDialog(QDialog):
             lambda: self._copy_hint(self.bridge_hint, self.copy_command_button)
         )
         command_row.addWidget(self.copy_command_button)
+        self.run_command_button = QPushButton(tr("执行"))
+        self.run_command_button.setToolTip(tr("直接运行这条 curl 命令，结果显示在下面"))
+        self.run_command_button.clicked.connect(
+            lambda: self._run_hint(self.bridge_hint, self.command_result)
+        )
+        command_row.addWidget(self.run_command_button)
         server_layout.addLayout(command_row)
 
         self.bridge_hint = QLabel()
@@ -1044,6 +1098,8 @@ class SettingsDialog(QDialog):
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
         server_layout.addWidget(self.bridge_hint)
+        self.command_result = self._make_result_label()
+        server_layout.addWidget(self.command_result)
         layout.addWidget(server_box)
 
         # 气泡
@@ -1143,7 +1199,17 @@ class SettingsDialog(QDialog):
         action_hint_row.addWidget(
             self.copy_action_button, 0, Qt.AlignmentFlag.AlignTop
         )
+        self.run_action_button = QPushButton(tr("执行"))
+        self.run_action_button.setToolTip(tr("直接运行这条 curl 命令，结果显示在下面"))
+        self.run_action_button.clicked.connect(
+            lambda: self._run_hint(self.action_hint, self.action_result)
+        )
+        action_hint_row.addWidget(
+            self.run_action_button, 0, Qt.AlignmentFlag.AlignTop
+        )
         action_layout.addLayout(action_hint_row)
+        self.action_result = self._make_result_label()
+        action_layout.addWidget(self.action_result)
 
         action_note = QLabel(tr("点按钮立刻生效，不写配置；curl 跟着动作 / 循环 / 端口 / token 变。"))
         action_note.setObjectName("hint")
@@ -1241,6 +1307,7 @@ class SettingsDialog(QDialog):
                 f'-d \'{{"text": "构建完成 ✅", "seconds": {self.bubble_seconds.value()}}}\''
             )
         self.bridge_hint.setText(text)
+        self._hide_result(getattr(self, "command_result", None))
         self._refresh_action_hint()
 
     # -- 动作 ---------------------------------------------------------
@@ -1285,6 +1352,7 @@ class SettingsDialog(QDialog):
             f'-H "Content-Type: application/json" '
             f"-d '{body}'"
         )
+        self._hide_result(getattr(self, "action_result", None))
 
     def _generate_token(self) -> None:
         self.bridge_token.setText(secrets.token_hex(16))
@@ -1297,6 +1365,17 @@ class SettingsDialog(QDialog):
         QGuiApplication.clipboard().setText(token)
         self.bridge_state.setText(tr("token 已复制到剪贴板"))
 
+    def _make_result_label(self) -> QLabel:
+        """curl 执行结果的标签：默认隐藏，点「执行」后才出现。"""
+        label = QLabel()
+        label.setObjectName("hint")
+        label.setWordWrap(True)
+        label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        label.setVisible(False)
+        return label
+
     def _copy_hint(self, label: QLabel, button: QPushButton) -> None:
         """把某个提示里的 curl 命令复制到剪贴板，并在按钮上闪一下「已复制」。"""
         text = label.text().strip()
@@ -1305,6 +1384,27 @@ class SettingsDialog(QDialog):
         QGuiApplication.clipboard().setText(text)
         button.setText(tr("已复制"))
         QTimer.singleShot(1200, lambda: button.setText(tr("复制")))
+
+    def _run_hint(self, label: QLabel, result: QLabel) -> None:
+        """执行提示里的 curl，把结果写到下面的结果标签里。"""
+        text = label.text().strip()
+        if not text:
+            return
+        ok, output = run_curl(text)
+        if ok:
+            shown = output or tr("执行成功（没有输出）")
+        else:
+            shown = tr("执行失败：{error}", error=output)
+        if len(shown) > COMMAND_RESULT_MAX:
+            shown = shown[: COMMAND_RESULT_MAX - 1] + "…"
+        result.setText(shown)
+        result.setVisible(True)
+
+    def _hide_result(self, result: QLabel | None) -> None:
+        """命令变了就把上一次的执行结果收起来（旧结果已经对不上了）。"""
+        if result is not None:
+            result.setVisible(False)
+            result.clear()
 
     def _on_preview_bubble(self) -> None:
         self._preview_style()

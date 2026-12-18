@@ -1040,6 +1040,76 @@ def test_copy_curl_buttons(controller):
     assert dialog.copy_action_button.text() == "已复制"
 
 
+def test_split_curl_skips_comment_and_handles_quotes():
+    """提示里的 curl 按 shell 规则拆参数（# 注释行跳过，引号去掉）。"""
+    from pet import settingsdialog
+
+    tokens = settingsdialog.split_curl(
+        "# 挥手（播一遍回待机）\n"
+        "curl -X POST http://127.0.0.1:8765/action "
+        '-H "X-Access-Token: t" -H "Content-Type: application/json" '
+        "-d '{\"action\": \"waving\"}'"
+    )
+    assert tokens == [
+        "curl",
+        "-X",
+        "POST",
+        "http://127.0.0.1:8765/action",
+        "-H",
+        "X-Access-Token: t",
+        "-H",
+        "Content-Type: application/json",
+        "-d",
+        '{"action": "waving"}',
+    ]
+    assert settingsdialog.split_curl("") == []
+    # 不是 curl 的命令直接拒绝，不会真的起进程
+    ok, message = settingsdialog.run_curl("rm -rf /")
+    assert not ok and "curl" in message
+
+
+def test_run_curl_buttons(controller, monkeypatch):
+    """「交互」里两条 curl 都能点「执行」运行，结果显示在提示下面。"""
+    from pet import settingsdialog
+
+    calls = []
+
+    def fake_run_curl(text, timeout_ms=None):
+        calls.append(text)
+        return True, '{"ok": true}'
+
+    monkeypatch.setattr(settingsdialog, "run_curl", fake_run_curl)
+
+    controller.open_settings()
+    dialog = controller._dialog
+
+    assert dialog.run_command_button.text() == "执行"
+    assert dialog.run_action_button.text() == "执行"
+    assert dialog.command_result.isHidden()
+    assert dialog.action_result.isHidden()
+
+    dialog.run_command_button.click()
+    assert calls[-1] == dialog.bridge_hint.text().strip()
+    assert not dialog.command_result.isHidden()
+    assert dialog.command_result.text() == '{"ok": true}'
+
+    # 换了命令，上一次的结果收起来
+    dialog.command_combo.setCurrentIndex(dialog.command_combo.findData("health"))
+    assert dialog.command_result.isHidden()
+
+    dialog.run_action_button.click()
+    assert calls[-1] == dialog.action_hint.text().strip()
+    assert not dialog.action_result.isHidden()
+    assert dialog.action_result.text() == '{"ok": true}'
+
+    # 失败时把错误写出来
+    monkeypatch.setattr(
+        settingsdialog, "run_curl", lambda text, timeout_ms=None: (False, "Connection refused")
+    )
+    dialog.run_action_button.click()
+    assert dialog.action_result.text() == "执行失败：Connection refused"
+
+
 def test_primary_action_buttons_are_accent_coloured(controller):
     """「动手做点什么」的按钮（导入 / 随机生成 / 预览气泡 / 让它做这个动作）带淡蓝 accent，
     其余工具按钮（导出、复制、恢复默认）保持中性灰，主色的「确定」仍是实心蓝。"""
