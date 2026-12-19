@@ -35,6 +35,10 @@ class _UpdateChecker(QObject):
     checked = Signal(object)  # updater.UpdateInfo | None
     failed = Signal(str)
 
+    def __init__(self, proxy: str = "", parent: QObject | None = None):
+        super().__init__(parent)
+        self._proxy = proxy or ""
+
     def start(self) -> None:
         threading.Thread(
             target=self._run, name="desktop-pet-update-check", daemon=True
@@ -42,7 +46,7 @@ class _UpdateChecker(QObject):
 
     def _run(self) -> None:
         try:
-            info = updater.check_for_update()
+            info = updater.check_for_update(proxy=self._proxy)
         except Exception as exc:  # noqa: BLE001 - 任何失败都回主线程提示（手动检查时）
             logger.warning("检查更新失败：%s", exc, exc_info=exc)
             self.failed.emit(str(exc) or exc.__class__.__name__)
@@ -488,7 +492,7 @@ class PetApplication(QObject):
         if manual:
             self._manual_dismissed = False
             self._show_checking_dialog()
-        checker = _UpdateChecker()
+        checker = _UpdateChecker(self.settings.proxy)
         # 明确排队回主线程：信号是在守护线程里发出的，不能直接改 UI / 托盘
         checker.checked.connect(
             lambda info, c=checker: self._on_update_checked(info, manual, c),
@@ -574,7 +578,11 @@ class PetApplication(QObject):
             self._update_dialog.activateWindow()
             return
         dialog = UpdateDialog(
-            info, current=__version__, error=error, checking=checking
+            info,
+            current=__version__,
+            error=error,
+            checking=checking,
+            proxy=self.settings.proxy,
         )
         dialog.installScheduled.connect(self.quit)
         dialog.finished.connect(self._on_update_dialog_finished)

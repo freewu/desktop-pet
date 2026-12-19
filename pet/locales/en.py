@@ -211,7 +211,7 @@ MESSAGES: dict[str, str] = {
     '检查更新…': 'Check for Updates…',
     '当前离线，无法检查更新': 'You are offline; cannot check for updates',
     '启动时自动检查更新': 'Check for updates on startup',
-    '发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。': 'When a new version is available, a tray notification pops up — click it to download and install. You can also check manually under "About".',
+    '发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。更新代理留空则直连（或跟随系统环境变量），支持 http / https 代理。': 'When a newer version is found a tray notification pops up — click it to download and install; you can also check manually in About. The update proxy is only used for GitHub Releases; leave it empty to connect directly (or follow system environment variables). Supports http / https proxies.',
     '向 GitHub Release 查询有没有新版本': 'Ask GitHub Releases whether a newer version exists',
     '发现新版本 v{version}': 'New version available: v{version}',
     '点击这条通知下载并安装更新': 'Click this notification to download and install the update',
@@ -252,4 +252,8 @@ MESSAGES: dict[str, str] = {
     '更新包解压后过大，已取消': 'Update package is too large after extraction; cancelled',
     '正在检查更新…': 'Checking for updates…',
     '正在向 GitHub 查询最新版本，请稍候。': 'Asking GitHub for the latest version, please wait.',
+    '更新代理': 'Update proxy',
+    '检查更新和下载 GitHub Release 时使用的代理，例如 http://127.0.0.1:7890': 'Proxy used when checking for updates and downloading GitHub Releases, e.g. http://127.0.0.1:7890',
+    '代理地址格式不正确，请填写 http://主机:端口（也支持 https://）': 'Invalid proxy address. Use http://host:port (https:// also works)',
+    '代理地址不合法：{value}': 'Invalid proxy address: {value}',
 }

@@ -152,6 +152,109 @@ def test_check_for_update_wraps_network_error(monkeypatch):
     assert "network down" in str(caught.value)
 
 
+# -- 代理 -----------------------------------------------------------------
+def test_normalize_proxy_accepts_host_port_and_rejects_bad_values():
+    from pet.config import normalize_proxy
+
+    assert normalize_proxy("") == ""
+    assert normalize_proxy("   ") == ""
+    assert normalize_proxy("127.0.0.1:7890") == "http://127.0.0.1:7890"
+    assert normalize_proxy(" http://127.0.0.1:7890/ ") == "http://127.0.0.1:7890"
+    assert (
+        normalize_proxy("HTTPS://user:pass@proxy.example.com:8443")
+        == "https://user:pass@proxy.example.com:8443"
+    )
+    for bad in (
+        "socks5://127.0.0.1:1080",
+        "http://",
+        "http://host:notaport",
+        "http://host:8080/path",
+        "http://ho st:8080",
+    ):
+        with pytest.raises(ValueError):
+            normalize_proxy(bad)
+
+
+def test_http_get_uses_proxy_handler(monkeypatch):
+    seen = []
+
+    class FakeOpener:
+        def open(self, request, timeout=0):
+            seen.append(("open", timeout))
+            return _FakeResponse([b'{"tag_name": "v9.9.9"}'])
+
+    def fake_build(handler):
+        seen.append(("proxies", dict(handler.proxies)))
+        return FakeOpener()
+
+    monkeypatch.setattr(updater.urllib.request, "build_opener", fake_build)
+    data = updater._http_get(
+        RELEASES_API_URL, timeout=3, proxy="127.0.0.1:7890"
+    )
+    assert json.loads(data)["tag_name"] == "v9.9.9"
+    assert (
+        "proxies",
+        {"http": "http://127.0.0.1:7890", "https": "http://127.0.0.1:7890"},
+    ) in seen
+    assert ("open", 3) in seen
+
+
+def test_check_for_update_passes_proxy_to_http_get(monkeypatch):
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+    seen = []
+
+    def fake_http(url, *, timeout=0, proxy=None):
+        seen.append((url, timeout, proxy))
+        return json.dumps(_release_json()).encode("utf-8")
+
+    monkeypatch.setattr(updater, "_http_get", fake_http)
+    info = updater.check_for_update(
+        current="0.8.2", proxy="http://127.0.0.1:7890"
+    )
+    assert info is not None and info.version == "0.9.0"
+    assert seen == [(RELEASES_API_URL, updater.UPDATE_TIMEOUT, "http://127.0.0.1:7890")]
+
+
+def test_proxy_opener_returns_none_for_empty_and_errors_on_bad_proxy():
+    assert updater._proxy_opener("") is None
+    with pytest.raises(updater.UpdateError):
+        updater._proxy_opener("socks5://127.0.0.1:1080")
+
+
+def test_download_update_passes_proxy_to_default_opener(tmp_path, monkeypatch):
+    payload = _zip_bytes(tmp_path)
+    seen = []
+
+    def fake_open_url(url, *, timeout=0, proxy=None):
+        seen.append((url, proxy))
+        return _FakeResponse([payload], length=len(payload))
+
+    monkeypatch.setattr(updater, "_open_url", fake_open_url)
+    asset = updater.UpdateAsset(
+        "DesktopPet-0.9.0-test.zip", "https://example.com/a.zip", len(payload)
+    )
+    dest = tmp_path / "dest"
+    path = updater.download_update(asset, dest, proxy="127.0.0.1:7890")
+    assert seen == [(asset.url, "127.0.0.1:7890")]
+    assert path.is_file() and path.read_bytes() == payload
+
+
+def test_settings_proxy_roundtrip_and_bad_config_falls_back():
+    from pet.config import AppSettings, config_path
+
+    settings = AppSettings()
+    assert settings.proxy == ""
+    settings.proxy = " 127.0.0.1:7890 "
+    settings.save()
+    assert AppSettings.load().proxy == "http://127.0.0.1:7890"
+
+    path = config_path()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["proxy"] = "socks5://127.0.0.1:1080"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert AppSettings.load().proxy == ""
+
+
 # -- 下载 -----------------------------------------------------------------
 class _FakeResponse:
     def __init__(self, chunks, length=None):
@@ -613,6 +716,69 @@ def test_settings_update_checkbox_and_button(controller):
     assert result.check_updates is False
     result.save()
     assert AppSettings.load().check_updates is False
+
+
+def test_settings_proxy_field_validation_and_apply(controller):
+    from pet.config import AppSettings
+
+    controller.open_settings()
+    dialog = controller._dialog
+    assert dialog.basic_page.isAncestorOf(dialog.proxy_edit)
+    assert dialog.proxy_edit.text() == ""
+    assert dialog.proxy_error.isHidden()
+
+    dialog.proxy_edit.setText("127.0.0.1:7890")
+    assert dialog.proxy_error.isHidden()
+    assert dialog.result_settings().proxy == "http://127.0.0.1:7890"
+
+    dialog.proxy_edit.setText("socks5://127.0.0.1:1080")
+    assert not dialog.proxy_error.isHidden()
+    assert dialog._proxy_valid() is False
+    assert dialog.result_settings().proxy == ""  # 非法输入不覆盖旧值
+    dialog.accept()
+    assert dialog.isVisible()  # 非法代理阻止关闭，留在设置页改
+
+    dialog.proxy_edit.setText("127.0.0.1:7890")
+    dialog.accept()
+    assert controller.settings.proxy == "http://127.0.0.1:7890"
+    assert AppSettings.load().proxy == "http://127.0.0.1:7890"
+
+
+def test_manual_check_uses_configured_proxy(controller, monkeypatch):
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+    seen = []
+
+    def fake(**kwargs):
+        seen.append(kwargs.get("proxy"))
+        return None
+
+    monkeypatch.setattr(updater, "check_for_update", fake)
+    controller.settings.proxy = "http://127.0.0.1:7890"
+    controller.check_for_updates(manual=False)
+    assert _wait_until(lambda: bool(seen))
+    assert seen == ["http://127.0.0.1:7890"]
+    assert _wait_until(lambda: controller._update_checker is None)
+
+
+def test_update_dialog_download_passes_proxy(qapp, monkeypatch):
+    from pet.updatedialog import UpdateDialog
+
+    seen = []
+
+    def fake_download(asset, dest_dir=None, *, progress=None, should_cancel=None, proxy=None, **kwargs):
+        seen.append(proxy)
+        raise updater.UpdateError("stop")
+
+    monkeypatch.setattr(updater, "download_update", fake_download)
+    dialog = UpdateDialog(
+        _info(), current="0.8.2", can_install=True, proxy="http://127.0.0.1:7890"
+    )
+    try:
+        dialog.install_button.click()
+        assert _wait_until(lambda: bool(seen))
+        assert seen == ["http://127.0.0.1:7890"]
+    finally:
+        dialog.close()
 
 
 def test_manual_check_reports_offline(controller):

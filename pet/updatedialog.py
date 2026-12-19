@@ -53,10 +53,12 @@ class _DownloadWorker(QThread):
         asset: updater.UpdateAsset,
         staging_dir: Path | None = None,
         parent: QWidget | None = None,
+        proxy: str = "",
     ):
         super().__init__(parent)
         self._asset = asset
         self._staging_dir = staging_dir
+        self._proxy = proxy or ""
         self._cancel = False
 
     def cancel(self) -> None:
@@ -68,6 +70,7 @@ class _DownloadWorker(QThread):
                 self._asset,
                 progress=self._on_progress,
                 should_cancel=lambda: self._cancel,
+                proxy=self._proxy,
             )
             payload = updater.stage_update(archive, self._staging_dir)
         except updater.UpdateCancelled:
@@ -97,6 +100,7 @@ class UpdateDialog(QDialog):
         checking: bool = False,
         parent: QWidget | None = None,
         can_install: bool | None = None,
+        proxy: str = "",
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("检查更新"))
@@ -111,6 +115,7 @@ class UpdateDialog(QDialog):
         # 手动检查还没结果时先开一个「正在检查更新…」窗口，主线程一格都不等
         self._checking = bool(checking) and info is None and not error
         self._can_install = updater.can_self_update() if can_install is None else can_install
+        self._proxy = proxy or ""
         self._asset = info.asset_for() if info is not None else None
         self._worker: _DownloadWorker | None = None
         self._installing = False
@@ -275,7 +280,7 @@ class UpdateDialog(QDialog):
         if not self._can_install:
             return
         self._set_installing(True)
-        worker = _DownloadWorker(self._asset)
+        worker = _DownloadWorker(self._asset, proxy=self._proxy)
         worker.progressed.connect(self._on_progress)
         worker.staged.connect(self._on_staged)
         worker.failed.connect(self._on_failed)

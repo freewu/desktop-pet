@@ -87,6 +87,7 @@ from .config import (
     MIN_PET_HEIGHT,
     AppSettings,
     is_autostart_enabled,
+    normalize_proxy,
     pets_dir,
     set_autostart,
 )
@@ -120,6 +121,9 @@ COMMAND_TIMEOUT_MS = 5000
 
 #: 执行结果最多显示的字符数，避免接口回一大段 JSON 把页面撞开。
 COMMAND_RESULT_MAX = 300
+
+#: 代理地址输入框里的示例（各语言都用同一串地址，不翻译）。
+PROXY_PLACEHOLDER = "http://127.0.0.1:7890"
 
 
 def split_curl(text: str) -> list[str]:
@@ -951,11 +955,31 @@ class SettingsDialog(QDialog):
         update_hint = QLabel(
             tr(
                 "发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。"
+                "更新代理留空则直连（或跟随系统环境变量），支持 http / https 代理。"
             )
         )
         update_hint.setObjectName("hint")
         update_hint.setWordWrap(True)
         startup_layout.addWidget(update_hint)
+        proxy_row = QHBoxLayout()
+        proxy_row.setSpacing(8)
+        proxy_row.addWidget(QLabel(tr("更新代理")))
+        self.proxy_edit = QLineEdit(self._settings.proxy)
+        self.proxy_edit.setPlaceholderText(PROXY_PLACEHOLDER)
+        self.proxy_edit.setClearButtonEnabled(True)
+        self.proxy_edit.setToolTip(
+            tr("检查更新和下载 GitHub Release 时使用的代理，例如 http://127.0.0.1:7890")
+        )
+        self.proxy_edit.textChanged.connect(self._on_proxy_changed)
+        proxy_row.addWidget(self.proxy_edit, 1)
+        startup_layout.addLayout(proxy_row)
+        self.proxy_error = QLabel(
+            tr("代理地址格式不正确，请填写 http://主机:端口（也支持 https://）")
+        )
+        self.proxy_error.setStyleSheet("color: #f87171; font-size: 12px;")
+        self.proxy_error.setWordWrap(True)
+        self.proxy_error.setVisible(False)
+        startup_layout.addWidget(self.proxy_error)
         layout.addWidget(startup)
 
         # 语言
@@ -1003,6 +1027,19 @@ class SettingsDialog(QDialog):
         layout.addLayout(extra_row)
         layout.addStretch(1)
         return page
+
+    def _proxy_valid(self) -> bool:
+        """检查代理输入框：合法返回 True 并收起错误提示，非法则显示提示。"""
+        try:
+            normalize_proxy(self.proxy_edit.text())
+        except ValueError:
+            self.proxy_error.setVisible(True)
+            return False
+        self.proxy_error.setVisible(False)
+        return True
+
+    def _on_proxy_changed(self, _text: str) -> None:
+        self._proxy_valid()
 
     # -- tab：交互 -----------------------------------------------------
     def _build_interaction_tab(self) -> QWidget:
@@ -1823,6 +1860,10 @@ class SettingsDialog(QDialog):
         settings.click_through = self.through_check.isChecked()
         settings.autostart = self.autostart_check.isChecked()
         settings.check_updates = self.update_check.isChecked()
+        try:
+            settings.proxy = normalize_proxy(self.proxy_edit.text())
+        except ValueError:
+            settings.proxy = self._settings.proxy
         settings.language = self.language_combo.currentData() or AUTO_CODE
         return settings
 
@@ -1841,6 +1882,9 @@ class SettingsDialog(QDialog):
             QMessageBox.warning(
                 self, tr("无法切换"), tr("当前选中的宠物加载失败，请换一只。")
             )
+            return
+        if not self._proxy_valid():
+            self.proxy_edit.setFocus()
             return
         target = self.result_settings()
         if target.autostart != is_autostart_enabled():

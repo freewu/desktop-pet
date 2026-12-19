@@ -102,7 +102,7 @@ window.SITE_I18N = (function () {
         '設定頁五個頁籤，改完點「確定」才儲存——拖動大小、換色都是即時預覽，取消會還原。',
       'shot.pets': '<strong>寵物</strong>：清單、預覽與彩色狀態標籤、匯入 / 匯出',
       'shot.market': '<strong>市集</strong>：四個寵物站點卡片，點一下開站點',
-      'shot.basic': '<strong>基本</strong>：大小（±1 px 微調）、置頂 / 漫遊 / 穿透、開機自啟',
+      'shot.basic': '<strong>基本</strong>：大小（±1 px 微調）、置頂 / 漫遊 / 穿透、開機自啟、更新代理',
       'shot.interaction':
         '<strong>互動</strong>：本機介面連接埠與 token、氣泡時長 / 底色 / 不透明度、選動作立刻執行並產生 curl',
       'shot.info': '<strong>資訊</strong>：版本、專案網址、回報問題、日誌路徑',
@@ -359,7 +359,7 @@ window.SITE_I18N = (function () {
         'Five settings tabs. Nothing is saved until you press OK — resizing and recolouring are live previews, and cancelling rolls back.',
       'shot.pets': '<strong>Pets</strong>: list, preview with coloured state tags, import / export',
       'shot.market': '<strong>Market</strong>: cards for the four pet sites, click to open',
-      'shot.basic': '<strong>General</strong>: size (±1 px), always on top / wander / click-through, launch at login',
+      'shot.basic': '<strong>General</strong>: size (±1 px), always on top / wander / click-through, launch at login, update proxy',
       'shot.interaction':
         '<strong>Interaction</strong>: API port and token, bubble duration / colour / opacity, pick an action to play it and get the curl',
       'shot.info': '<strong>About</strong>: version, project URL, issue tracker, log path',
@@ -616,7 +616,7 @@ window.SITE_I18N = (function () {
       'shots.sub': '設定画面の 5 つのタブ。「OK」を押すまで保存されません——サイズ変更も色変更もプレビューで、キャンセルすれば元に戻ります。',
       'shot.pets': '<strong>ペット</strong>：一覧、色付き状態タグ付きプレビュー、取り込み / 書き出し',
       'shot.market': '<strong>マーケット</strong>：4 つのペットサイトのカード、押すとサイトが開く',
-      'shot.basic': '<strong>基本</strong>：サイズ（±1 px）、最前面 / 散歩 / マウス透過、ログイン時に自動起動',
+      'shot.basic': '<strong>基本</strong>：サイズ（±1 px）、最前面 / 散歩 / マウス透過、ログイン時に自動起動、更新プロキシ',
       'shot.interaction':
         '<strong>連携</strong>：API のポートと token、吹き出しの表示時間 / 色 / 不透明度、動作を選んで即実行 + curl 生成',
       'shot.info': '<strong>情報</strong>：バージョン、プロジェクト URL、Issue、ログの場所',
@@ -874,7 +874,7 @@ window.SITE_I18N = (function () {
       'shots.sub': 'Las cinco pestañas de los ajustes. Nada se guarda hasta pulsar «Aceptar»: el tamaño y los colores son previsualizaciones y cancelar lo revierte.',
       'shot.pets': '<strong>Mascotas</strong>: lista, previsualización con etiquetas de estado de colores, importar / exportar',
       'shot.market': '<strong>Mercado</strong>: tarjetas de los cuatro sitios, un clic para abrirlos',
-      'shot.basic': '<strong>General</strong>: tamaño (±1 px), siempre encima / pasear / paso del ratón, inicio automático',
+      'shot.basic': '<strong>General</strong>: tamaño (±1 px), siempre encima / pasear / paso del ratón, inicio automático, proxy de actualizaciones',
       'shot.interaction':
         '<strong>Interacción</strong>: puerto y token de la API, duración / color / opacidad de la burbuja, elige una acción para ejecutarla y obtener el curl',
       'shot.info': '<strong>Información</strong>: versión, URL del proyecto, incidencias, ruta de los registros',

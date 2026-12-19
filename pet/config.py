@@ -7,6 +7,7 @@ import os
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtGui import QColor
@@ -32,6 +33,37 @@ DEFAULT_BUBBLE_BG = "#FFFFFF"
 DEFAULT_BUBBLE_OPACITY = 96
 MIN_BUBBLE_OPACITY = 30
 MAX_BUBBLE_OPACITY = 100
+
+# 更新代理支持的协议（urllib 自带 http / https 代理，不需要额外依赖）
+PROXY_SCHEMES = ("http", "https")
+
+
+def normalize_proxy(value: str) -> str:
+    """规范化代理地址：空 → ``""``；缺协议补 ``http://``。
+
+    只接受 ``http://`` / ``https://``（可带用户名密码与端口），格式不对抛 ``ValueError``。
+    配置加载与设置页都用这个函数把关，避免坏值一路带到网络层。
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if "://" not in text:
+        text = "http://" + text
+    try:
+        parts = urlsplit(text)
+        _ = parts.port  # 端口非法时抛 ValueError
+    except ValueError as exc:
+        raise ValueError(f"invalid proxy: {value!r}") from exc
+    scheme = parts.scheme.lower()
+    if scheme not in PROXY_SCHEMES:
+        raise ValueError(f"unsupported proxy scheme: {scheme!r}")
+    if not parts.hostname:
+        raise ValueError(f"missing proxy host: {value!r}")
+    if any(ch.isspace() for ch in parts.netloc):
+        raise ValueError(f"whitespace in proxy: {value!r}")
+    if parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise ValueError(f"proxy must not contain path: {value!r}")
+    return urlunsplit((scheme, parts.netloc, "", "", ""))
 
 
 def app_data_dir() -> Path:
@@ -85,6 +117,8 @@ class AppSettings:
     language: str = AUTO_CODE
     # 启动时自动检查 GitHub Release 有没有新版本
     check_updates: bool = True
+    # 检查更新 / 下载 Release 用的代理（空 = 直连或跟随系统环境变量）
+    proxy: str = ""
 
     # -- 读写 ---------------------------------------------------------
     @classmethod
@@ -134,6 +168,12 @@ class AppSettings:
             settings.bubble_bg = QColor(settings.bubble_bg).name(QColor.NameFormat.HexRgb).upper()
         # 语言代码容错：zh-CN / en-US / 乱写的值都归一成受支持的那个
         settings.language = normalize(settings.language) if settings.language != "auto" else "auto"
+        raw_proxy = settings.proxy
+        try:
+            settings.proxy = normalize_proxy(raw_proxy)
+        except ValueError as exc:
+            logger.warning("配置里的代理地址非法，已清空：%r（%s）", raw_proxy, exc)
+            settings.proxy = ""
         return settings
 
     def save(self) -> None:

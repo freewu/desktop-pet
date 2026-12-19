@@ -211,7 +211,7 @@ MESSAGES: dict[str, str] = {
     '检查更新…': 'Buscar actualizaciones…',
     '当前离线，无法检查更新': 'Estás sin conexión; no se pueden buscar actualizaciones',
     '启动时自动检查更新': 'Buscar actualizaciones al iniciar',
-    '发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。': 'Cuando haya una versión nueva aparecerá una notificación en la bandeja; haz clic en ella para descargarla e instalarla. También puedes buscarla manualmente en «Información».',
+    '发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。更新代理留空则直连（或跟随系统环境变量），支持 http / https 代理。': 'Cuando haya una versión nueva aparecerá una notificación en la bandeja; haz clic en ella para descargarla e instalarla. También puedes buscarla manualmente en «Información». Si dejas vacío el proxy de actualizaciones se conecta directamente (o sigue las variables de entorno del sistema). Admite proxies http / https.',
     '向 GitHub Release 查询有没有新版本': 'Consultar en GitHub Releases si hay una versión más reciente',
     '发现新版本 v{version}': 'Nueva versión disponible: v{version}',
     '点击这条通知下载并安装更新': 'Haz clic en esta notificación para descargar e instalar la actualización',
@@ -252,4 +252,8 @@ MESSAGES: dict[str, str] = {
     '更新包解压后过大，已取消': 'El paquete es demasiado grande al extraerlo; se canceló',
     '正在检查更新…': 'Buscando actualizaciones…',
     '正在向 GitHub 查询最新版本，请稍候。': 'Consultando la última versión en GitHub, espera un momento.',
+    '更新代理': 'Proxy de actualizaciones',
+    '检查更新和下载 GitHub Release 时使用的代理，例如 http://127.0.0.1:7890': 'Proxy que se usa al buscar actualizaciones y descargar versiones de GitHub, p. ej. http://127.0.0.1:7890',
+    '代理地址格式不正确，请填写 http://主机:端口（也支持 https://）': 'La dirección del proxy no es válida. Usa http://host:puerto (también se admite https://)',
+    '代理地址不合法：{value}': 'Dirección de proxy no válida: {value}',
 }

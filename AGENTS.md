@@ -274,6 +274,15 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     点通知（`QSystemTrayIcon.messageClicked` → `updateNotificationClicked`）才打开
     `UpdateDialog` 并开始下载。手动检查（托盘 / 宠物右键菜单「检查更新…」、设置页
     「信息 → 检查更新…」）**立刻**弹出「正在检查更新…」窗口并显示结果或错误。
+  - **更新代理**（配置字段 `proxy`，设置页「基本 → 更新代理」）：`config.normalize_proxy()`
+    校验并规范化（空 = 直连或跟随系统环境变量；缺协议补 `http://`；只接受 `http` / `https`，
+    拒绝空主机 / 坏端口 / 空白 / 带路径查询 / 其他协议），坏值在 `load()` 里记日志后回退空串。
+    `AppSettings.proxy` → `_UpdateChecker(proxy)` → `updater.check_for_update(proxy=)` →
+    `fetch_latest` 默认 `_http_get(proxy=)`；`UpdateDialog(proxy=)` → `_DownloadWorker(proxy=)` →
+    `updater.download_update(proxy=)` → `_open_url(proxy=)`。`updater._proxy_opener()` 非空时建
+    `urllib.request.ProxyHandler({"http": addr, "https": addr})` 的 opener，空则继续走
+    `urlopen`（默认 / 系统环境变量）；非法值抛 `UpdateError(tr("代理地址不合法：{value}"))`。
+    设置页输入框实时校验，非法时显示红字并阻止「确定」关闭；点「确定」合法才写配置。
   - **手动检查全程不等主线程**：`check_for_updates(manual=True)` 立刻用
     `UpdateDialog(None, checking=True)` 开「正在检查更新…」窗口（忙碌进度条 + 只有
     「取消」按钮），网络仍在守护线程里跑；结果回来由 `apply_result()` 原地换正文
@@ -626,6 +635,23 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布（设置页「基本 → 更新代理」）
+
+- 设置页「基本」的「启动」分组里新增**更新代理**输入框（占位示例 `http://127.0.0.1:7890`）：
+  可选填 HTTP / HTTPS 代理地址，仅用于访问 GitHub Release（检查更新 / 下载新版）；
+  留空 = 直连或跟随系统环境变量。输入时实时校验，非法值（非 http/https、坏端口、
+  带路径、空主机等）显示红字并阻止「确定」关闭。
+- 配置新增 `proxy`（`AppSettings.proxy`，默认空），`config.normalize_proxy()` 统一规范化，
+  配置加载遇到坏值记日志后回退空串。
+- 更新链路全面透传代理：后台检查线程 `_UpdateChecker(proxy)` → `check_for_update(proxy=)`、
+  `UpdateDialog(proxy=)` → `_DownloadWorker` → `download_update(proxy=)`；`urllib` 用
+  `ProxyHandler` 显式走指定代理，空值保持原行为（默认 / 环境变量）。
+- 四语言各补 4 条新文案（总数 248/248，旧提示文案合并更新）；三份 README 更新功能 /
+  交互表 / 配置说明与测试徽章；`settings-basic.png` 重新生成。
+- 测试：`tests/test_update.py` 新增 9 项（`normalize_proxy` 合法与非法值 / `ProxyHandler`
+  透传 / 检查更新与下载代理透传 / 配置往返与坏值回退 / 设置页字段校验与保存 /
+  控制器检查更新代理 / 更新对话框下载代理），全量 381 项。
 
 ### 0.9.2（设置页 checkbox 默认全选 + 检查更新后台异步子线程）
 

@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import PROJECT_URL, RELEASES_API_URL, RELEASES_URL, __version__
-from .config import app_data_dir
+from .config import app_data_dir, normalize_proxy
 from .i18n import tr
 from .logs import get_logger
 
@@ -137,7 +137,22 @@ def pick_asset(assets, tag: str | None = None) -> UpdateAsset | None:
 
 
 # -- 检查更新 -------------------------------------------------------------
-def _http_get(url: str, *, timeout: float = UPDATE_TIMEOUT) -> bytes:
+def _proxy_opener(proxy: str | None):
+    """按代理地址建 ``urlopen`` 替换品；空代理返回 ``None``（走默认 / 环境变量）。"""
+    try:
+        address = normalize_proxy(proxy or "")
+    except ValueError as exc:
+        logger.warning("代理地址不合法：%r（%s）", proxy, exc, exc_info=exc)
+        raise UpdateError(tr("代理地址不合法：{value}", value=proxy)) from exc
+    if not address:
+        return None
+    handler = urllib.request.ProxyHandler({"http": address, "https": address})
+    return urllib.request.build_opener(handler)
+
+
+def _http_get(
+    url: str, *, timeout: float = UPDATE_TIMEOUT, proxy: str | None = None
+) -> bytes:
     request = urllib.request.Request(
         url,
         headers={
@@ -145,8 +160,13 @@ def _http_get(url: str, *, timeout: float = UPDATE_TIMEOUT) -> bytes:
             "Accept": "application/vnd.github+json, application/json",
         },
     )
+    opener = _proxy_opener(proxy)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        if opener is None:
+            handle = urllib.request.urlopen(request, timeout=timeout)
+        else:
+            handle = opener.open(request, timeout=timeout)
+        with handle as response:
             data = response.read(MAX_JSON_BYTES + 1)
     except (urllib.error.URLError, OSError, ValueError) as exc:
         logger.warning("读取发布信息失败：%s（%s）", url, exc, exc_info=exc)
@@ -201,14 +221,22 @@ def parse_release(payload) -> UpdateInfo:
     )
 
 
-def fetch_latest(fetch=None, *, timeout: float = UPDATE_TIMEOUT) -> UpdateInfo:
+def fetch_latest(
+    fetch=None,
+    *,
+    timeout: float = UPDATE_TIMEOUT,
+    proxy: str | None = None,
+) -> UpdateInfo:
     """读取 GitHub 最新 Release；离线 / 网络 / 格式问题抛 :class:`UpdateError`。
 
     ``fetch`` 默认是 :func:`_http_get`（调用时才查，方便测试替换）。
+    ``proxy`` 只作用于默认实现；传了自定义 ``fetch`` 就由它自己负责网络。
     """
     if os.environ.get(OFFLINE_ENV):
         raise UpdateError(tr("当前离线，无法检查更新"))
-    fetch = fetch or _http_get
+    if fetch is None:
+        def fetch(url, timeout):
+            return _http_get(url, timeout=timeout, proxy=proxy)
     try:
         raw = fetch(RELEASES_API_URL, timeout=timeout)
     except UpdateError:
@@ -220,11 +248,15 @@ def fetch_latest(fetch=None, *, timeout: float = UPDATE_TIMEOUT) -> UpdateInfo:
 
 
 def check_for_update(
-    *, current: str | None = None, fetch=None, timeout: float = UPDATE_TIMEOUT
+    *,
+    current: str | None = None,
+    fetch=None,
+    timeout: float = UPDATE_TIMEOUT,
+    proxy: str | None = None,
 ) -> UpdateInfo | None:
     """检查是否有比 ``current``（默认当前版本）更新的版本；没有返回 ``None``。"""
     current = current or __version__
-    info = fetch_latest(fetch=fetch, timeout=timeout)
+    info = fetch_latest(fetch=fetch, timeout=timeout, proxy=proxy)
     if not is_newer(info.version, current):
         logger.info("已是最新版：v%s（当前 v%s）", info.version, current)
         return None
@@ -244,12 +276,15 @@ def updates_dir() -> Path:
     return path
 
 
-def _open_url(url: str, *, timeout: float):
+def _open_url(url: str, *, timeout: float, proxy: str | None = None):
     request = urllib.request.Request(
         url,
         headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
     )
-    return urllib.request.urlopen(request, timeout=timeout)
+    opener = _proxy_opener(proxy)
+    if opener is None:
+        return urllib.request.urlopen(request, timeout=timeout)
+    return opener.open(request, timeout=timeout)
 
 
 def _unlink(path: Path) -> None:
@@ -267,6 +302,7 @@ def download_update(
     should_cancel=None,
     opener=None,
     timeout: float = DOWNLOAD_TIMEOUT,
+    proxy: str | None = None,
 ) -> Path:
     """下载更新 zip 到 ``dest_dir``（默认 :func:`updates_dir`），返回保存路径。
 
@@ -290,7 +326,11 @@ def download_update(
         name += ".zip"
     target = folder / name
     part = target.with_name(target.name + ".part")
-    open_url = opener or _open_url
+    if opener is not None:
+        open_url = opener
+    else:
+        def open_url(url, timeout):
+            return _open_url(url, timeout=timeout, proxy=proxy)
 
     done = 0
     total = int(asset.size or 0)
