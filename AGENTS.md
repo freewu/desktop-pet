@@ -627,7 +627,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发布（检查更新全程后台子线程 + 立即显示「正在检查更新…」）
+### 0.9.2（设置页 checkbox 默认全选 + 检查更新后台异步子线程）
+
+- 设置页所有 checkbox 选项默认选上：`AppSettings` 默认 `wander` / `click_through` /
+  `autostart` / `bridge_port = 8765`（本地接口默认开启）全改为开（`always_on_top` /
+  `check_updates` 本来就是开）；「动作」里的「循环」也默认勾上。
+- 测试：`tests/test_ui.py` 新增 1 项（所有 checkbox 默认勾选），相关默认值断言同步更新，
+  当时全量 370 项。
 
 - **检查更新不再看着像卡死**：GitHub 查询本来就在守护线程里，但手动点「检查更新…」
   要等网络回来才弹窗口（实测日志里 TLS 握手超时 ~19 秒），期间界面没有任何反馈。
@@ -639,14 +645,6 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   四语言各 244/244。测试新增 2 项（后台检查期间主线程事件循环照常转 + 立刻出现忙碌态 /
   关掉检查中窗口丢弃迟到结果 / `UpdateDialog` checking → `apply_result` 原地换结果），
   全量 372 项。三份 README 徽章与更新检测说明同步。
-
-### 未发布（设置页 checkbox 默认全选）
-
-- 设置页所有 checkbox 选项默认选上：`AppSettings` 默认 `wander` / `click_through` /
-  `autostart` / `bridge_port = 8765`（本地接口默认开启）全改为开（`always_on_top` /
-  `check_updates` 本来就是开）；「动作」里的「循环」也默认勾上。
-- 测试：`tests/test_ui.py` 新增 1 项（所有 checkbox 默认勾选），相关默认值断言同步更新，
-  全量 370 项。
 
 ### 0.9.1（交互页 curl 一键复制 / 执行 + 链接消息修复）
 
