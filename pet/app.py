@@ -105,6 +105,7 @@ class PetApplication(QObject):
         self._update_info: updater.UpdateInfo | None = None
         self._update_checker: _UpdateChecker | None = None
         self._manual_when_done = False
+        self._manual_dismissed = False
         self._update_dialog: UpdateDialog | None = None
 
     # -- 启动 ---------------------------------------------------------
@@ -469,18 +470,24 @@ class PetApplication(QObject):
         )
 
     def check_for_updates(self, manual: bool = False) -> None:
-        """在后台检查 GitHub Release。
+        """在后台子线程检查 GitHub Release，主线程一格都不等。
 
         ``manual=False`` 是启动时的自动检查：有新版本就弹托盘通知；
-        ``manual=True`` 是用户点「检查更新…」：结果 / 错误都用对话框展示。
+        ``manual=True`` 是用户点「检查更新…」：立刻弹「正在检查更新…」窗口，
+        结果回来后原地换掉正文。
         """
         if self._update_checker is not None:
             if manual:
                 self._manual_when_done = True
+                self._manual_dismissed = False
+                self._show_checking_dialog()
             return
         if manual and os.environ.get(updater.OFFLINE_ENV):
             self._open_update_dialog(None, error=tr("当前离线，无法检查更新"))
             return
+        if manual:
+            self._manual_dismissed = False
+            self._show_checking_dialog()
         checker = _UpdateChecker()
         # 明确排队回主线程：信号是在守护线程里发出的，不能直接改 UI / 托盘
         checker.checked.connect(
@@ -502,17 +509,41 @@ class PetApplication(QObject):
         self._manual_when_done = False
         return manual
 
+    def _show_checking_dialog(self) -> None:
+        """手动检查：不等结果，先把「正在检查更新…」窗口显示出来。"""
+        dialog = self._update_dialog
+        if dialog is not None and dialog.isVisible():
+            dialog.raise_()
+            dialog.activateWindow()
+            return
+        self._open_update_dialog(None, checking=True)
+
+    def _show_update_result(
+        self, info: updater.UpdateInfo | None, error: str = ""
+    ) -> None:
+        """手动检查的结果：还在等的那一刻就原地更新，否则新开结果窗口。"""
+        if self._manual_dismissed:
+            self._manual_dismissed = False
+            return
+        dialog = self._update_dialog
+        if dialog is not None and dialog.isVisible() and dialog.is_checking:
+            dialog.apply_result(info, error)
+            dialog.raise_()
+            dialog.activateWindow()
+            return
+        self._open_update_dialog(info, error=error)
+
     def _on_update_checked(
         self, info: updater.UpdateInfo | None, manual: bool, checker: _UpdateChecker
     ) -> None:
         manual = self._finish_update_checker(checker) or manual
         if info is None:
             if manual:
-                self._open_update_dialog(None)
+                self._show_update_result(None)
             return
         self._update_info = info
         if manual:
-            self._open_update_dialog(info)
+            self._show_update_result(info)
         else:
             self.tray.notify_update(info.version)
 
@@ -521,7 +552,7 @@ class PetApplication(QObject):
     ) -> None:
         manual = self._finish_update_checker(checker) or manual
         if manual:
-            self._open_update_dialog(None, error=message)
+            self._show_update_result(None, error=message)
 
     def _on_update_notification_clicked(self) -> None:
         """用户点了「发现新版本」的托盘通知：打开更新对话框。"""
@@ -532,13 +563,19 @@ class PetApplication(QObject):
             self._open_update_dialog(info)
 
     def _open_update_dialog(
-        self, info: updater.UpdateInfo | None, error: str = ""
+        self,
+        info: updater.UpdateInfo | None,
+        error: str = "",
+        *,
+        checking: bool = False,
     ) -> None:
         if self._update_dialog is not None and self._update_dialog.isVisible():
             self._update_dialog.raise_()
             self._update_dialog.activateWindow()
             return
-        dialog = UpdateDialog(info, current=__version__, error=error)
+        dialog = UpdateDialog(
+            info, current=__version__, error=error, checking=checking
+        )
         dialog.installScheduled.connect(self.quit)
         dialog.finished.connect(self._on_update_dialog_finished)
         self._update_dialog = dialog
@@ -547,8 +584,12 @@ class PetApplication(QObject):
         dialog.activateWindow()
 
     def _on_update_dialog_finished(self, result: int) -> None:
-        if self._update_dialog is not None:
-            self._update_dialog.deleteLater()
+        dialog = self._update_dialog
+        if dialog is not None:
+            # 还在「正在检查更新…」时用户就关了：结果回来别再弹出来
+            if dialog.is_checking:
+                self._manual_dismissed = True
+            dialog.deleteLater()
             self._update_dialog = None
 
     # -- 辅助 ---------------------------------------------------------

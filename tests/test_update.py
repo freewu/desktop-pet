@@ -629,21 +629,71 @@ def test_manual_check_reports_offline(controller):
     assert controller._update_dialog is None
 
 
-def test_manual_check_shows_new_version_dialog(controller, monkeypatch):
+def test_manual_check_is_async_and_shows_checking_state(controller, monkeypatch):
+    import threading
+
+    released = threading.Event()
     info = _info()
     monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
-    monkeypatch.setattr(updater, "check_for_update", lambda **kwargs: info)
+
+    def slow(**kwargs):
+        assert released.wait(5.0)
+        return info
+
+    monkeypatch.setattr(updater, "check_for_update", slow)
+    started = time.monotonic()
     controller.check_for_updates(manual=True)
-    assert _wait_until(lambda: controller._update_dialog is not None)
-    assert controller._update_checker is None  # 手工检查完成后也要清掉
-    dialog = controller._update_dialog
-    assert dialog.isVisible()
-    assert "0.9.0" in dialog.title_label.text()
-    assert controller._update_info is info
-    dialog.close()
+    elapsed = time.monotonic() - started
+    try:
+        # 主线程立刻返回，并且马上有「正在检查更新…」反馈，不干等网络
+        assert elapsed < 0.5
+        dialog = controller._update_dialog
+        assert dialog is not None and dialog.isVisible()
+        assert dialog.is_checking
+        assert dialog.title_label.text() == tr("正在检查更新…")
+        assert dialog.progress.isVisible() and dialog.progress.minimum() == 0
+        assert dialog.progress.maximum() == 0  # 忙碌态
+        assert dialog.install_button.isHidden()
+        assert dialog.close_button.text() == tr("取消")
+
+        # 检查还在后台跑的时候，主线程事件循环照常转（能跑定时器）
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication
+
+        ticks = []
+        timer = QTimer()
+        timer.timeout.connect(lambda: ticks.append(1))
+        timer.start(10)
+        deadline = time.monotonic() + 0.3
+        while time.monotonic() < deadline:
+            QApplication.processEvents()
+            time.sleep(0.01)
+        timer.stop()
+        assert ticks, "后台检查期间主线程事件循环被卡住了"
+        assert dialog.is_checking  # 还没回来，窗口保持忙碌态
+
+        released.set()
+        assert _wait_until(
+            lambda: controller._update_dialog is not None
+            and not controller._update_dialog.is_checking
+        )
+        assert controller._update_checker is None  # 手工检查完成后也要清掉
+        dialog = controller._update_dialog
+        assert dialog.isVisible()
+        assert "0.9.0" in dialog.title_label.text()
+        assert controller._update_info is info
+    finally:
+        released.set()
+        if controller._update_dialog is not None:
+            controller._update_dialog.close()
+        _wait_until(lambda: controller._update_checker is None)
+
     # 再查一次仍然可用（之前如果没清 _update_checker 就会一直被跳过）
     controller.check_for_updates(manual=True)
-    assert _wait_until(lambda: controller._update_dialog is not None)
+    assert _wait_until(
+        lambda: controller._update_dialog is not None
+        and not controller._update_dialog.is_checking
+    )
     controller._update_dialog.close()
 
 
@@ -655,12 +705,90 @@ def test_manual_check_failure_shows_error_dialog(controller, monkeypatch):
 
     monkeypatch.setattr(updater, "check_for_update", boom)
     controller.check_for_updates(manual=True)
-    assert _wait_until(lambda: controller._update_dialog is not None)
+    assert controller._update_dialog is not None  # 先开「正在检查更新…」，不阻塞
+    assert _wait_until(
+        lambda: controller._update_dialog is not None
+        and not controller._update_dialog.is_checking
+    )
     assert controller._update_checker is None
     dialog = controller._update_dialog
     assert dialog.title_label.text() == tr("检查更新失败")
     assert dialog.body_label.text() == "GitHub 连不上"
     dialog.close()
+
+
+def test_manual_check_dismissing_checking_dialog_drops_late_result(controller, monkeypatch):
+    import threading
+
+    released = threading.Event()
+    info = _info()
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+
+    def slow(**kwargs):
+        released.wait(5.0)
+        return info
+
+    monkeypatch.setattr(updater, "check_for_update", slow)
+    try:
+        controller.check_for_updates(manual=True)
+        dialog = controller._update_dialog
+        assert dialog is not None and dialog.is_checking
+        dialog.close()  # 用户等不及先关掉「正在检查更新…」
+        assert _wait_until(lambda: controller._update_dialog is None)
+        released.set()
+        assert _wait_until(lambda: controller._update_checker is None)
+        # 结果回来也别再弹出一个窗口
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.processEvents()
+        assert controller._update_dialog is None
+    finally:
+        released.set()
+        _wait_until(lambda: controller._update_checker is None)
+
+
+def test_update_dialog_checking_state_and_apply_result(qapp):
+    from pet.updatedialog import UpdateDialog
+
+    dialog = UpdateDialog(None, current="0.8.2", checking=True)
+    dialog.show()
+    try:
+        assert dialog.is_checking
+        assert dialog.title_label.text() == tr("正在检查更新…")
+        assert dialog.body_label.text() == tr("正在向 GitHub 查询最新版本，请稍候。")
+        assert dialog.progress.isVisible() and dialog.progress.maximum() == 0
+        assert dialog.install_button.isHidden()
+        assert dialog.page_button.isHidden()
+        assert dialog.close_button.text() == tr("取消")
+
+        dialog.apply_result(None)
+        assert not dialog.is_checking
+        assert dialog.title_label.text() == tr("已是最新版本")
+        assert "0.8.2" in dialog.body_label.text()
+        assert not dialog.progress.isVisible()
+        assert dialog.close_button.text() == tr("关闭")
+    finally:
+        dialog.close()
+
+    failed = UpdateDialog(None, current="0.8.2", checking=True)
+    try:
+        failed.apply_result(None, error="网络不可用")
+        assert not failed.is_checking
+        assert failed.title_label.text() == tr("检查更新失败")
+        assert failed.body_label.text() == "网络不可用"
+    finally:
+        failed.close()
+
+    found = UpdateDialog(None, current="0.8.2", checking=True)
+    found.show()
+    try:
+        found.apply_result(_info())
+        assert not found.is_checking
+        assert "0.9.0" in found.title_label.text()
+        assert found.notes_view is not None
+        assert not found.install_button.isHidden()
+    finally:
+        found.close()
 
 
 def test_auto_check_notifies_tray_and_notification_opens_dialog(controller):

@@ -269,11 +269,16 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 启动 4 秒后（`PetApplication.AUTO_UPDATE_DELAY_MS`）向 `RELEASES_API_URL`
     （GitHub `releases/latest`）查询；`settings.check_updates` 为 False 或
     `DESKTOP_PET_OFFLINE=1` 时不发请求。用守护线程 + `_UpdateChecker(QObject)` 的
-    `checked` / `failed` 信号把结果送回主线程，不阻塞退出。
+    `checked` / `failed` 信号（`QueuedConnection`）把结果送回主线程，不阻塞退出。
   - 自动检查（`manual=False`）发现新版本只发托盘通知 `tray.notify_update(version)`；
     点通知（`QSystemTrayIcon.messageClicked` → `updateNotificationClicked`）才打开
     `UpdateDialog` 并开始下载。手动检查（托盘 / 宠物右键菜单「检查更新…」、设置页
-    「信息 → 检查更新…」）直接打开对话框显示结果或错误。
+    「信息 → 检查更新…」）**立刻**弹出「正在检查更新…」窗口并显示结果或错误。
+  - **手动检查全程不等主线程**：`check_for_updates(manual=True)` 立刻用
+    `UpdateDialog(None, checking=True)` 开「正在检查更新…」窗口（忙碌进度条 + 只有
+    「取消」按钮），网络仍在守护线程里跑；结果回来由 `apply_result()` 原地换正文
+    （不重建窗口、不闪）。检查中用户关掉窗口由 `_manual_dismissed` 记住，迟到结果
+    不再弹出。离线时直接弹错误（不进线程）。
   - 识别平台安装包按 `DesktopPet-<version>-<platform>-<arch>.zip` 的 `platform_tag()`
     （`windows-x86_64` / `macos-arm64` / `linux-x86_64`），与 `scripts/build.py` 一致。
   - 下载在 `_DownloadWorker(QThread)` 里：`updater.download_update()` 写到
@@ -289,7 +294,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     然后 `_spawn_detached` 启动它；macOS 目标是 `DesktopPet.app` 整个目录。
   - 源码运行（`sys.frozen` 不存在）不能自替换：对话框禁用「下载并安装」并提示去下载页；
     当前平台没有对应 asset 时同理。按钮「打开下载页」用 `QDesktopServices.openUrl`
-    打开 `html_url`。新增文案全部已进 `pet/locales/` 四份译文（`just i18n` 232/232）。
+    打开 `html_url`。新增文案全部已进 `pet/locales/` 四份译文（`just i18n` 244/244）。
 - **设置页「交互 → 动作」**（`actionPreviewed(str, bool)` → `PetApplication._on_action_previewed`
   → `PetWindow.perform_action`）：下拉只列**当前宠物图集里有的**动作（所以 v1 宠物看不到
   `look-a` / `look-b`），可勾「循环」；点按钮立刻让桌面上的宠物做一次，不写配置。
@@ -621,6 +626,19 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布（检查更新全程后台子线程 + 立即显示「正在检查更新…」）
+
+- **检查更新不再看着像卡死**：GitHub 查询本来就在守护线程里，但手动点「检查更新…」
+  要等网络回来才弹窗口（实测日志里 TLS 握手超时 ~19 秒），期间界面没有任何反馈。
+  现在 `check_for_updates(manual=True)` **立刻**弹出 `UpdateDialog(None, checking=True)`
+  「正在检查更新…」窗口：忙碌进度条 + 「取消」按钮；结果回来由 `apply_result()`
+  原地换成发行说明 / 已是最新 / 错误，不重建窗口。检查中关掉窗口（`_manual_dismissed`）
+  就不再弹迟到结果。
+- 新增 2 条文案（「正在检查更新…」/「正在向 GitHub 查询最新版本，请稍候。」），
+  四语言各 244/244。测试新增 2 项（后台检查期间主线程事件循环照常转 + 立刻出现忙碌态 /
+  关掉检查中窗口丢弃迟到结果 / `UpdateDialog` checking → `apply_result` 原地换结果），
+  全量 372 项。三份 README 徽章与更新检测说明同步。
 
 ### 未发布（设置页 checkbox 默认全选）
 

@@ -1,7 +1,8 @@
 """检查更新 / 下载并安装的对话框。
 
 界面只负责展示与触发：真正的网络、解压、写替换脚本都在 :mod:`pet.updater` 里，
-下载与解压放在 :class:`_DownloadWorker`（``QThread``）里跑，避免卡住界面。
+检查更新和下载 / 解压都在后台线程里跑，避免卡住界面；手动检查先用 ``checking=True``
+弹出「正在检查更新…」窗口，结果回来由 :meth:`UpdateDialog.apply_result` 原地换掉正文。
 """
 
 from __future__ import annotations
@@ -93,6 +94,7 @@ class UpdateDialog(QDialog):
         *,
         current: str = __version__,
         error: str = "",
+        checking: bool = False,
         parent: QWidget | None = None,
         can_install: bool | None = None,
     ):
@@ -106,19 +108,49 @@ class UpdateDialog(QDialog):
         self._info = info
         self._current = current
         self._error = error
+        # 手动检查还没结果时先开一个「正在检查更新…」窗口，主线程一格都不等
+        self._checking = bool(checking) and info is None and not error
         self._can_install = updater.can_self_update() if can_install is None else can_install
         self._asset = info.asset_for() if info is not None else None
         self._worker: _DownloadWorker | None = None
         self._installing = False
         self._scheduled = False
+        self._container: QWidget | None = None
 
+        self._outer = QVBoxLayout(self)
+        self._outer.setContentsMargins(0, 0, 0, 0)
+        self._build_ui()
+
+    @property
+    def is_checking(self) -> bool:
+        """还在等后台检查结果（窗口里显示「正在检查更新…」）。"""
+        return self._checking
+
+    def apply_result(
+        self, info: updater.UpdateInfo | None, error: str = ""
+    ) -> None:
+        """后台检查回来了：原地换成结果，不重建窗口、不闪。"""
+        if not self._checking:
+            return
+        self._info = info
+        self._error = error
+        self._checking = False
+        self._asset = info.asset_for() if info is not None else None
         self._build_ui()
 
     # -- UI -----------------------------------------------------------
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        container = self._container
+        if container is not None:
+            self._outer.removeWidget(container)
+            container.setParent(None)
+            container.deleteLater()
+        self._container = container = QWidget(self)
+        self._outer.addWidget(container)
+        layout = QVBoxLayout(container)
         layout.setContentsMargins(20, 18, 20, 16)
         layout.setSpacing(10)
+        self.notes_view: QPlainTextEdit | None = None
 
         self.title_label = QLabel(self._title())
         self.title_label.setObjectName("infoTitle")
@@ -132,7 +164,6 @@ class UpdateDialog(QDialog):
             self.body_label.setStyleSheet("color: #f87171;")
         layout.addWidget(self.body_label)
 
-        self.notes_view: QPlainTextEdit | None = None
         if self._info is not None:
             notes = self._info.notes
             if notes:
@@ -155,9 +186,13 @@ class UpdateDialog(QDialog):
         layout.addWidget(self.hint_label)
 
         self.progress = QProgressBar()
-        self.progress.setRange(0, 100)
-        self.progress.setValue(0)
-        self.progress.setVisible(False)
+        if self._checking:
+            self.progress.setRange(0, 0)  # 忙碌态：不确定还要等多久
+            self.progress.setVisible(True)
+        else:
+            self.progress.setRange(0, 100)
+            self.progress.setValue(0)
+            self.progress.setVisible(False)
         layout.addWidget(self.progress)
 
         self.status_label = QLabel("")
@@ -170,20 +205,22 @@ class UpdateDialog(QDialog):
         actions.setSpacing(8)
         self.page_button = QPushButton(tr("打开下载页"))
         self.page_button.clicked.connect(self._open_page)
-        self.page_button.setVisible(self._info is not None)
+        self.page_button.setVisible(not self._checking and self._info is not None)
         actions.addWidget(self.page_button)
         actions.addStretch(1)
 
         self.install_button = QPushButton(tr("下载并安装"))
         self.install_button.setObjectName("primary")
-        self.install_button.setEnabled(self._can_install and self._asset is not None)
+        self.install_button.setEnabled(
+            not self._checking and self._can_install and self._asset is not None
+        )
         self.install_button.clicked.connect(self._start_install)
-        self.install_button.setVisible(self._info is not None)
+        self.install_button.setVisible(not self._checking and self._info is not None)
         actions.addWidget(self.install_button)
 
-        self.close_button = QPushButton(tr("稍后") if self._info is not None else tr("关闭"))
+        self.close_button = QPushButton(self._close_text())
         self.close_button.clicked.connect(self.reject)
-        if self._info is None:
+        if self._info is None and not self._checking:
             self.close_button.setObjectName("primary")
         actions.addWidget(self.close_button)
         layout.addLayout(actions)
@@ -191,7 +228,14 @@ class UpdateDialog(QDialog):
         self.setMinimumHeight(0)
         self.adjustSize()
 
+    def _close_text(self) -> str:
+        if self._checking:
+            return tr("取消")
+        return tr("稍后") if self._info is not None else tr("关闭")
+
     def _title(self) -> str:
+        if self._checking:
+            return tr("正在检查更新…")
         if self._error:
             return tr("检查更新失败")
         if self._info is None:
@@ -199,6 +243,8 @@ class UpdateDialog(QDialog):
         return tr("发现新版本 v{version}", version=self._info.version)
 
     def _body(self) -> str:
+        if self._checking:
+            return tr("正在向 GitHub 查询最新版本，请稍候。")
         if self._error:
             return self._error
         if self._info is None:
@@ -210,7 +256,7 @@ class UpdateDialog(QDialog):
         )
 
     def _hint(self) -> str:
-        if self._info is None:
+        if self._checking or self._info is None:
             return ""
         if not self._can_install:
             return tr("当前是源码运行，无法自动替换程序，请打开下载页手动下载。")

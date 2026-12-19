@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-370%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-372%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -62,7 +62,7 @@
 - **系統匣選單**：顯示 / 隱藏、切換寵物、設定、重設位置、介面語言、離開；
   每項都有彩色圖示，切換清單裡的每隻寵物用自己的 idle 首幀當預覽（目前那隻帶勾）；
   懸停提示與選單最底部都顯示目前版本號。
-- **更新檢查**：啟動時自動向 GitHub Releases 查詢新版本（設定頁「基本 → 啟動時自動檢查更新」可關），發現新版本時系統匣彈一則通知；點通知或 **資訊 → 檢查更新…** 會下載目前平台的安裝包、替換程式並重新啟動（原始碼執行時只提供下載頁）。
+- **更新檢查**：啟動時在背景執行緒向 GitHub Releases 查詢新版本（設定頁「基本 → 啟動時自動檢查更新」可關），發現新版本時系統匣彈一則通知；點通知或 **資訊 → 檢查更新…** 會下載目前平台的安裝包、替換程式並重新啟動（原始碼執行時只提供下載頁）。手動檢查會立刻彈出「正在檢查更新…」視窗並在結果回來時原地更新，介面從不等網路。
 - **五個分頁的設定頁**：「寵物」（清單 + 即時預覽 + 彩色狀態標籤 + 匯入 / 匯出）、
   「市集」（四個寵物網站卡片）、「基本」（大小、行為、開機自動啟動、介面語言）、
   「互動」（本機介面、對話氣泡、動作執行）、「資訊」（版本、專案網址、日誌路徑）。

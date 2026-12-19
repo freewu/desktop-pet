@@ -250,4 +250,6 @@ MESSAGES: dict[str, str] = {
     '更新包里的文件过多，已取消': 'El paquete contiene demasiados archivos; se canceló',
     '更新包包含非法路径，已取消': 'El paquete contiene una ruta no válida; se canceló',
     '更新包解压后过大，已取消': 'El paquete es demasiado grande al extraerlo; se canceló',
+    '正在检查更新…': 'Buscando actualizaciones…',
+    '正在向 GitHub 查询最新版本，请稍候。': 'Consultando la última versión en GitHub, espera un momento.',
 }
