@@ -108,6 +108,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   「临时文件 + 替换」，坏文件自动回退默认值。
 - **找不到宠物时**：回退到第一只可用宠物；一只都没有才用内置宠物 `__builtin__`。
 - **v1 / v2 图集**：按 `rows >= 11` 或文件名含 `v2` 判定为 v2，v2 多两行注视动画。
+- **宠物上的悬停提示（tooltip）= 宠物名称**（`PetWindow.set_package()` / `retranslate()` 里 `setToolTip(package.meta.name)`）：
+  只显示名字，不再拼 `description` 与「拖动可以移动，单击会招手」提示语；
+  切语言时同样只重设名字（宠物名是用户数据，不翻译）。
 - **开机自启**：仅 Windows（注册表 `HKCU\...\Run`），其他平台 `set_autostart` 返回 False。
 - **无托盘环境**：关闭宠物窗口即退出程序（否则用户无法结束进程）。
 - **链接导入（插件式）**（`pet/importers/`）：`SOURCES` 是插件注册表，按**域名**挑插件
@@ -637,6 +640,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ## 8. 变更记录
 
 ### 未发布（设置页「基本 → 更新代理」）
+
+- 宠物窗口的悬停提示只显示**宠物名称**，不再显示宠物说明与操作提示语；
+  删掉四语言里已无用的「拖动可以移动，单击会招手」译文（总数 247/247）。
+- 测试：`tests/test_ui.py` 新增 1 项（tooltip == 宠物名，`retranslate()` 后仍如此），
+  三份 README 测试徽章同步到 382。
 
 - 设置页「基本」的「启动」分组里新增**更新代理**输入框（占位示例 `http://127.0.0.1:7890`）：
   可选填 HTTP / HTTPS 代理地址，仅用于访问 GitHub Release（检查更新 / 下载新版）；

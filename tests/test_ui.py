@@ -30,6 +30,16 @@ def test_window_plays_states(qapp):
     window.deleteLater()
 
 
+def test_window_tooltip_shows_pet_name_only(qapp):
+    window = PetWindow(160)
+    package = BuiltinPackage(builtin_meta())
+    window.set_package(package)
+    assert window.toolTip() == package.meta.name
+    window.retranslate()
+    assert window.toolTip() == package.meta.name
+    window.deleteLater()
+
+
 def test_window_click_reaction(qapp):
     window = PetWindow(160)
     window.set_package(BuiltinPackage(builtin_meta()))
