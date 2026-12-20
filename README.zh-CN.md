@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-382%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-386%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -65,10 +65,11 @@
 - **更新检测**：启动时在后台子线程向 GitHub Releases 查询新版本（设置页「基本 → 启动时自动检查更新」可关），发现新版本时托盘弹一条通知；点通知或 **信息 → 检查更新…** 会下载当前平台的安装包、替换程序并重启（源码运行时只提供下载页）。手动检查会立刻弹出「正在检查更新…」窗口并在结果回来时原地更新，界面从不等网络。可在**设置页 → 基本 → 更新代理**里配置访问 GitHub Release 的 HTTP / HTTPS 代理。
 - **五 tab 设置页**：「宠物」（列表 + 实时预览 + 彩色状态标签 + 导入 / 导出）、
   「市场」（四个宠物站点卡片）、「基本」（大小、行为、开机自启、更新代理、界面语言）、
-  「交互」（本地接口、对话气泡、动作执行）、「信息」（版本、项目地址、日志路径）。
+  「交互」（本地接口、消息队列、对话气泡、动作执行）、「信息」（版本、项目地址、日志路径）。
 - **本地接口 + 对话气泡**：本机程序 POST 一句话（可选临时底色 / 不透明度），宠物头顶弹出
   卡通气泡；也能 POST 一个动作（挥手 / 跳跃 / 跑步 / 失败 / 思考…）让它动起来。
-  只监听 `127.0.0.1`，可选 access token 校验。
+  只监听 `127.0.0.1`，可选 access token 校验。开启 **设置页 → 交互 → 启用消息队列** 后，
+  收到的消息先排队逐条展示，不会互相覆盖。
 - **五语言界面**：简体中文 / 繁體中文 / English / 日本語 / Español，默认跟随系统，
   设置页或托盘菜单都能切，不用重启。
 - **稳健**：单实例保护、配置持久化、没有资源时用程序化绘制的内置宠物兜底；
@@ -97,7 +98,7 @@
     </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-interaction.png" width="430" alt="设置页：交互">
-      <br><sub><b>交互</b> — 接口端口与 token、气泡时长 / 底色 / 不透明度、命令下拉选一条现成 curl、选动作立刻执行并生成 curl</sub>
+      <br><sub><b>交互</b> — 接口端口与 token、消息队列、气泡时长 / 底色 / 不透明度、命令下拉选一条现成 curl、选动作立刻执行并生成 curl</sub>
     </td>
   </tr>
   <tr>
@@ -156,6 +157,7 @@ Windows 上也可以直接双击 `run.bat` 或执行 `run.ps1`（走 `pythonw`�
 | 设置页 → 基本 → 大小滑块 | 桌面宠物实时缩放，点「确定」才保存，取消会回滚 |
 | 设置页 → 基本 → `−` / `+` | 每次微调 1 px，按住连续调 |
 | 设置页 → 交互 → 预览气泡 | 立刻在宠物头顶显示一条示例气泡（不改配置、不占端口） |
+| 设置页 → 交互 → 消息队列 | 开启后接口消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示 |
 | 设置页 → 交互 → 动作 | 选一个动作（可勾「循环」）点一下立刻生效，旁边的 curl 示例跟着动作 / 端口 / token 自动生成 |
 | 设置页 → 交互 → 命令 | 下拉选一条现成命令（说话 / 链接 / 查健康状态），下面的 curl 只显示这一条 |
 | 托盘 → 界面语言 | 立刻切换界面语言并写配置，不用打开设置页 |
@@ -244,6 +246,9 @@ curl -X POST http://127.0.0.1:8765/action \
 ```
 
 - 只监听 `127.0.0.1`，外部机器连不上。
+- 开启 **设置页 → 交互 → 消息队列** 后，`/say` 收到的消息按到达顺序排队逐条展示（每条用自己的
+  `seconds` 或配置的驻留时长，两条之间留一小段淡出间隔）；关闭时每条消息立刻替换当前气泡。
+  关掉消息队列或隐藏宠物会丢弃待展示的消息。
 - 可选 token：请求头带 `X-Access-Token: <token>` 或 `Authorization: Bearer <token>`。
 - 请求体 ≤ 8 KB，文本 ≤ 500 字（超出截断并追加 `…`）；`opacity` 支持百分比（`60`）
   与小数（`0.6`）；`color` / `opacity` 只对这一条气泡生效。

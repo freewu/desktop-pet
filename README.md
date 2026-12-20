@@ -12,7 +12,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-382%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-386%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -55,8 +55,8 @@ and any local program can make it talk or act through a tiny HTTP API.
 - **Desktop window** — frameless, transparent, always-on-top, click-through, free dragging, idle wandering, click / double-click reactions and scroll-wheel resizing.
 - **Tray menu** — show / hide, switch pet, settings, reset position, interface language and quit, with the version pinned in the tooltip and at the bottom of the menu. Every entry carries a coloured icon, and each pet in the switch list is previewed by its own idle frame (the current one has a tick badge).
 - **Update detection** — checks GitHub Releases on startup in a background thread (can be turned off in **General → Check for updates on startup**) and posts a tray notification when a newer version exists; clicking the notification or **About → Check for Updates…** downloads the release package for your platform, replaces the app and restarts (running from source just offers the download page). A manual check opens a “Checking for updates…” window right away and swaps in the result in place, so the UI never waits on the network. An optional HTTP / HTTPS proxy for GitHub Releases can be set in **General → Update proxy**.
-- **Five-tab settings dialog** — Pets (list, live preview, coloured animation-state tags, import / export), Market (cards for the supported pet sites), General (size, behaviour, launch at login, update proxy, language), Interaction (local API, speech bubble, action runner) and About.
-- **Local HTTP API and speech bubbles** — any local program can post a line (with optional per-message colour and opacity) and the pet shows it in a cartoon bubble above its head, or post an action (waving, jumping, running, failed, thinking…) to make it move. Binds `127.0.0.1` only, optional access token.
+- **Five-tab settings dialog** — Pets (list, live preview, coloured animation-state tags, import / export), Market (cards for the supported pet sites), General (size, behaviour, launch at login, update proxy, language), Interaction (local API, optional message queue, speech bubble, action runner) and About.
+- **Local HTTP API and speech bubbles** — any local program can post a line (with optional per-message colour and opacity) and the pet shows it in a cartoon bubble above its head, or post an action (waving, jumping, running, failed, thinking…) to make it move. Binds `127.0.0.1` only, optional access token. Turn on **Settings → Interaction → Enable message queue** and incoming messages wait in a queue instead of overwriting each other.
 - **Five interface languages** — Simplified Chinese, Traditional Chinese, English, Japanese and Spanish. Follows the system by default and can be switched from the settings dialog or straight from the tray menu without restarting.
 - **Built to survive** — single-instance guard, persisted configuration, a procedurally drawn built-in pet when no assets are available, and every swallowed exception (config, pet loading, imports, zip, threads) lands in `logs/<yyyy-mm-dd>.log` with a stack trace.
 
@@ -82,7 +82,7 @@ and any local program can make it talk or act through a tiny HTTP API.
     </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-interaction.png" width="430" alt="Settings dialog, Interaction tab">
-      <br><sub><b>Interaction</b> — API port and token, bubble duration / colour / opacity, a command picker, run an action and get the matching curl</sub>
+      <br><sub><b>Interaction</b> — API port and token, message queue, bubble duration / colour / opacity, a command picker, run an action and get the matching curl</sub>
     </td>
   </tr>
   <tr>
@@ -142,6 +142,7 @@ On Windows you can also double-click `run.bat` / run `run.ps1` — both start th
 | Settings → General → size slider | live-resize the desktop pet; saved only on **OK**, rolled back on cancel |
 | Settings → General → `−` / `+` | nudge by 1 px, press and hold to keep nudging |
 | Settings → Interaction → Preview bubble | show a sample bubble right now (no config change, no port needed) |
+| Settings → Interaction → Message queue | when on, API messages are queued and shown one by one after each bubble fades out; when off they show immediately |
 | Settings → Interaction → Action | pick an action (optionally loop), click once and the desktop pet performs it; the curl example below follows the action, port and token |
 | Settings → Interaction → Command | pick a ready-made command (say / link / health check); only that curl is shown below |
 | Tray → Interface language | switch the UI language instantly and persist it, without opening the settings dialog |
@@ -230,6 +231,10 @@ curl -X POST http://127.0.0.1:8765/action \
 ```
 
 - Binds `127.0.0.1` only — nothing outside this machine can reach it.
+- With **Settings → Interaction → Message queue** enabled, `/say` messages are queued and shown
+  one by one in arrival order (each for its own `seconds` or the configured duration, with a short
+  gap for the fade-out); with it off each message replaces the current bubble right away.
+  Turning the queue off or hiding the pet drops any pending messages.
 - Optional token: send `X-Access-Token: <token>` or `Authorization: Bearer <token>`.
 - Request body ≤ 8 KB, text ≤ 500 characters (truncated with `…`), `opacity` accepts percentages
   (`60`) or fractions (`0.6`), and `color` / `opacity` apply to that single bubble only.

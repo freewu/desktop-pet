@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+from collections import deque
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup
@@ -27,6 +28,9 @@ logger = get_logger("app")
 
 #: 启动后延迟多久再后台查更新（先把宠物 / 托盘起来，别跟启动抢时间）。
 AUTO_UPDATE_DELAY_MS = 4000
+
+#: 消息队列相邻两条之间的额外间隔（留给气泡 180ms 淡出动画）。
+QUEUE_GAP_MS = 250
 
 
 class _UpdateChecker(QObject):
@@ -98,6 +102,12 @@ class PetApplication(QObject):
         self._apply_bubble_style()
         self._bridge: BridgeServer | None = None
         self._bridge_status = ""
+        # 消息队列（设置页「交互 → 启用消息队列」）：待展示的气泡消息 + 当前这条的计时
+        self._message_queue: deque[tuple[str, int, str, int, str, str, str]] = deque()
+        self._queue_busy = False
+        self._queue_timer = QTimer(self)
+        self._queue_timer.setSingleShot(True)
+        self._queue_timer.timeout.connect(self._on_queue_timer)
 
         self._dialog: SettingsDialog | None = None
         # 设置页拖动大小滑块时的「原高度」，取消 / 关闭时回滚用
@@ -255,9 +265,32 @@ class PetApplication(QObject):
             # 用户主动隐藏了宠物，就别莫名其妙弹出气泡
             logger.debug("宠物已隐藏，忽略气泡消息：%s", text[:24])
             return
+        message = (text, seconds, background, opacity, link, link_text, link_color)
+        if self.settings.message_queue:
+            self._message_queue.append(message)
+            logger.debug("气泡消息入队（待展示 %d 条）", len(self._message_queue))
+            self._show_next_queued_message()
+            return
+        self._show_bridge_message(*message)
+
+    def _show_bridge_message(
+        self,
+        text: str,
+        seconds: int,
+        background: str = "",
+        opacity: int = 0,
+        link: str = "",
+        link_text: str = "",
+        link_color: str = "",
+    ) -> float:
+        """把一条消息交给气泡，返回实际驻留秒数（0 = 没显示）。"""
+        geometry = self._pet_geometry()
+        if geometry is None:
+            return 0.0
+        effective = float(seconds or self.settings.bubble_seconds)
         self.bubble.show_message(
             text,
-            seconds or self.settings.bubble_seconds,
+            effective,
             geometry,
             # 接口没传就用设置里的默认样式
             background=background or None,
@@ -267,6 +300,32 @@ class PetApplication(QObject):
             link_color=link_color or None,
         )
         self._raise_bubble()
+        return effective
+
+    def _show_next_queued_message(self) -> None:
+        """队列空闲时取下一条展示，并按这条的驻留时长启动下一次计时。"""
+        if self._queue_busy:
+            return
+        while self._message_queue:
+            message = self._message_queue.popleft()
+            shown = self._show_bridge_message(*message)
+            if shown > 0:
+                self._queue_busy = True
+                self._queue_timer.start(
+                    int(max(1.0, shown) * 1000) + QUEUE_GAP_MS
+                )
+                return
+        self._queue_busy = False
+
+    def _on_queue_timer(self) -> None:
+        """当前这条气泡已驻留够时间：清零忙碌标记，继续展示下一条。"""
+        self._queue_busy = False
+        self._show_next_queued_message()
+
+    def _clear_message_queue(self) -> None:
+        self._message_queue.clear()
+        self._queue_timer.stop()
+        self._queue_busy = False
 
     def _on_bridge_action(self, action: str, loop: bool) -> None:
         if not self.window.isVisible():
@@ -375,6 +434,9 @@ class PetApplication(QObject):
         changed_language = new_settings.language != self.settings.language
         self.settings = new_settings
         self.settings.save()
+        if not self.settings.message_queue:
+            # 关掉消息队列后不再补播旧消息，避免过一会儿突然冒出气泡
+            self._clear_message_queue()
 
         self.window.set_pet_height(new_settings.pet_height)
         self.window.set_always_on_top(new_settings.always_on_top)
@@ -437,6 +499,7 @@ class PetApplication(QObject):
         self.tray.set_pet_visible(True)
 
     def _on_window_hidden(self) -> None:
+        self._clear_message_queue()
         self.bubble.hide_now()
         self._hidden_by_user = True
         self.tray.set_pet_visible(False)
@@ -450,6 +513,7 @@ class PetApplication(QObject):
 
     def quit(self) -> None:
         self._remember_position()
+        self._clear_message_queue()
         self._stop_bridge()
         self.bubble.hide_now()
         self.window.hide()

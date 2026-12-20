@@ -113,6 +113,8 @@ class AppSettings:
     bubble_seconds: int = DEFAULT_BUBBLE_SECONDS
     bubble_bg: str = DEFAULT_BUBBLE_BG
     bubble_opacity: int = DEFAULT_BUBBLE_OPACITY
+    # 消息队列：开启后接口消息先排队逐条展示，关闭则直接显示（和其他选项一样默认开启）
+    message_queue: bool = True
     # 界面语言：见 pet/i18n.py 的 LANGUAGES；"auto" = 跟随系统
     language: str = AUTO_CODE
     # 启动时自动检查 GitHub Release 有没有新版本

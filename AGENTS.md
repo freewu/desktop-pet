@@ -244,6 +244,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     深色底按亮度自动切浅色文字；设置页调色时发 `bubbleStylePreview` 实时生效，
     取消 / 关闭设置页由 `_apply_bubble_style()` 按配置回滚。
   - 宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
+  - **消息队列**（配置 `message_queue`，设置页「交互 → 启用消息队列（逐条显示，不互相覆盖）」，
+    默认开、和其他 checkbox 一样默认勾选）：开启时 `_on_bridge_message()` 把消息入队
+    `_message_queue`，`_show_next_queued_message()` 每次只展示队首，并用单次 `QTimer`
+    （`max(1, seconds) * 1000 + QUEUE_GAP_MS`，`QUEUE_GAP_MS = 250` 留给 180ms 淡出）等这条
+    驻留够时间再播下一条；关闭时直接把消息交给 `bubble.show_message()` 立刻替换当前气泡。
+    关掉队列（`apply_settings()`）、宠物隐藏（`_on_window_hidden()`）或退出会
+    `_clear_message_queue()` 丢弃待播消息，避免过一会儿突然冒旧气泡。
 - **托盘菜单 / 宠物右键菜单**（`pet/theme.py`）：两边的 QMenu 都套 `MENU_STYLE`（深底 +
   圆角 + 选中行淡蓝底，和设置页同一个色系）。
   - **「切换宠物」的图标 = 这只宠物的 idle 首帧**（`pet_icon(entry, checked)`，20×20）：
@@ -377,7 +384,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 从托盘换语言时如果设置页正开着，`SettingsDialog.sync_language()` 把它的下拉拨过去，
     否则用户点「确定」会把语言又改回去（页面文字仍不重建）。
 - **设置页 checkbox 默认全选**：`AppSettings` 默认值 `always_on_top / wander /
-  click_through / autostart / check_updates` 都是 `True`，`bridge_port` 默认
+  click_through / autostart / check_updates / message_queue` 都是 `True`，`bridge_port` 默认
   `DEFAULT_BRIDGE_PORT`（8765，本地接口默认开启）；「动作」里的「循环」复选框也默认勾上。
   开机自启复选框 = `self._settings.autostart or is_autostart_enabled()`（配置里关掉且
   注册表里没有才不勾），非 Windows 仍置灰。
@@ -639,7 +646,20 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发布（设置页「基本 → 更新代理」）
+### 未发布（设置页「交互 → 消息队列」+「基本 → 更新代理」）
+
+- 设置页「交互 → 对话气泡」新增 **启用消息队列（逐条显示，不互相覆盖）** 复选框
+  （配置字段 `AppSettings.message_queue`，和其他 checkbox 一样**默认勾选**）：
+  - 开启时本地接口收到的消息先入队（`deque`），等上一条气泡按自己的驻留时长消失后，
+    再展示下一条（`QTimer` 单次计时，加 250ms 淡出间隔），消息之间不再互相覆盖；
+  - 关闭时保持原行为：新消息立刻替换当前气泡；
+  - 关掉消息队列（点「确定」应用配置）、隐藏宠物或退出程序会清空待播队列，
+    不会过一会儿突然冒出旧消息。
+- 四语言各补 2 条译文（总数 249/249）；三份 README 与官网（`docs/index.html` +
+  `docs/i18n.js`）同步说明消息队列；`docs/images/settings-*.png` 重拍（连跑两次 md5 一致）。
+- 测试：`tests/test_ui.py` 新增 4 项（默认勾选 + 设置往返、开启后逐条展示 / 队列顺序 /
+  计时器、关闭后立即替换、关队列或隐藏宠物清空待播队列），全量 386 项；
+  同时给 `test_bridge_say_can_override_bubble_style` 关掉队列以保持它测「立即替换」。
 
 - 宠物窗口的悬停提示只显示**宠物名称**，不再显示宠物说明与操作提示语；
   删掉四语言里已无用的「拖动可以移动，单击会招手」译文（总数 247/247）。

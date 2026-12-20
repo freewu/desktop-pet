@@ -77,7 +77,7 @@ window.SITE_I18N = (function () {
       'f.say.title': '💬 讓別的程式說話',
       'f.say.body':
         '內建本機 HTTP 介面（只監聽 127.0.0.1，可選 access token）：編譯完成、下載結束、\n' +
-        '番茄鐘到點，都能讓寵物頭頂彈出一句話。',
+        '番茄鐘到點，都能讓寵物頭頂彈出一句話；開啟設定頁「互動 → 訊息佇列」後會排隊逐條顯示，不互相覆蓋。',
       'f.action.title': '🎬 也能讓它做動作',
       'f.action.body':
         '<code>/action</code> 支援揮手、跳躍、跑步、等待、思考、失敗、注視，還能 <code>loop</code>\n' +
@@ -104,7 +104,7 @@ window.SITE_I18N = (function () {
       'shot.market': '<strong>市集</strong>：四個寵物站點卡片，點一下開站點',
       'shot.basic': '<strong>基本</strong>：大小（±1 px 微調）、置頂 / 漫遊 / 穿透、開機自啟、更新代理',
       'shot.interaction':
-        '<strong>互動</strong>：本機介面連接埠與 token、氣泡時長 / 底色 / 不透明度、選動作立刻執行並產生 curl',
+        '<strong>互動</strong>：本機介面連接埠與 token、訊息佇列、氣泡時長 / 底色 / 不透明度、選動作立刻執行並產生 curl',
       'shot.info': '<strong>資訊</strong>：版本、專案網址、回報問題、日誌路徑',
       // 下載
       'dl.title': '下載',
@@ -156,7 +156,8 @@ window.SITE_I18N = (function () {
       'api.field.linkColor': '連結列的顏色（也接受 <code>linkColor</code>）；不傳就按氣泡底色自動選深藍 / 淺藍，寫錯回 400',
       'api.say.note':
         '文字、顏色、不透明度都是「只對這一則生效」：下一則不傳就回到設定頁的預設樣式。\n' +
-        '寵物被隱藏時訊息會被丟棄（只寫日誌），不會攢著等你回來一起彈。',
+        '開啟設定頁「互動 → 訊息佇列」後，訊息先排隊逐條顯示；關閉時立即取代目前氣泡。\n' +
+        '寵物被隱藏時訊息會被丟棄（只寫日誌），不會被佇列攢著等你回來一起彈。',
       'api.say.linknote':
         '連結訊息會在正文下面多一行帶底線的連結，點一下用系統瀏覽器開啟（只允許 http / https /\n' +
         'mailto，其餘一律 400 <code>invalid link</code>）。為了讓那一行點得動，這則氣泡會暫時接管\n' +
@@ -331,7 +332,7 @@ window.SITE_I18N = (function () {
       'f.say.title': '💬 Let other programs talk',
       'f.say.body':
         'Built-in local HTTP API (bound to 127.0.0.1 only, optional access token): when a build\n' +
-        'finishes, a download ends or your timer rings, the pet pops up a bubble.',
+        'finishes, a download ends or your timer rings, the pet pops up a bubble; turn on Message queue in Settings → Interaction to show bursts one by one.',
       'f.action.title': '🎬 Make it move, too',
       'f.action.body':
         '<code>/action</code> covers waving, jumping, running, waiting, review, failed and\n' +
@@ -361,7 +362,7 @@ window.SITE_I18N = (function () {
       'shot.market': '<strong>Market</strong>: cards for the four pet sites, click to open',
       'shot.basic': '<strong>General</strong>: size (±1 px), always on top / wander / click-through, launch at login, update proxy',
       'shot.interaction':
-        '<strong>Interaction</strong>: API port and token, bubble duration / colour / opacity, pick an action to play it and get the curl',
+        '<strong>Interaction</strong>: API port and token, message queue, bubble duration / colour / opacity, pick an action to play it and get the curl',
       'shot.info': '<strong>About</strong>: version, project URL, issue tracker, log path',
       'dl.title': 'Download',
       'dl.sub': 'A single portable file — unzip and run (macOS / Linux may ask for permission the first time).',
@@ -411,8 +412,9 @@ window.SITE_I18N = (function () {
       'api.field.linkColor': 'Colour of the link line (also <code>linkColor</code>); defaults to an automatic dark/light blue that matches the bubble background, 400 if malformed',
       'api.say.note':
         'Text, colour and opacity apply to that one bubble only: the next message without them goes\n' +
-        'back to the settings defaults. While the pet is hidden messages are dropped (logged only) —\n' +
-        'they are not queued up for later.',
+        'back to the settings defaults. With Message queue on in Settings → Interaction, messages wait\n' +
+        'in a queue and show one by one; with it off each message replaces the bubble immediately.\n' +
+        'While the pet is hidden messages are dropped (logged only) — they are not queued up for later.',
       'api.say.linknote':
         'A link message adds an underlined line below the text; clicking it opens the system browser (only\n' +
         'http / https / mailto, anything else is a 400 <code>invalid link</code>). So that the line is clickable\n' +
@@ -591,7 +593,8 @@ window.SITE_I18N = (function () {
       'f.say.title': '💬 ほかのプログラムに喋らせる',
       'f.say.body':
         'ローカル HTTP API 内蔵（127.0.0.1 のみ、access token は任意）。ビルド完了、ダウンロード終了、\n' +
-        'ポモドーロの時間切れ——どれもペットの頭上に一言出せます。',
+        'ポモドーロの時間切れ——どれもペットの頭上に一言出せます。設定画面「連携 → メッセージキュー」を\n' +
+        'オンにすると、1 件ずつ順番に表示して上書きしません。',
       'f.action.title': '🎬 動かすこともできる',
       'f.action.body':
         '<code>/action</code> は手を振る・ジャンプ・走る・待つ・レビュー・失敗・見つめるに対応し、\n' +
@@ -618,7 +621,7 @@ window.SITE_I18N = (function () {
       'shot.market': '<strong>マーケット</strong>：4 つのペットサイトのカード、押すとサイトが開く',
       'shot.basic': '<strong>基本</strong>：サイズ（±1 px）、最前面 / 散歩 / マウス透過、ログイン時に自動起動、更新プロキシ',
       'shot.interaction':
-        '<strong>連携</strong>：API のポートと token、吹き出しの表示時間 / 色 / 不透明度、動作を選んで即実行 + curl 生成',
+        '<strong>連携</strong>：API のポートと token、メッセージキュー、吹き出しの表示時間 / 色 / 不透明度、動作を選んで即実行 + curl 生成',
       'shot.info': '<strong>情報</strong>：バージョン、プロジェクト URL、Issue、ログの場所',
       'dl.title': 'ダウンロード',
       'dl.sub': 'インストール不要の単一ファイル。解凍して実行するだけ（macOS / Linux は初回に許可が必要な場合があります）。',
@@ -668,7 +671,8 @@ window.SITE_I18N = (function () {
       'api.field.linkColor': 'リンク行の色（<code>linkColor</code> も可）。省略すると気泡の背景色に合わせて濃紺 / 薄青を自動選択、不正値は 400',
       'api.say.note':
         'テキスト・色・不透明度は「その 1 回だけ」有効です。次のメッセージで指定しなければ設定画面の\n' +
-        '既定値に戻ります。ペットが非表示のときのメッセージは破棄され（ログのみ）、\n' +
+        '既定値に戻ります。設定画面「連携 → メッセージキュー」をオンにするとキューに入り 1 件ずつ表示、\n' +
+        'オフなら即座に今の吹き出しを置き換えます。ペットが非表示のときのメッセージは破棄され（ログのみ）、\n' +
         'あとでまとめて出ることはありません。',
       'api.say.linknote':
         'リンク付きメッセージでは本文の下に下線付きのリンク行が増え、クリックで既定のブラウザが開きます\n' +
@@ -847,7 +851,7 @@ window.SITE_I18N = (function () {
       'f.say.title': '💬 Deja que otros programas hablen',
       'f.say.body':
         'API HTTP local incluida (solo en 127.0.0.1, access token opcional): cuando termina una\n' +
-        'compilación, una descarga o suena el temporizador, la mascota muestra una burbuja.',
+        'compilación, una descarga o suena el temporizador, la mascota muestra una burbuja; activa la cola de mensajes en Ajustes → Interacción para mostrarlos uno a uno.',
       'f.action.title': '🎬 También la haces moverse',
       'f.action.body':
         '<code>/action</code> cubre saludo, salto, carrera, espera, revisión, fallo y mirar alrededor,\n' +
@@ -876,7 +880,7 @@ window.SITE_I18N = (function () {
       'shot.market': '<strong>Mercado</strong>: tarjetas de los cuatro sitios, un clic para abrirlos',
       'shot.basic': '<strong>General</strong>: tamaño (±1 px), siempre encima / pasear / paso del ratón, inicio automático, proxy de actualizaciones',
       'shot.interaction':
-        '<strong>Interacción</strong>: puerto y token de la API, duración / color / opacidad de la burbuja, elige una acción para ejecutarla y obtener el curl',
+        '<strong>Interacción</strong>: puerto y token de la API, cola de mensajes, duración / color / opacidad de la burbuja, elige una acción para ejecutarla y obtener el curl',
       'shot.info': '<strong>Información</strong>: versión, URL del proyecto, incidencias, ruta de los registros',
       'dl.title': 'Descargar',
       'dl.sub': 'Un único archivo portable: descomprime y ejecuta (en macOS / Linux puede pedir permiso la primera vez).',
@@ -926,8 +930,9 @@ window.SITE_I18N = (function () {
       'api.field.linkColor': 'Color de la línea del enlace (también <code>linkColor</code>); por defecto se elige un azul oscuro o claro según el fondo del globo, 400 si es inválido',
       'api.say.note':
         'Texto, color y opacidad valen solo para esa burbuja: el siguiente mensaje sin ellos vuelve a los\n' +
-        'valores de los ajustes. Si la mascota está oculta, los mensajes se descartan (solo se registran),\n' +
-        'no se acumulan para mostrarlos luego.',
+        'valores de los ajustes. Con la cola de mensajes activada en Ajustes → Interacción, los mensajes\n' +
+        'esperan en cola y se muestran uno a uno; desactivada, cada mensaje sustituye al instante la burbuja.\n' +
+        'Si la mascota está oculta, los mensajes se descartan (solo se registran), no se acumulan para luego.',
       'api.say.linknote':
         'Un mensaje con enlace añade una línea subrayada bajo el texto; al pulsarla se abre el navegador del\n' +
         'sistema (solo http / https / mailto, el resto es un 400 <code>invalid link</code>). Para que esa línea se\n' +

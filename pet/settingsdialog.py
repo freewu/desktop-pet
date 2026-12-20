@@ -1162,6 +1162,13 @@ class SettingsDialog(QDialog):
         seconds_row.addStretch(1)
         bubble_layout.addLayout(seconds_row)
 
+        self.message_queue_check = QCheckBox(tr("启用消息队列（逐条显示，不互相覆盖）"))
+        self.message_queue_check.setChecked(self._settings.message_queue)
+        self.message_queue_check.setToolTip(
+            tr("开启后接口收到的消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示")
+        )
+        bubble_layout.addWidget(self.message_queue_check)
+
         style_row = QHBoxLayout()
         style_row.setSpacing(8)
         style_row.addWidget(QLabel(tr("背景色")))
@@ -1854,6 +1861,7 @@ class SettingsDialog(QDialog):
         settings.bubble_seconds = self.bubble_seconds.value()
         settings.bubble_bg = self._bubble_bg()
         settings.bubble_opacity = self.bubble_opacity.value()
+        settings.message_queue = self.message_queue_check.isChecked()
         settings.pet_height = self.size_slider.value()
         settings.always_on_top = self.top_check.isChecked()
         settings.wander = self.wander_check.isChecked()

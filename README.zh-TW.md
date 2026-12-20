@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-382%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-386%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -65,10 +65,11 @@
 - **更新檢查**：啟動時在背景執行緒向 GitHub Releases 查詢新版本（設定頁「基本 → 啟動時自動檢查更新」可關），發現新版本時系統匣彈一則通知；點通知或 **資訊 → 檢查更新…** 會下載目前平台的安裝包、替換程式並重新啟動（原始碼執行時只提供下載頁）。手動檢查會立刻彈出「正在檢查更新…」視窗並在結果回來時原地更新，介面從不等網路。可在**設定頁 → 基本 → 更新代理**裡設定存取 GitHub Release 的 HTTP / HTTPS 代理。
 - **五個分頁的設定頁**：「寵物」（清單 + 即時預覽 + 彩色狀態標籤 + 匯入 / 匯出）、
   「市集」（四個寵物網站卡片）、「基本」（大小、行為、開機自動啟動、更新代理、介面語言）、
-  「互動」（本機介面、對話氣泡、動作執行）、「資訊」（版本、專案網址、日誌路徑）。
+  「互動」（本機介面、訊息佇列、對話氣泡、動作執行）、「資訊」（版本、專案網址、日誌路徑）。
 - **本機介面 + 對話氣泡**：本機程式 POST 一句話（可臨時指定底色 / 不透明度），寵物頭頂
   彈出卡通氣泡；也能 POST 一個動作（揮手 / 跳躍 / 跑步 / 失敗 / 思考…）讓它動起來。
-  只監聽 `127.0.0.1`，可選 access token 驗證。
+  只監聽 `127.0.0.1`，可選 access token 驗證。開啟 **設定頁 → 互動 → 啟用訊息佇列** 後，
+  收到的訊息先排隊逐條顯示，不會互相覆蓋。
 - **五種介面語言**：簡體中文 / 繁體中文 / English / 日本語 / Español，預設跟隨系統，
   設定頁或系統匣選單都能切換，不必重新啟動。
 - **穩健**：單一實例保護、設定自動儲存、沒有資源時用程式化繪製的內建寵物墊底；
@@ -97,7 +98,7 @@
     </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-interaction.png" width="430" alt="設定頁：互動">
-      <br><sub><b>互動</b> — 介面埠與 token、氣泡停留時間 / 底色 / 不透明度、指令下拉選一則現成 curl、選動作立刻執行並產生 curl</sub>
+      <br><sub><b>互動</b> — 介面埠與 token、訊息佇列、氣泡停留時間 / 底色 / 不透明度、指令下拉選一則現成 curl、選動作立刻執行並產生 curl</sub>
     </td>
   </tr>
   <tr>
@@ -156,6 +157,7 @@ Windows 上也能直接雙擊 `run.bat` 或執行 `run.ps1`（走 `pythonw`，�
 | 設定頁 → 基本 → 大小滑桿 | 桌面寵物即時縮放，點「確定」才儲存，取消會回復 |
 | 設定頁 → 基本 → `−` / `+` | 每次微調 1 px，按住可連續調整 |
 | 設定頁 → 互動 → 預覽氣泡 | 立刻在寵物頭頂顯示一則範例氣泡（不改設定、不佔埠） |
+| 設定頁 → 互動 → 訊息佇列 | 開啟後介面訊息先排隊，等上一則氣泡消失再顯示下一則；關閉則直接顯示 |
 | 設定頁 → 互動 → 動作 | 選一個動作（可勾「循環」）點一下立刻生效，旁邊的 curl 範例跟著動作 / 埠 / token 自動產生 |
 | 設定頁 → 互動 → 指令 | 下拉選一則現成指令（說話 / 連結 / 查健康狀態），下面的 curl 只顯示這一則 |
 | 系統匣 → 介面語言 | 立刻切換介面語言並寫入設定，不必開啟設定頁 |
@@ -245,6 +247,9 @@ curl -X POST http://127.0.0.1:8765/action \
 ```
 
 - 只監聽 `127.0.0.1`，外部機器連不上。
+- 開啟 **設定頁 → 互動 → 訊息佇列** 後，`/say` 收到的訊息按到達順序排隊逐條顯示（每則用自己的
+  `seconds` 或設定的停留時間，兩則之間留一小段淡出間隔）；關閉時每則訊息立刻取代目前氣泡。
+  關掉訊息佇列或隱藏寵物會丟棄待顯示的訊息。
 - 可選 token：請求標頭帶 `X-Access-Token: <token>` 或 `Authorization: Bearer <token>`。
 - 請求內容 ≤ 8 KB，文字 ≤ 500 字（超出截斷並附加 `…`）；`opacity` 支援百分比（`60`）
   與小數（`0.6`）；`color` / `opacity` 只對這一則氣泡生效。

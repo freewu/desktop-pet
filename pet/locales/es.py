@@ -255,4 +255,6 @@ MESSAGES: dict[str, str] = {
     '检查更新和下载 GitHub Release 时使用的代理，例如 http://127.0.0.1:7890': 'Proxy que se usa al buscar actualizaciones y descargar versiones de GitHub, p. ej. http://127.0.0.1:7890',
     '代理地址格式不正确，请填写 http://主机:端口（也支持 https://）': 'La dirección del proxy no es válida. Usa http://host:puerto (también se admite https://)',
     '代理地址不合法：{value}': 'Dirección de proxy no válida: {value}',
+    "启用消息队列（逐条显示，不互相覆盖）": "Activar cola de mensajes (mostrar uno a uno, sin sobrescribir)",
+    "开启后接口收到的消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示": "Si está activado, los mensajes de la API local se ponen en cola y se muestran cuando desaparece el globo anterior; si está desactivado, se muestran al instante",
 }

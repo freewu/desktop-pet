@@ -111,7 +111,7 @@
     <article class="card">
       <h3 data-i18n="f.say.title">💬 让别的程序说话</h3>
       <p data-i18n="f.say.body">内置本地 HTTP 接口（只监听 127.0.0.1，可选 access token）：编译完成、下载结束、
-      番茄钟到点，都能让宠物头顶弹出一句话。</p>
+      番茄钟到点，都能让宠物头顶弹出一句话；开启设置页「交互 → 消息队列」后还会排队逐条展示，不互相覆盖。</p>
     </article>
     <article class="card">
       <h3 data-i18n="f.action.title">🎬 也能让它做动作</h3>
@@ -156,7 +156,7 @@
     </figure>
     <figure>
       <a href="images/settings-interaction.png" data-zoom><img src="images/settings-interaction.png" alt="设置页：交互" loading="lazy"></a>
-      <figcaption data-i18n-html="shot.interaction"><strong>交互</strong>：本地接口端口与 token、气泡时长 / 底色 / 不透明度、选动作立刻执行并生成 curl</figcaption>
+      <figcaption data-i18n-html="shot.interaction"><strong>交互</strong>：本地接口端口与 token、消息队列、气泡时长 / 底色 / 不透明度、选动作立刻执行并生成 curl</figcaption>
     </figure>
     <figure>
       <a href="images/settings-info.png" data-zoom><img src="images/settings-info.png" alt="设置页：信息" loading="lazy"></a>
@@ -267,7 +267,8 @@ curl -X POST http://127.0.0.1:8765/say -H "X-Access-Token: &lt;token&gt;" -d "�
   </table>
   <p class="sub" data-i18n="api.say.note">
     文本、颜色、不透明度都是「只对这一条生效」：下一条不传就回到设置页的默认样式。
-    宠物被隐藏时消息会被丢弃（只写日志），不会攒着等你回来一起弹。
+    开启设置页「交互 → 消息队列」后，消息先排队逐条展示；关闭时立即替换当前气泡。
+    宠物被隐藏时消息会被丢弃（只写日志），不会被队列攒着等你回来一起弹。
   </p>
   <p class="sub" data-i18n="api.say.linknote">
     链接消息在正文下面多一行带下划线的链接，点一下用系统浏览器打开（只允许 http / https /

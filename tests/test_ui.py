@@ -665,6 +665,86 @@ def test_interaction_settings_roundtrip(controller):
     assert settings.bubble_seconds == 9
 
 
+def test_message_queue_setting_roundtrip(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+
+    assert dialog.message_queue_check.isChecked() is True
+    dialog.message_queue_check.setChecked(False)
+    assert dialog.result_settings().message_queue is False
+
+    settings = AppSettings.load()
+    assert settings.message_queue is True
+    settings.message_queue = False
+    settings.save()
+    assert AppSettings.load().message_queue is False
+
+
+def test_message_queue_shows_messages_one_by_one(controller):
+    from pet.app import QUEUE_GAP_MS
+
+    controller.settings.message_queue = True
+    controller._on_bridge_message("第一条", 2)
+    assert controller.bubble.isVisible()
+    assert controller.bubble.text == "第一条"
+    assert controller._queue_busy is True
+    assert controller._queue_timer.isActive()
+    assert controller._queue_timer.interval() == 2000 + QUEUE_GAP_MS
+
+    controller._on_bridge_message("第二条", 2)
+    controller._on_bridge_message("第三条", 2)
+    # 当前这条没结束前，后面的先排队，不覆盖
+    assert controller.bubble.text == "第一条"
+    assert len(controller._message_queue) == 2
+
+    controller._queue_timer.stop()
+    controller._on_queue_timer()
+    assert controller.bubble.text == "第二条"
+    assert len(controller._message_queue) == 1
+
+    controller._queue_timer.stop()
+    controller._on_queue_timer()
+    assert controller.bubble.text == "第三条"
+    assert len(controller._message_queue) == 0
+
+    controller._queue_timer.stop()
+    controller._on_queue_timer()
+    assert controller._queue_busy is False
+
+
+def test_message_queue_disabled_shows_immediately(controller):
+    controller.settings.message_queue = False
+    controller._on_bridge_message("第一条", 2)
+    controller._on_bridge_message("第二条", 2)
+    assert controller.bubble.text == "第二条"
+    assert len(controller._message_queue) == 0
+    assert controller._queue_busy is False
+
+
+def test_message_queue_cleared_when_disabled_or_hidden(controller):
+    controller.settings.message_queue = True
+    controller._on_bridge_message("第一条", 2)
+    controller._on_bridge_message("第二条", 2)
+    assert len(controller._message_queue) == 1
+
+    # 设置页关掉消息队列：待播的旧消息丢掉，不会过一会儿突然冒出来
+    new_settings = controller.settings.copy()
+    new_settings.message_queue = False
+    controller.apply_settings(new_settings)
+    assert len(controller._message_queue) == 0
+    assert controller._queue_busy is False
+    assert not controller._queue_timer.isActive()
+
+    # 宠物隐藏时队列也清空
+    controller.settings.message_queue = True
+    controller._on_bridge_message("第三条", 2)
+    controller._on_bridge_message("第四条", 2)
+    controller._on_window_hidden()
+    assert len(controller._message_queue) == 0
+    assert controller._queue_busy is False
+    assert not controller._queue_timer.isActive()
+
+
 def test_preview_button_shows_bubble(controller):
     controller.open_settings()
     dialog = controller._dialog
@@ -929,6 +1009,8 @@ def test_bridge_say_can_override_bubble_style(controller, qapp):
 
     port = _free_port()
     _bridge_on(controller, port)
+    # 这里测的是「下一条直接显示并回到默认样式」，所以关掉消息队列
+    controller.settings.message_queue = False
     try:
         controller.window.show()
         _pump(qapp, 0.1)
