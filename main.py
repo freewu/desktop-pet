@@ -10,9 +10,14 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from pet.console import hide_private_console  # noqa: E402
+
+# 尽早隐藏自启动带出的控制台（uv venv 的 pythonw.exe 仍是控制台子系统）
+hide_private_console()
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from pet import APP_NAME, __version__  # noqa: E402
 from pet.app import PetApplication  # noqa: E402

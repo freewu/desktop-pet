@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-391%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-397%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -317,6 +317,7 @@ pet/
   updater.py            GitHub Release 查询、下载、解压暂存、替换脚本
   updatedialog.py       更新对话框（进度、发行说明、一键安装）
   logs.py               按天日志、异常钩子与 Qt 消息处理
+  console.py            Windows 控制台辅助：隐藏自启动带出的终端窗口
   i18n.py               tr() / 语言检测与切换
   theme.py              深色菜单样式、自绘彩色图标、宠物 idle 首帧菜单图标
   locales/              zh_TW / en / ja / es 译文（简体中文即原文）
@@ -374,7 +375,7 @@ HEAD 的提交标题逐条列出来，再加上各平台的下载安装说明，
 
 - **看不到宠物**：先确认 `~/.codex/pets/<名字>/` 里有精灵图，或在设置页点「导入…」。
 - **导入 / 切换失败想知道原因**：看 `logs/<yyyy-mm-dd>.log`，里面有完整堆栈。
-- **开机自启没生效**：仅 Windows 实现（写 `HKCU\...\Run`），其他平台返回 `False`、复选框置灰。
+- **开机自启没生效**：仅 Windows 实现（写 `HKCU\...\Run`），其他平台返回 `False`、复选框置灰；虚拟环境（如 uv）启动时可能带出的终端窗口会在启动后自动隐藏。
 - **Linux 上不显示**：需要图形环境（`DISPLAY` / `WAYLAND_DISPLAY`），`just doctor` 会提示缺什么。
 - **开了鼠标穿透点不到宠物**：从托盘菜单或设置页取消勾选。
 - **接口端口被占用**：在设置页换一个端口（点「确定」后自动重启接口）；错误也会写日志，

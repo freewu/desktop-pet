@@ -38,6 +38,7 @@ pet/
   resources.py          静态资源定位（_MEIPASS / 仓库根目录）与 app_icon()
   petzip.py             宠物包 .zip 打包 / 解包（路径穿越防护、大小与文件数上限）
   logs.py               本地日志 logs/<yyyy-mm-dd>.log + 全局异常钩子 / Qt 消息
+  console.py            Windows 控制台窗口辅助：隐藏自启动带出的终端窗口
   importers/            链接导入插件（按域名匹配，一个站点一个模块）
     base.py             插件基类 PetSource、RemotePet、下载 / 校验 / 写盘
     petscodex.py        petscodex.com 插件（详情页 HTML + 固定图集接口）
@@ -127,6 +128,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   只显示名字，不再拼 `description` 与「拖动可以移动，单击会招手」提示语；
   切语言时同样只重设名字（宠物名是用户数据，不翻译）。
 - **开机自启**：仅 Windows（注册表 `HKCU\...\Run`），其他平台 `set_autostart` 返回 False。
+  uv 等 venv 里的 `pythonw.exe` 仍是控制台子系统（PE subsystem=3），从 Run 项启动会带出终端
+  窗口、关掉它宠物也退出；`pet/console.py` 在 `main.py` 导入 PySide6 之前调
+  `hide_private_console()`：`GetConsoleProcessList` 里的进程全是 python/pythonw/DesktopPet
+  时才 `ShowWindow(SW_HIDE)` 隐藏窗口；带 cmd/pwsh/bash 之类用户终端则不动。
 - **无托盘环境**：关闭宠物窗口即退出程序（否则用户无法结束进程）。
 - **链接导入（插件式）**（`pet/importers/`）：`SOURCES` 是插件注册表，按**域名**挑插件
   （`find_source()`），`can_import()` 再加一层 slug 校验；设置页只用这两个函数，
@@ -660,6 +665,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发版（隐藏开机自启带出的终端窗口）
+
+- 修 Windows 开机自启弹出终端窗口（关掉窗口宠物也跟着退出）：uv 等 venv 里的
+  `pythonw.exe` 仍是控制台子系统，Run 项启动时会创建控制台。新增 `pet/console.py`，
+  启动时若控制台进程列表只有本程序自己的进程（python / pythonw / DesktopPet），
+  就用 `ShowWindow(SW_HIDE)` 隐藏窗口；用户在 cmd / pwsh / bash 里手动运行则不受影响。
+- 测试：`tests/test_console.py` 新增 6 项，全量 397 项。
 
 ### 0.9.4（移动时的角度：倾斜 + 斜向散步）
 

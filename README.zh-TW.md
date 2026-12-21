@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-391%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-397%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -318,6 +318,7 @@ pet/
   updater.py            GitHub Release 查詢、下載、解壓暫存、替換指令碼
   updatedialog.py       更新對話框（進度、發行說明、一鍵安裝）
   logs.py               按日誌檔、例外鉤子與 Qt 訊息處理
+  console.py            Windows 控制台輔助：隱藏開機啟動帶出的終端機視窗
   i18n.py               tr() / 語言偵測與切換
   theme.py              深色選單樣式、自繪彩色圖示、寵物 idle 首幀選單圖示
   locales/              zh_TW / en / ja / es 譯文（簡體中文即原文）
@@ -376,7 +377,7 @@ HEAD 的提交標題逐條列出，再加上各平台的下載安裝說明，CI 
 - **看不到寵物**：先確認 `~/.codex/pets/<名稱>/` 裡有精靈圖，或在設定頁點「匯入…」。
 - **匯入 / 切換失敗想知道原因**：看 `logs/<yyyy-mm-dd>.log`，裡面有完整堆疊。
 - **開機自動啟動沒生效**：只有 Windows 實作（寫 `HKCU\...\Run`），其他平台回傳 `False`、
-  核取方塊變灰。
+  核取方塊變灰；虛擬環境（如 uv）啟動時可能帶出的終端機視窗會在啟動後自動隱藏。
 - **Linux 上不顯示**：需要圖形環境（`DISPLAY` / `WAYLAND_DISPLAY`），`just doctor` 會提示缺什麼。
 - **開了滑鼠穿透點不到寵物**：從系統匣選單或設定頁取消勾選。
 - **介面埠被佔用**：在設定頁換一個埠（點「確定」後自動重啟介面）；錯誤也會寫日誌，

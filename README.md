@@ -12,7 +12,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-391%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-397%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -309,6 +309,7 @@ pet/
   updater.py            GitHub release lookup, download, zip staging, self-replace scripts
   updatedialog.py       update dialog (progress, notes, one-click install)
   logs.py               daily log files, exception hooks, Qt message handler
+  console.py            Windows console helper: hides the terminal from launch-at-login
   i18n.py               tr(), language detection and switching
   theme.py              dark menu style, hand-drawn coloured icons, pet idle-frame icons
   locales/              zh_TW / en / ja / es message tables (Simplified Chinese is the source)
@@ -369,7 +370,8 @@ commits since the previous tag plus per-platform install notes, and CI attaches 
 - **An import or switch failed and I want the reason** — check `logs/<yyyy-mm-dd>.log`; the full
   stack trace is there.
 - **Launch at login does nothing** — Windows only (writes `HKCU\...\Run`); other platforms return
-  `False` and the checkbox is disabled.
+  `False` and the checkbox is disabled. A console window that may appear when starting from a
+  virtualenv (e.g. uv) is hidden automatically right after launch.
 - **Nothing appears on Linux** — a graphical session is required (`DISPLAY` / `WAYLAND_DISPLAY`);
   `just doctor` tells you what is missing.
 - **I enabled click-through and cannot click the pet** — turn it off from the tray menu or the
