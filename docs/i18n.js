@@ -65,7 +65,7 @@ window.SITE_I18N = (function () {
       'f.desktop.title': '🖱 貼著桌面待著',
       'f.desktop.body':
         '無邊框透明視窗、置頂、滑鼠穿透；左鍵拖動、單擊揮手、雙擊蹦一下、滾輪縮放，\n' +
-        '還能自己在地上來回散步，位置隨時記住。',
+        '還能自己斜著散步——走動時身體朝前傾斜、一搖一擺，拖曳時按橫向速度傾斜，位置隨時記住。',
       'f.tray.title': '🧺 托盤與設定頁',
       'f.tray.body':
         '托盤單擊顯示 / 隱藏，右鍵切換寵物、開啟設定、重設位置、結束。設定頁五個頁籤：\n' +
@@ -317,8 +317,9 @@ window.SITE_I18N = (function () {
       'f.desktop.title': '🖱 Lives on your desktop',
       'f.desktop.body':
         'Frameless transparent window, always on top, click-through; drag to move, click to wave,\n' +
-        'double-click to hop, scroll to resize. It can also wander back and forth on its own, and\n' +
-        'always remembers where it was.',
+        'double-click to hop, scroll to resize. It also wanders on its own along angled paths,\n' +
+        'leaning into the direction it walks and tilting with the mouse while dragged, and always\n' +
+        'remembers where it was.',
       'f.tray.title': '🧺 Tray icon and settings',
       'f.tray.body':
         'Click the tray icon to show / hide; right-click to switch pets, open settings, reset the\n' +
@@ -579,8 +580,8 @@ window.SITE_I18N = (function () {
       'f.desktop.title': '🖱 デスクトップに居つく',
       'f.desktop.body':
         '枠なし透明ウィンドウ、最前面、マウス透過。ドラッグで移動、クリックで手を振る、\n' +
-        'ダブルクリックで跳ねる、ホイールで拡大縮小。ひとりで行ったり来たり散歩し、\n' +
-        '場所はいつでも覚えています。',
+        'ダブルクリックで跳ねる、ホイールで拡大縮小。斜めにもひとりで散歩し、歩くときは\n' +
+        '進行方向へ傾いて揺れ、ドラッグ中は横方向の速さに合わせて傾きます。場所はいつでも覚えています。',
       'f.tray.title': '🧺 トレイと設定画面',
       'f.tray.body':
         'トレイをクリックで表示 / 非表示、右クリックでペット切り替え・設定・位置リセット・終了。\n' +
@@ -837,7 +838,8 @@ window.SITE_I18N = (function () {
       'f.desktop.body':
         'Ventana sin bordes y transparente, siempre encima, paso del ratón; arrastra para moverla,\n' +
         'clic para que salude, doble clic para que salte, rueda para cambiar el tamaño. También pasea\n' +
-        'sola de un lado a otro y siempre recuerda dónde estaba.',
+        'sola en diagonal, inclinándose hacia donde camina y con el ratón al arrastrarla, y recuerda\n' +
+        'dónde estaba.',
       'f.tray.title': '🧺 Bandeja y ajustes',
       'f.tray.body':
         'Clic en la bandeja para mostrar u ocultar; clic derecho para cambiar de mascota, abrir los\n' +

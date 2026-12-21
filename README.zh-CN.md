@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-386%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-391%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -58,7 +58,7 @@
   大小与文件数上限，并且兼容「外面套了一层文件夹」的压缩包。
 - **导入去重**：按精灵图内容指纹（sha256）判断「是不是同一只宠物」——内容一样直接复用
   已有那只，同 id 有新内容则原地升级，重复导入永远只会有一份。
-- **桌宠窗口**：无边框透明、置顶、鼠标穿透、自由拖拽、空闲漫游、单击 / 双击反应、滚轮缩放。
+- **桌宠窗口**：无边框透明、置顶、鼠标穿透、自由拖拽、空闲漫游（斜向散步 + 移动时倾斜身体）、单击 / 双击反应、滚轮缩放。
 - **托盘菜单**：显示 / 隐藏、切换宠物、设置、重置位置、界面语言、退出；
   每项都有彩色图标，切换列表里的每只宠物用自己的 idle 首帧当预览（当前那只带对勾）；
   悬停提示与菜单最底部都显示当前版本号。

@@ -1633,3 +1633,166 @@ def test_pet_menus_load_sprite_icons_when_opened(controller):
     submenu.aboutToShow.emit()
     assert _icon_bytes(item.icon()) == expected
     menu.close()
+
+
+def test_walk_goes_diagonal_and_tilts(qapp):
+    """散步不是纯水平平移：能斜着走，身体朝前进方向倾斜并轻微摇摆。"""
+    from pet.petwindow import WALK_TILT, WALK_TILT_WOBBLE
+
+    window = PetWindow(120)
+    window.set_package(BuiltinPackage(builtin_meta()))
+    window.show()
+    area = window.screen().availableGeometry()
+    start_x = area.center().x()
+    start_y = area.center().y()
+    window.move(start_x, start_y)
+    qapp.processEvents()
+
+    window._walk_direction = 1
+    window._walk_angle = 20.0
+    window._walk_remaining = 400
+    window._walk_accum_x = 0.0
+    window._walk_accum_y = 0.0
+    window._walk_phase = 0.0
+    window.play("running-right", loop=True)
+
+    tilts = []
+    for _ in range(20):
+        window._walk_step()
+        tilts.append(window.tilt)
+    # 斜着走：横向与纵向都有位移
+    assert window.x() > start_x
+    assert window.y() > start_y
+    # 一直朝前进方向倾斜（不翻到反方向），并且有左右摇摆
+    assert all(0 < t <= WALK_TILT + WALK_TILT_WOBBLE + 1e-6 for t in tilts)
+    assert max(tilts) - min(tilts) > 1.0
+
+    window._stop_walk()
+    assert window.tilt == 0.0
+    assert window.state == DEFAULT_STATE
+    window.deleteLater()
+
+
+def test_start_walk_picks_angle_and_leans_into_direction(qapp):
+    """_start_walk 会随机一个斜向角度，倾斜方向跟着前进方向走。"""
+    from pet.petwindow import WALK_MAX_ANGLE, WALK_TILT
+
+    window = PetWindow(120)
+    window.set_package(BuiltinPackage(builtin_meta()))
+    window.show()
+    area = window.screen().availableGeometry()
+    window.move(area.center().x(), area.center().y())
+    qapp.processEvents()
+
+    window._start_walk()
+    assert abs(window._walk_angle) <= WALK_MAX_ANGLE
+    assert window.tilt == pytest.approx(window._walk_direction * WALK_TILT)
+    assert (window.tilt > 0) == (window._walk_direction > 0)
+    window._stop_walk()
+    window.deleteLater()
+
+
+def test_walk_stops_at_vertical_edge(qapp):
+    """斜向散步撞到屏幕上下边缘也要停下来并回正。"""
+    window = PetWindow(120)
+    window.set_package(BuiltinPackage(builtin_meta()))
+    window.show()
+    area = window.screen().availableGeometry()
+    window.move(area.center().x(), area.bottom() - window.height() - 1)
+    qapp.processEvents()
+
+    window._walk_direction = 1
+    window._walk_angle = 20.0
+    window._walk_remaining = 400
+    window._walk_accum_x = 0.0
+    window._walk_accum_y = 0.0
+    window._walk_phase = 0.0
+    window.play("running-right", loop=True)
+    window._set_tilt(6.0)
+    for _ in range(50):
+        window._walk_step()
+        if window.tilt == 0.0:
+            break
+    assert window.tilt == 0.0
+    assert window.state == DEFAULT_STATE
+    window.deleteLater()
+
+
+def test_drag_tilts_with_horizontal_speed_and_resets(qapp):
+    """拖拽时按横向速度倾斜（有上限），松手回正。"""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from pet.petwindow import DRAG_TILT, DRAG_TILT_PER_PX
+
+    window = PetWindow(120)
+    window.set_package(BuiltinPackage(builtin_meta()))
+    window.show()
+    window.move(200, 200)
+    qapp.processEvents()
+
+    def send(kind, local, global_pos, button, buttons):
+        event = QMouseEvent(
+            kind,
+            QPointF(local[0], local[1]),
+            QPointF(global_pos[0], global_pos[1]),
+            button,
+            buttons,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        if kind == QEvent.Type.MouseButtonPress:
+            window.mousePressEvent(event)
+        elif kind == QEvent.Type.MouseMove:
+            window.mouseMoveEvent(event)
+        else:
+            window.mouseReleaseEvent(event)
+
+    start = window.frameGeometry().topLeft()
+    origin = (start.x() + 20, start.y() + 20)
+    send(QEvent.Type.MouseButtonPress, (20, 20), origin, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+    # 向右快速拖 6 px → 按比例倾斜（小于 6 px 的抖动不算拖拽）
+    send(
+        QEvent.Type.MouseMove,
+        (26, 20),
+        (origin[0] + 6, origin[1]),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+    )
+    assert window.tilt == pytest.approx(6 * DRAG_TILT_PER_PX)
+    # 再猛地甩一大段 → 角度被钳在 DRAG_TILT
+    send(
+        QEvent.Type.MouseMove,
+        (200, 20),
+        (origin[0] + 180, origin[1]),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+    )
+    assert window.tilt == pytest.approx(DRAG_TILT)
+    send(
+        QEvent.Type.MouseButtonRelease,
+        (200, 20),
+        (origin[0] + 180, origin[1]),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.NoButton,
+    )
+    assert window.tilt == 0.0
+    window.deleteLater()
+
+
+def test_tilt_rotates_rendered_frame(qapp):
+    """倾斜角度真的画进了画面里：旋转后截的图像和正立时不同。"""
+    window = PetWindow(160)
+    window.set_package(BuiltinPackage(builtin_meta()))
+    window.show()
+    qapp.processEvents()
+    upright = window.grab().toImage()
+    window._set_tilt(8.0)
+    qapp.processEvents()
+    tilted = window.grab().toImage()
+    assert window.tilt == pytest.approx(8.0)
+    assert upright != tilted
+    # 角度归零后回到正立的画面
+    window._set_tilt(0.0)
+    qapp.processEvents()
+    assert window.grab().toImage() == upright
+    window.deleteLater()

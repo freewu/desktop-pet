@@ -108,6 +108,21 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   「临时文件 + 替换」，坏文件自动回退默认值。
 - **找不到宠物时**：回退到第一只可用宠物；一只都没有才用内置宠物 `__builtin__`。
 - **v1 / v2 图集**：按 `rows >= 11` 或文件名含 `v2` 判定为 v2，v2 多两行注视动画。
+- **移动有角度（倾斜 + 斜向散步）**（`pet/petwindow.py`）：
+  - 窗口绘制不再是纯平移：`PetWindow._tilt`（只读属性 `tilt`，单位度，0 = 正立，
+    正 = 顺时针 / 向右倾）在 `paintEvent` 里以**底边中心（脚底）**为轴心 `rotate()`
+    旋转精灵图，倾斜时宠物不会「离地」；窗口矩形不变（内置宠物 12° 内实测不掉像素）。
+  - 散步：`_start_walk()` 除了选左右方向，还会随机一个相对水平线的偏角
+    `_walk_angle ∈ ±WALK_MAX_ANGLE(20°)`，`_walk_step()` 按 `cos/sin` 拆成
+    `dx/dy`（浮点余量存在 `_walk_accum_x/_walk_accum_y`，攒够 1 px 再 `move()`），
+    所以能斜着走、撞到屏幕上下边缘也会停；走路时 `_tilt = direction * WALK_TILT(6°)
+    + WALK_TILT_WOBBLE(3°) * sin(phase)`（朝前进方向倾 + 一摇一摆）。
+  - 拖拽：`mouseMoveEvent` 按鼠标横向位移 `dx * DRAG_TILT_PER_PX(1.5)` 倾斜，
+    角度钳在 ±`DRAG_TILT(12°)`；开始拖拽会 `_stop_walk()`，松手 `_set_tilt(0)` 回正。
+  - `_set_tilt()` 统一钳制并只在角度真的变了时 `update()`；切宠物 / 停散步 / 松手都回 0。
+    角度常量（`WALK_TILT` / `WALK_MAX_ANGLE` / `DRAG_TILT` …）都在模块顶部，
+    测试直接 import 断言，别在测试里写死数字。
+
 - **宠物上的悬停提示（tooltip）= 宠物名称**（`PetWindow.set_package()` / `retranslate()` 里 `setToolTip(package.meta.name)`）：
   只显示名字，不再拼 `description` 与「拖动可以移动，单击会招手」提示语；
   切语言时同样只重设名字（宠物名是用户数据，不翻译）。
@@ -645,6 +660,20 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布（移动时的角度：倾斜 + 斜向散步）
+
+- 宠物移动时不再只有水平平移：
+  - **斜向散步**：`_start_walk()` 随机一个相对水平线 ±20° 的偏角，`_walk_step()` 按
+    角度拆成 `dx/dy`（浮点余量攒够 1 px 才 `move()`），宠物能斜着走；撞到屏幕左右
+    或上下边缘都会停下回待机。
+  - **移动时倾斜**：`paintEvent` 以脚底（底边中心）为轴心旋转精灵图。散步时身体朝
+    前进方向倾 6° 并左右摇摆 ±3°；拖拽时按鼠标横向速度倾斜（每 px 1.5°、上限 ±12°），
+    松手回正；开始拖拽会先停掉散步。`PetWindow.tilt` 只读属性暴露当前角度。
+- 三份 README 的「桌宠窗口 / Desktop window」特性行与官网 `f.desktop.body`
+  （`docs/index.html` + `docs/i18n.js` 四语言）同步说明；测试徽章同步到 391。
+- 测试：`tests/test_ui.py` 新增 6 项（斜向散步 + 倾斜 / `_start_walk` 角度与倾斜方向 /
+  撞上下边缘停下 / 拖拽倾斜与上限、松手回正 / 倾斜真的画进画面），全量 391 项。
 
 ### 0.9.3（消息队列 + 悬停提示只显示名称 + 更新代理）
 

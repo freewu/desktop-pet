@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-386%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-391%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -58,7 +58,7 @@
   大小與檔案數上限，並且相容「外面多包一層資料夾」的壓縮檔。
 - **匯入去重**：用精靈圖內容指紋（sha256）判斷「是不是同一隻寵物」——內容一樣直接沿用
   現有那隻，同 id 有新內容則原地升級，重複匯入永遠只會有一份。
-- **桌寵視窗**：無邊框透明、置頂、滑鼠穿透、自由拖曳、閒置散步、單擊 / 雙擊反應、滾輪縮放。
+- **桌寵視窗**：無邊框透明、置頂、滑鼠穿透、自由拖曳、閒置散步（斜向散步 + 移動時傾斜身體）、單擊 / 雙擊反應、滾輪縮放。
 - **系統匣選單**：顯示 / 隱藏、切換寵物、設定、重設位置、介面語言、離開；
   每項都有彩色圖示，切換清單裡的每隻寵物用自己的 idle 首幀當預覽（目前那隻帶勾）；
   懸停提示與選單最底部都顯示目前版本號。

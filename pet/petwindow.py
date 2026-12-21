@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
@@ -21,6 +22,17 @@ from .logs import get_logger
 from .package import PetPackage
 
 logger = get_logger("petwindow")
+
+# 移动时的倾斜角度（度）：散步时身体朝前进方向倾斜 + 轻微左右摇摆，
+# 拖拽时按鼠标横向速度倾斜（像被拎着甩起来）。正角度 = 顺时针 = 向右倾。
+WALK_TILT = 6.0
+WALK_TILT_WOBBLE = 3.0
+WALK_WOBBLE_STEP = 0.25
+DRAG_TILT = 12.0
+DRAG_TILT_PER_PX = 1.5
+# 散步方向相对水平线的最大偏角（度）：允许斜着走，不只是水平左右平移。
+WALK_MAX_ANGLE = 20.0
+WALK_SPEED = 2
 
 
 class PetWindow(QWidget):
@@ -75,6 +87,15 @@ class PetWindow(QWidget):
         self._walk_timer.timeout.connect(self._walk_step)
         self._walk_direction = 1
         self._walk_remaining = 0
+        # 散步方向（度，相对水平线；0 = 纯水平），正 = 向下（屏幕 y 增大）
+        self._walk_angle = 0.0
+        # 像素级余量：斜向走一步的 dx / dy 往往不是整数，攒够 1 px 再动
+        self._walk_accum_x = 0.0
+        self._walk_accum_y = 0.0
+        self._walk_phase = 0.0
+        # 当前绘制角度（度）：散步 / 拖拽时非 0，静止时回到 0
+        self._tilt = 0.0
+        self._drag_last_x: int | None = None
 
         self._drag_offset: QPoint | None = None
         self._dragging = False
@@ -92,6 +113,11 @@ class PetWindow(QWidget):
     def state(self) -> str:
         return self._state
 
+    @property
+    def tilt(self) -> float:
+        """当前绘制角度（度）：0 = 正立，正 = 向右（顺时针）倾。"""
+        return self._tilt
+
     def pixmap_valid(self) -> bool:
         """当前帧是否真的画出来了（用于避免“宠物消失”这类问题）。"""
         return self._pixmap is not None and not self._pixmap.isNull()
@@ -103,6 +129,7 @@ class PetWindow(QWidget):
             return False
         self._package = package
         self._pixmap = None
+        self._set_tilt(0.0)
         self.setToolTip(package.meta.name)
         self.play(DEFAULT_STATE, loop=True)
         self._schedule_ambient()
@@ -323,6 +350,12 @@ class PetWindow(QWidget):
         else:
             self._walk_direction = random.choice((-1, 1))
         self._walk_remaining = random.randint(60, min(320, max(left_space, right_space)))
+        # 散步带一个角度：在水平方向上下偏一点，走成斜线（不只是水平左右移动）
+        self._walk_angle = random.uniform(-WALK_MAX_ANGLE, WALK_MAX_ANGLE)
+        self._walk_accum_x = 0.0
+        self._walk_accum_y = 0.0
+        self._walk_phase = 0.0
+        self._set_tilt(self._walk_direction * WALK_TILT)
         state = "running-right" if self._walk_direction > 0 else "running-left"
         if not self._package.has_state(state):
             state = "running" if self._package.has_state("running") else DEFAULT_STATE
@@ -338,21 +371,53 @@ class PetWindow(QWidget):
             self._stop_walk()
             return
         area = screen.availableGeometry()
-        step = 2 * self._walk_direction
-        new_x = self.x() + step
-        if new_x <= area.left() or new_x + self.width() >= area.right():
+        angle = math.radians(self._walk_angle)
+        self._walk_accum_x += WALK_SPEED * self._walk_direction * math.cos(angle)
+        self._walk_accum_y += WALK_SPEED * math.sin(angle)
+        dx = int(self._walk_accum_x)
+        dy = int(self._walk_accum_y)
+        self._walk_accum_x -= dx
+        self._walk_accum_y -= dy
+        new_x = self.x() + dx
+        new_y = self.y() + dy
+        if (
+            new_x <= area.left()
+            or new_x + self.width() >= area.right()
+            or new_y <= area.top()
+            or new_y + self.height() >= area.bottom()
+        ):
             self._stop_walk()
             return
-        self.move(new_x, self.y())
-        self._walk_remaining -= abs(step)
+        if dx or dy:
+            self.move(new_x, new_y)
+        self._walk_remaining -= abs(dx) + abs(dy)
+        # 走路时朝前进方向倾 + 轻微左右摇摆，看起来像一摇一摆地走
+        self._walk_phase += WALK_WOBBLE_STEP
+        self._set_tilt(
+            self._walk_direction * WALK_TILT
+            + WALK_TILT_WOBBLE * math.sin(self._walk_phase)
+        )
 
     def _stop_walk(self) -> None:
         if self._walk_timer.isActive():
             self._walk_timer.stop()
+        self._walk_angle = 0.0
+        self._walk_accum_x = 0.0
+        self._walk_accum_y = 0.0
+        self._walk_phase = 0.0
+        self._set_tilt(0.0)
         if self._state in ("running-left", "running-right"):
             self.play(DEFAULT_STATE, loop=True)
         self.positionChanged.emit()
         self._schedule_ambient()
+
+    def _set_tilt(self, degrees: float) -> None:
+        """设置绘制角度；只在角度真的变了时重绘。"""
+        degrees = max(-DRAG_TILT, min(DRAG_TILT, float(degrees)))
+        if abs(degrees - self._tilt) < 0.01:
+            return
+        self._tilt = degrees
+        self.update()
 
     def moveEvent(self, event) -> None:  # noqa: N802 - Qt 命名
         super().moveEvent(event)
@@ -365,6 +430,11 @@ class PetWindow(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        if abs(self._tilt) >= 0.01:
+            # 以底边中心（脚底）为轴心旋转，倾斜时宠物不会「离地」
+            painter.translate(self.width() / 2, self.height())
+            painter.rotate(self._tilt)
+            painter.translate(-self.width() / 2, -self.height())
         painter.drawPixmap(self.rect(), self._pixmap)
 
     # -- 鼠标交互 -----------------------------------------------------
@@ -372,6 +442,7 @@ class PetWindow(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             self._press_pos = event.globalPosition().toPoint()
             self._drag_offset = self._press_pos - self.frameGeometry().topLeft()
+            self._drag_last_x = self._press_pos.x()
             self._dragging = False
             event.accept()
             return
@@ -390,8 +461,13 @@ class PetWindow(QWidget):
                 return
             self._dragging = True
             self._ambient_timer.stop()
+            self._stop_walk()
             if self._package and self._package.has_state("waiting"):
                 self.play("waiting", loop=True)
+        # 拖拽时按鼠标横向速度倾斜（被拎着甩起来的感觉），松手回正
+        last_x = self._drag_last_x if self._drag_last_x is not None else current.x()
+        self._drag_last_x = current.x()
+        self._set_tilt((current.x() - last_x) * DRAG_TILT_PER_PX)
         self.move(current - self._drag_offset)
         event.accept()
 
@@ -401,7 +477,9 @@ class PetWindow(QWidget):
             return
         was_dragging = self._dragging
         self._drag_offset = None
+        self._drag_last_x = None
         self._dragging = False
+        self._set_tilt(0.0)
         self.ensure_on_screen()
         self.positionChanged.emit()
         if was_dragging:

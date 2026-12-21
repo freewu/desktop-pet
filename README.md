@@ -12,7 +12,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-386%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-391%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -52,7 +52,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 - **Import from a link (pluggable)** — paste a pet-page URL and the sprite sheet plus `pet.json` are downloaded for you. Supports `petscodex.com`, `codex-pets.net`, `codexpets.org` and `petdex.dev`; adding a site is one small plugin, no UI changes.
 - **Import / export `.zip`** — pack a pet into a single `.zip` to hand to a friend, and unpack one safely (path-traversal checks, size and file-count limits, tolerant of a wrapping folder).
 - **De-duplicated imports** — pets are compared by a sha256 fingerprint of the sprite sheet, so importing the same pet twice never leaves a second copy: identical content reuses the existing entry, same id with new content upgrades it in place.
-- **Desktop window** — frameless, transparent, always-on-top, click-through, free dragging, idle wandering, click / double-click reactions and scroll-wheel resizing.
+- **Desktop window** — frameless, transparent, always-on-top, click-through, free dragging, idle wandering (walks at an angle and tilts its body while moving), click / double-click reactions and scroll-wheel resizing.
 - **Tray menu** — show / hide, switch pet, settings, reset position, interface language and quit, with the version pinned in the tooltip and at the bottom of the menu. Every entry carries a coloured icon, and each pet in the switch list is previewed by its own idle frame (the current one has a tick badge).
 - **Update detection** — checks GitHub Releases on startup in a background thread (can be turned off in **General → Check for updates on startup**) and posts a tray notification when a newer version exists; clicking the notification or **About → Check for Updates…** downloads the release package for your platform, replaces the app and restarts (running from source just offers the download page). A manual check opens a “Checking for updates…” window right away and swaps in the result in place, so the UI never waits on the network. An optional HTTP / HTTPS proxy for GitHub Releases can be set in **General → Update proxy**.
 - **Five-tab settings dialog** — Pets (list, live preview, coloured animation-state tags, import / export), Market (cards for the supported pet sites), General (size, behaviour, launch at login, update proxy, language), Interaction (local API, optional message queue, speech bubble, action runner) and About.
