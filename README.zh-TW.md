@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-397%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-401%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -281,7 +281,7 @@ curl -X POST http://127.0.0.1:8765/action \
 
 設定目錄裡有 `config.json`（視窗位置、大小、目前寵物、各項開關、自動檢查更新、
 更新代理、介面埠 / token、氣泡樣式、介面語言）與匯入的寵物 `pets/`。寫入採「暫存檔 + 取代」，
-壞檔案自動回復預設值。
+壞檔案自動回復預設值並系統彈窗提示錯誤，隨後寫回預設設定自癒。
 
 日誌寫在 `logs/<yyyy-mm-dd>.log`（原始碼執行時是儲存庫根目錄，封裝後是 exe 同目錄）：
 啟動版本、未攔截的例外（含執行緒）、Qt 警告，以及所有被吞掉的例外都帶堆疊寫入。

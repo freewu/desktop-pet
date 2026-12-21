@@ -37,6 +37,14 @@ MAX_BUBBLE_OPACITY = 100
 # 更新代理支持的协议（urllib 自带 http / https 代理，不需要额外依赖）
 PROXY_SCHEMES = ("http", "https")
 
+# 最近一次 AppSettings.load() 是否因为配置文件损坏而回退了默认值
+_last_load_error = ""
+
+
+def last_load_error() -> str:
+    """配置文件损坏的原因（空串 = 上次加载正常）。"""
+    return _last_load_error
+
 
 def normalize_proxy(value: str) -> str:
     """规范化代理地址：空 → ``""``；缺协议补 ``http://``。
@@ -125,6 +133,8 @@ class AppSettings:
     # -- 读写 ---------------------------------------------------------
     @classmethod
     def load(cls) -> "AppSettings":
+        global _last_load_error
+        _last_load_error = ""
         path = config_path()
         if not path.is_file():
             return cls()
@@ -132,9 +142,18 @@ class AppSettings:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
             logger.warning("配置文件损坏，使用默认值：%s（%s）", path, exc, exc_info=exc)
+            _last_load_error = str(exc) or exc.__class__.__name__
+            return cls()
+        if not isinstance(data, dict):
+            logger.warning(
+                "配置文件损坏（顶层不是 JSON 对象），使用默认值：%s（%s）",
+                path,
+                type(data).__name__,
+            )
+            _last_load_error = f"invalid root: {type(data).__name__}"
             return cls()
         settings = cls()
-        for key, value in (data or {}).items():
+        for key, value in data.items():
             if not hasattr(settings, key):
                 continue
             current = getattr(settings, key)

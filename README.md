@@ -12,7 +12,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-397%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-401%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -271,7 +271,8 @@ Switching from the tray applies immediately; the settings dialog needs one reope
 
 The configuration directory holds `config.json` (window position, size, current pet, toggles,
 auto update check, update proxy, API port / token, bubble style, language) and the imported pets under `pets/`. Writes are atomic
-(temp file + replace) and a corrupt file falls back to defaults.
+(temp file + replace); a corrupt file falls back to default settings and shows a system popup
+with the error, then the defaults are written back so it heals itself.
 
 Logs go to `logs/<yyyy-mm-dd>.log` — next to the repo when running from source, next to the
 executable when packaged. Startup, uncaught exceptions (including threads), Qt warnings and every

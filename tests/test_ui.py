@@ -1796,3 +1796,30 @@ def test_tilt_rotates_rendered_frame(qapp):
     qapp.processEvents()
     assert window.grab().toImage() == upright
     window.deleteLater()
+
+
+def test_corrupt_config_uses_defaults_and_warns_with_popup(qapp, monkeypatch):
+    from pet.app import QMessageBox as AppMessageBox
+    from pet.config import config_path, last_load_error
+
+    path = config_path()
+    path.write_text("{broken json", encoding="utf-8")
+    warnings: list[tuple] = []
+    monkeypatch.setattr(
+        AppMessageBox, "warning", lambda *args, **kwargs: warnings.append(args)
+    )
+    controller = PetApplication(qapp)
+    try:
+        controller.start()
+        assert len(warnings) == 1
+        assert warnings[0][1] == "配置文件损坏"
+        assert str(path) in warnings[0][2]
+        assert controller.settings.pet_height == 168
+        assert controller.window.isVisible()
+        # 启动时会用默认值把坏配置写回，下次加载不再报错
+        assert AppSettings.load().pet_height == 168
+        assert last_load_error() == ""
+    finally:
+        controller._stop_bridge()
+        controller.window.hide()
+        controller.tray.hide()

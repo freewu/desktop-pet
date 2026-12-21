@@ -106,7 +106,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   `settings.extra_dirs` 里的自定义目录；同路径去重，先到先得。
 - **配置目录**：`DESKTOP_PET_HOME` 优先；否则 `QStandardPaths.AppConfigLocation`
   （Windows 为 `%APPDATA%/DesktopPet/DesktopPet`）。`config.json` 写入采用
-  「临时文件 + 替换」，坏文件自动回退默认值。
+  「临时文件 + 替换」，坏文件（JSON 解析失败或顶层不是对象）自动回退默认值；
+  `config.last_load_error()` 记下原因，启动后 `PetApplication._warn_config_error()`
+  用 `QMessageBox.warning` 系统弹窗提示（含路径与错误），随后 `switch_pet()` 会把默认
+  配置写回覆盖坏文件，下次启动不再报错。
 - **找不到宠物时**：回退到第一只可用宠物；一只都没有才用内置宠物 `__builtin__`。
 - **v1 / v2 图集**：按 `rows >= 11` 或文件名含 `v2` 判定为 v2，v2 多两行注视动画。
 - **移动有角度（倾斜 + 斜向散步）**（`pet/petwindow.py`）：
@@ -666,13 +669,22 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
+### 未发版（配置文件损坏回退默认并系统弹窗）
+
+- `AppSettings.load()` 遇到损坏的 `config.json`（无法解析、读不了、顶层不是 JSON 对象）
+  回退默认配置，并通过 `config.last_load_error()` 把原因交给控制器；
+  `PetApplication.start()` 末尾用 `QMessageBox.warning` 系统弹窗告知用户（标题「配置文件损坏」，
+  正文含路径与错误）。启动时会写回默认配置，坏文件自动自愈。
+- 新增 2 条文案（四语言各 251/251）；测试：`tests/test_config.py` 3 项 +
+  `tests/test_ui.py` 1 项（弹窗 + 默认配置 + 窗口可见 + 写回自愈），全量 401 项。
+
 ### 未发版（隐藏开机自启带出的终端窗口）
 
 - 修 Windows 开机自启弹出终端窗口（关掉窗口宠物也跟着退出）：uv 等 venv 里的
   `pythonw.exe` 仍是控制台子系统，Run 项启动时会创建控制台。新增 `pet/console.py`，
   启动时若控制台进程列表只有本程序自己的进程（python / pythonw / DesktopPet），
   就用 `ShowWindow(SW_HIDE)` 隐藏窗口；用户在 cmd / pwsh / bash 里手动运行则不受影响。
-- 测试：`tests/test_console.py` 新增 6 项，全量 397 项。
+- 测试：`tests/test_console.py` 新增 6 项（此时全量 397 项）。
 
 ### 0.9.4（移动时的角度：倾斜 + 斜向散步）
 

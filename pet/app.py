@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 from . import __version__, updater
 from .bridge import BridgeError, BridgeServer
 from .bubble import SpeechBubble
-from .config import AppSettings
+from .config import AppSettings, config_path, last_load_error
 from .i18n import AUTO_CODE, set_language, tr
 from .library import PetLibrary
 from .logs import get_logger
@@ -65,6 +65,8 @@ class PetApplication(QObject):
         self.app.setQuitOnLastWindowClosed(False)
 
         self.settings = AppSettings.load()
+        # 配置文件损坏时 AppSettings.load() 已经回退默认值，原因留给启动后的系统弹窗
+        self._config_error = last_load_error()
         # 先把界面语言定下来，后面所有控件、菜单、提示都按这个语言创建
         set_language(self.settings.language)
 
@@ -142,7 +144,22 @@ class PetApplication(QObject):
             self.window.set_quit_on_close(True)
         self._started = True
         self._sync_bridge()
+        self._warn_config_error()
         self._maybe_auto_check_update()
+
+    def _warn_config_error(self) -> None:
+        """配置文件损坏时系统弹窗告知用户已按默认配置启动。"""
+        if not self._config_error:
+            return
+        QMessageBox.warning(
+            None,
+            tr("配置文件损坏"),
+            tr(
+                "配置文件无法解析，已按默认配置启动。\n{path}\n\n{error}",
+                path=str(config_path()),
+                error=self._config_error,
+            ),
+        )
 
     # -- 宠物切换 -----------------------------------------------------
     @property

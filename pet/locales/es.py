@@ -257,4 +257,6 @@ MESSAGES: dict[str, str] = {
     '代理地址不合法：{value}': 'Dirección de proxy no válida: {value}',
     "启用消息队列（逐条显示，不互相覆盖）": "Activar cola de mensajes (mostrar uno a uno, sin sobrescribir)",
     "开启后接口收到的消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示": "Si está activado, los mensajes de la API local se ponen en cola y se muestran cuando desaparece el globo anterior; si está desactivado, se muestran al instante",
+    "配置文件损坏": "Archivo de configuración dañado",
+    "配置文件无法解析，已按默认配置启动。\n{path}\n\n{error}": "No se pudo analizar el archivo de configuración; se inició con la configuración predeterminada.\n{path}\n\n{error}",
 }

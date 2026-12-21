@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-397%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-401%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -280,7 +280,7 @@ curl -X POST http://127.0.0.1:8765/action \
 
 配置目录里有 `config.json`（窗口位置、大小、当前宠物、各项开关、自动检查更新、
 更新代理、接口端口 / token、气泡样式、界面语言）与导入的宠物 `pets/`。写入采用「临时文件 + 替换」，
-坏文件自动回退默认值。
+坏文件自动回退默认值并系统弹窗提示错误，随后写回默认配置自愈。
 
 日志写在 `logs/<yyyy-mm-dd>.log`（源码运行时是仓库根目录，打包后是 exe 同目录）：
 启动版本、未捕获异常（含线程）、Qt 警告，以及所有被吞掉的异常都带堆栈落盘。

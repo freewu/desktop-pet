@@ -257,4 +257,6 @@ MESSAGES: dict[str, str] = {
     '代理地址不合法：{value}': 'Invalid proxy address: {value}',
     "启用消息队列（逐条显示，不互相覆盖）": "Enable message queue (show one by one, no overwriting)",
     "开启后接口收到的消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示": "When on, messages from the local API are queued and shown after the previous bubble fades out; when off they are shown immediately",
+    "配置文件损坏": "Settings file corrupted",
+    "配置文件无法解析，已按默认配置启动。\n{path}\n\n{error}": "The settings file could not be parsed; started with default settings.\n{path}\n\n{error}",
 }
