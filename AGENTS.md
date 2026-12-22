@@ -676,36 +676,30 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发版（更新代理支持 SOCKS）
+### 0.9.5（开机自启隐藏控制台 + 配置文件损坏弹窗 + 更新代理支持 SOCKS）
 
-- 设置页「基本 → 更新代理」新增 **SOCKS 代理**支持：`socks://` / `socks4://` /
-  `socks4a://` / `socks5://` / `socks5h://`（可带用户名密码；socks 未写端口默认 1080）。
-  `config.normalize_proxy()` 放开这些协议并校验端口 / 主机 / 路径规则，坏值照旧记日志回退空串。
-- `pet/updater.py` 为 SOCKS 实现 `_SocksProxyHandler`（自定义 HTTP / HTTPS 连接走
-  `socks.socksocket`，按协议区分本地 / 远程 DNS），`_proxy_opener()` 对 http / https 保持
-  原 `ProxyHandler` 行为，对 socks 建专用 opener 并用空 `ProxyHandler({})` 屏蔽系统环境变量代理；
-  缺少 PySocks 时抛 `UpdateError`。`requirements.txt` 新增 `PySocks>=1.7.1`。
-- 设置页提示 / 占位 / 错误文案同步（支持 http / https / socks4 / socks5），四语言译文
+- **开机自启隐藏控制台窗口**：修 Windows 开机自启弹出终端窗口（关掉窗口宠物也跟着退出）——
+  uv 等 venv 里的 `pythonw.exe` 仍是控制台子系统，Run 项启动时会创建控制台。新增
+  `pet/console.py`，启动时若控制台进程列表只有本程序自己的进程（python / pythonw /
+  DesktopPet），就用 `ShowWindow(SW_HIDE)` 隐藏窗口；用户在 cmd / pwsh / bash 里手动运行
+  则不受影响。测试：`tests/test_console.py` 新增 6 项。
+- **配置文件损坏回退默认并系统弹窗**：`AppSettings.load()` 遇到损坏的 `config.json`
+  （无法解析、读不了、顶层不是 JSON 对象）回退默认配置，并通过 `config.last_load_error()`
+  把原因交给控制器；`PetApplication.start()` 末尾用 `QMessageBox.warning` 系统弹窗告知用户
+  （标题「配置文件损坏」，正文含路径与错误）。启动时会写回默认配置，坏文件自动自愈。
+  新增 2 条文案（四语言各 251/251）；测试：`tests/test_config.py` 3 项 +
+  `tests/test_ui.py` 1 项（弹窗 + 默认配置 + 窗口可见 + 写回自愈）。
+- **更新代理支持 SOCKS**：设置页「基本 → 更新代理」新增 **SOCKS 代理**支持：`socks://` /
+  `socks4://` / `socks4a://` / `socks5://` / `socks5h://`（可带用户名密码；socks 未写端口
+  默认 1080）。`config.normalize_proxy()` 放开这些协议并校验端口 / 主机 / 路径规则，坏值
+  照旧记日志回退空串。`pet/updater.py` 为 SOCKS 实现 `_SocksProxyHandler`（自定义
+  HTTP / HTTPS 连接走 `socks.socksocket`，按协议区分本地 / 远程 DNS），`_proxy_opener()`
+  对 http / https 保持原 `ProxyHandler` 行为，对 socks 建专用 opener 并用空
+  `ProxyHandler({})` 屏蔽系统环境变量代理；缺少 PySocks 时抛 `UpdateError`。
+  `requirements.txt` 新增 `PySocks>=1.7.1`。设置页提示 / 占位 / 错误文案同步，四语言译文
   各补 1 条（252/252）；三份 README 更新代理说明同步。
 - 测试：`tests/test_update.py` 更新既有用例并新增 socks 地址规范化 / `_socks_proxy_config`
-  解析 / SOCKS opener 构建 / 缺 PySocks 报错，全量 404 项。
-
-### 未发版（配置文件损坏回退默认并系统弹窗）
-
-- `AppSettings.load()` 遇到损坏的 `config.json`（无法解析、读不了、顶层不是 JSON 对象）
-  回退默认配置，并通过 `config.last_load_error()` 把原因交给控制器；
-  `PetApplication.start()` 末尾用 `QMessageBox.warning` 系统弹窗告知用户（标题「配置文件损坏」，
-  正文含路径与错误）。启动时会写回默认配置，坏文件自动自愈。
-- 新增 2 条文案（四语言各 251/251）；测试：`tests/test_config.py` 3 项 +
-  `tests/test_ui.py` 1 项（弹窗 + 默认配置 + 窗口可见 + 写回自愈），全量 401 项。
-
-### 未发版（隐藏开机自启带出的终端窗口）
-
-- 修 Windows 开机自启弹出终端窗口（关掉窗口宠物也跟着退出）：uv 等 venv 里的
-  `pythonw.exe` 仍是控制台子系统，Run 项启动时会创建控制台。新增 `pet/console.py`，
-  启动时若控制台进程列表只有本程序自己的进程（python / pythonw / DesktopPet），
-  就用 `ShowWindow(SW_HIDE)` 隐藏窗口；用户在 cmd / pwsh / bash 里手动运行则不受影响。
-- 测试：`tests/test_console.py` 新增 6 项（此时全量 397 项）。
+  解析 / SOCKS opener 构建 / 缺 PySocks 报错，全量 404 项；三份 README 测试徽章同步到 404。
 
 ### 0.9.4（移动时的角度：倾斜 + 斜向散步）
 
