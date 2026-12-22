@@ -164,8 +164,14 @@ def test_normalize_proxy_accepts_host_port_and_rejects_bad_values():
         normalize_proxy("HTTPS://user:pass@proxy.example.com:8443")
         == "https://user:pass@proxy.example.com:8443"
     )
+    # SOCKS 代理：接受 socks / socks4 / socks4a / socks5 / socks5h，缺端口补 1080
+    assert normalize_proxy("socks5://127.0.0.1:1080") == "socks5://127.0.0.1:1080"
+    assert normalize_proxy("socks5://127.0.0.1") == "socks5://127.0.0.1:1080"
+    assert normalize_proxy("SOCKS5H://u:p@127.0.0.1") == "socks5h://u:p@127.0.0.1:1080"
+    assert normalize_proxy("socks4://127.0.0.1:9050") == "socks4://127.0.0.1:9050"
+    assert normalize_proxy("socks://127.0.0.1") == "socks://127.0.0.1:1080"
     for bad in (
-        "socks5://127.0.0.1:1080",
+        "ftp://127.0.0.1:1080",
         "http://",
         "http://host:notaport",
         "http://host:8080/path",
@@ -218,6 +224,63 @@ def test_check_for_update_passes_proxy_to_http_get(monkeypatch):
 def test_proxy_opener_returns_none_for_empty_and_errors_on_bad_proxy():
     assert updater._proxy_opener("") is None
     with pytest.raises(updater.UpdateError):
+        updater._proxy_opener("ftp://127.0.0.1:1080")
+
+
+def test_socks_proxy_config_parsing():
+    import socks
+
+    assert updater._socks_proxy_config("socks5://127.0.0.1:1080") == (
+        socks.SOCKS5,
+        "127.0.0.1",
+        1080,
+        False,
+        None,
+        None,
+    )
+    assert updater._socks_proxy_config("socks5h://u%40x:p%3Aw@host:1081") == (
+        socks.SOCKS5,
+        "host",
+        1081,
+        True,
+        "u@x",
+        "p:w",
+    )
+    assert updater._socks_proxy_config("socks4://127.0.0.1") == (
+        socks.SOCKS4,
+        "127.0.0.1",
+        1080,
+        False,
+        None,
+        None,
+    )
+    assert updater._socks_proxy_config("socks4a://127.0.0.1:1080") == (
+        socks.SOCKS4,
+        "127.0.0.1",
+        1080,
+        True,
+        None,
+        None,
+    )
+    # socks:// 默认按 SOCKS5 + 远程解析处理
+    assert updater._socks_proxy_config("socks://127.0.0.1")[:4] == (
+        socks.SOCKS5,
+        "127.0.0.1",
+        1080,
+        True,
+    )
+
+
+def test_proxy_opener_builds_socks_handler():
+    opener = updater._proxy_opener("socks5://127.0.0.1:1080")
+    assert any(isinstance(h, updater._SocksProxyHandler) for h in opener.handlers)
+
+
+def test_socks_proxy_without_pysocks_raises(monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "socks", None)
+    with pytest.raises(updater.UpdateError):
         updater._proxy_opener("socks5://127.0.0.1:1080")
 
 
@@ -251,6 +314,10 @@ def test_settings_proxy_roundtrip_and_bad_config_falls_back():
     path = config_path()
     data = json.loads(path.read_text(encoding="utf-8"))
     data["proxy"] = "socks5://127.0.0.1:1080"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert AppSettings.load().proxy == "socks5://127.0.0.1:1080"
+
+    data["proxy"] = "ftp://127.0.0.1:1080"
     path.write_text(json.dumps(data), encoding="utf-8")
     assert AppSettings.load().proxy == ""
 
@@ -732,6 +799,10 @@ def test_settings_proxy_field_validation_and_apply(controller):
     assert dialog.result_settings().proxy == "http://127.0.0.1:7890"
 
     dialog.proxy_edit.setText("socks5://127.0.0.1:1080")
+    assert dialog.proxy_error.isHidden()
+    assert dialog.result_settings().proxy == "socks5://127.0.0.1:1080"
+
+    dialog.proxy_edit.setText("ftp://127.0.0.1:1080")
     assert not dialog.proxy_error.isHidden()
     assert dialog._proxy_valid() is False
     assert dialog.result_settings().proxy == ""  # 非法输入不覆盖旧值

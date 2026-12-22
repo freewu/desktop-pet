@@ -955,7 +955,7 @@ class SettingsDialog(QDialog):
         update_hint = QLabel(
             tr(
                 "发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。"
-                "更新代理留空则直连（或跟随系统环境变量），支持 http / https 代理。"
+                "更新代理留空则直连（或跟随系统环境变量），支持 http / https / socks4 / socks5 代理。"
             )
         )
         update_hint.setObjectName("hint")
@@ -968,13 +968,13 @@ class SettingsDialog(QDialog):
         self.proxy_edit.setPlaceholderText(PROXY_PLACEHOLDER)
         self.proxy_edit.setClearButtonEnabled(True)
         self.proxy_edit.setToolTip(
-            tr("检查更新和下载 GitHub Release 时使用的代理，例如 http://127.0.0.1:7890")
+            tr("检查更新和下载 GitHub Release 时使用的代理，例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080")
         )
         self.proxy_edit.textChanged.connect(self._on_proxy_changed)
         proxy_row.addWidget(self.proxy_edit, 1)
         startup_layout.addLayout(proxy_row)
         self.proxy_error = QLabel(
-            tr("代理地址格式不正确，请填写 http://主机:端口（也支持 https://）")
+            tr("代理地址格式不正确，请填写 http://主机:端口 或 socks5://主机:端口（也支持 https:// / socks4://）")
         )
         self.proxy_error.setStyleSheet("color: #f87171; font-size: 12px;")
         self.proxy_error.setWordWrap(True)

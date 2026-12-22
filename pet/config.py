@@ -34,8 +34,10 @@ DEFAULT_BUBBLE_OPACITY = 96
 MIN_BUBBLE_OPACITY = 30
 MAX_BUBBLE_OPACITY = 100
 
-# 更新代理支持的协议（urllib 自带 http / https 代理，不需要额外依赖）
-PROXY_SCHEMES = ("http", "https")
+# 更新代理支持的协议：http / https 走 urllib 自带代理，socks 走 PySocks
+PROXY_SCHEMES = ("http", "https", "socks", "socks4", "socks4a", "socks5", "socks5h")
+SOCKS_SCHEMES = ("socks", "socks4", "socks4a", "socks5", "socks5h")
+DEFAULT_SOCKS_PORT = 1080
 
 # 最近一次 AppSettings.load() 是否因为配置文件损坏而回退了默认值
 _last_load_error = ""
@@ -49,7 +51,8 @@ def last_load_error() -> str:
 def normalize_proxy(value: str) -> str:
     """规范化代理地址：空 → ``""``；缺协议补 ``http://``。
 
-    只接受 ``http://`` / ``https://``（可带用户名密码与端口），格式不对抛 ``ValueError``。
+    只接受 ``http://`` / ``https://`` / ``socks*://``（可带用户名密码与端口），
+    socks 未写端口时补默认 1080；格式不对抛 ``ValueError``。
     配置加载与设置页都用这个函数把关，避免坏值一路带到网络层。
     """
     text = str(value or "").strip()
@@ -71,7 +74,10 @@ def normalize_proxy(value: str) -> str:
         raise ValueError(f"whitespace in proxy: {value!r}")
     if parts.path not in ("", "/") or parts.query or parts.fragment:
         raise ValueError(f"proxy must not contain path: {value!r}")
-    return urlunsplit((scheme, parts.netloc, "", "", ""))
+    netloc = parts.netloc
+    if scheme in SOCKS_SCHEMES and parts.port is None:
+        netloc = f"{netloc}:{DEFAULT_SOCKS_PORT}"
+    return urlunsplit((scheme, netloc, "", "", ""))
 
 
 def app_data_dir() -> Path:

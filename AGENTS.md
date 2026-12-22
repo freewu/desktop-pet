@@ -308,13 +308,20 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `UpdateDialog` 并开始下载。手动检查（托盘 / 宠物右键菜单「检查更新…」、设置页
     「信息 → 检查更新…」）**立刻**弹出「正在检查更新…」窗口并显示结果或错误。
   - **更新代理**（配置字段 `proxy`，设置页「基本 → 更新代理」）：`config.normalize_proxy()`
-    校验并规范化（空 = 直连或跟随系统环境变量；缺协议补 `http://`；只接受 `http` / `https`，
+    校验并规范化（空 = 直连或跟随系统环境变量；缺协议补 `http://`；接受
+    `http` / `https` / `socks` / `socks4` / `socks4a` / `socks5` / `socks5h`，socks 缺端口补 1080；
     拒绝空主机 / 坏端口 / 空白 / 带路径查询 / 其他协议），坏值在 `load()` 里记日志后回退空串。
     `AppSettings.proxy` → `_UpdateChecker(proxy)` → `updater.check_for_update(proxy=)` →
     `fetch_latest` 默认 `_http_get(proxy=)`；`UpdateDialog(proxy=)` → `_DownloadWorker(proxy=)` →
-    `updater.download_update(proxy=)` → `_open_url(proxy=)`。`updater._proxy_opener()` 非空时建
-    `urllib.request.ProxyHandler({"http": addr, "https": addr})` 的 opener，空则继续走
-    `urlopen`（默认 / 系统环境变量）；非法值抛 `UpdateError(tr("代理地址不合法：{value}"))`。
+    `updater.download_update(proxy=)` → `_open_url(proxy=)`。`updater._proxy_opener()` 非空时：
+    http / https 建 `urllib.request.ProxyHandler({"http": addr, "https": addr})` 的 opener；
+    socks 用 PySocks（`requirements.txt` 里 `PySocks>=1.7.1`，延迟 import）——
+    `_socks_proxy_config()` 解析地址，`_SocksProxyHandler`（自定义 `HTTPConnection` /
+    `HTTPSConnection` 子类，`connect()` 走 `socks.socksocket`，支持 `socks4` / `socks4a` /
+    `socks5` / `socks5h`、用户名密码、`rdns`）替换默认代理，并附带空 `ProxyHandler({})`
+    顶掉环境变量代理；缺 PySocks 抛 `UpdateError(tr("缺少 PySocks 依赖，无法使用 SOCKS 代理"))`。
+    地址为空则继续走 `urlopen`（默认 / 系统环境变量）；非法值抛
+    `UpdateError(tr("代理地址不合法：{value}"))`。
     设置页输入框实时校验，非法时显示红字并阻止「确定」关闭；点「确定」合法才写配置。
   - **手动检查全程不等主线程**：`check_for_updates(manual=True)` 立刻用
     `UpdateDialog(None, checking=True)` 开「正在检查更新…」窗口（忙碌进度条 + 只有
@@ -668,6 +675,20 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发版（更新代理支持 SOCKS）
+
+- 设置页「基本 → 更新代理」新增 **SOCKS 代理**支持：`socks://` / `socks4://` /
+  `socks4a://` / `socks5://` / `socks5h://`（可带用户名密码；socks 未写端口默认 1080）。
+  `config.normalize_proxy()` 放开这些协议并校验端口 / 主机 / 路径规则，坏值照旧记日志回退空串。
+- `pet/updater.py` 为 SOCKS 实现 `_SocksProxyHandler`（自定义 HTTP / HTTPS 连接走
+  `socks.socksocket`，按协议区分本地 / 远程 DNS），`_proxy_opener()` 对 http / https 保持
+  原 `ProxyHandler` 行为，对 socks 建专用 opener 并用空 `ProxyHandler({})` 屏蔽系统环境变量代理；
+  缺少 PySocks 时抛 `UpdateError`。`requirements.txt` 新增 `PySocks>=1.7.1`。
+- 设置页提示 / 占位 / 错误文案同步（支持 http / https / socks4 / socks5），四语言译文
+  各补 1 条（252/252）；三份 README 更新代理说明同步。
+- 测试：`tests/test_update.py` 更新既有用例并新增 socks 地址规范化 / `_socks_proxy_config`
+  解析 / SOCKS opener 构建 / 缺 PySocks 报错，全量 404 项。
 
 ### 未发版（配置文件损坏回退默认并系统弹窗）
 

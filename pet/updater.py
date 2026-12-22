@@ -13,14 +13,17 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import platform
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass
@@ -137,6 +140,101 @@ def pick_asset(assets, tag: str | None = None) -> UpdateAsset | None:
 
 
 # -- 检查更新 -------------------------------------------------------------
+def _socks_proxy_config(address: str) -> tuple:
+    """socks 代理地址 → ``socks.socksocket.set_proxy()`` 的参数元组。"""
+    import socks
+
+    parts = urllib.parse.urlsplit(address)
+    scheme = parts.scheme.lower()
+    if scheme in ("socks", "socks5", "socks5h"):
+        proxy_type = socks.SOCKS5
+        rdns = scheme in ("socks", "socks5h")
+    else:
+        proxy_type = socks.SOCKS4
+        rdns = scheme == "socks4a"
+    port = parts.port or 1080
+    username = urllib.parse.unquote(parts.username) if parts.username else None
+    password = urllib.parse.unquote(parts.password) if parts.password else None
+    return (proxy_type, parts.hostname, port, rdns, username, password)
+
+
+def _connect_socks(config: tuple, address: tuple[str, int], timeout: float | None):
+    import socks
+
+    proxy_type, host, port, rdns, username, password = config
+    sock = socks.socksocket()
+    sock.set_proxy(proxy_type, host, port, rdns, username, password)
+    if timeout is not None:
+        sock.settimeout(timeout)
+    sock.connect(address)
+    return sock
+
+
+class _SocksHTTPConnection(http.client.HTTPConnection):
+    socks_config: tuple = ()
+
+    def connect(self) -> None:
+        self.sock = _connect_socks(
+            self.socks_config, (self.host, self.port), self.timeout
+        )
+        try:
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _SocksHTTPSConnection(http.client.HTTPSConnection):
+    socks_config: tuple = ()
+
+    def connect(self) -> None:
+        self.sock = _connect_socks(
+            self.socks_config, (self.host, self.port), self.timeout
+        )
+        try:
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        if self._tunnel_host:
+            self._tunnel()
+            server_hostname = self._tunnel_host
+        else:
+            server_hostname = self.host
+        self.sock = self._context.wrap_socket(
+            self.sock, server_hostname=server_hostname
+        )
+
+
+class _SocksProxyHandler(urllib.request.HTTPHandler, urllib.request.HTTPSHandler):
+    """把 http / https 请求经 SOCKS 代理转发（替代 urllib 自带的 ProxyHandler）。"""
+
+    def __init__(self, config: tuple):
+        urllib.request.HTTPHandler.__init__(self)
+        urllib.request.HTTPSHandler.__init__(self)
+        self._http_conn = type(
+            "_BoundSocksHTTPConnection",
+            (_SocksHTTPConnection,),
+            {"socks_config": config},
+        )
+        self._https_conn = type(
+            "_BoundSocksHTTPSConnection",
+            (_SocksHTTPSConnection,),
+            {"socks_config": config},
+        )
+
+    def http_open(self, req):
+        return self.do_open(self._http_conn, req)
+
+    def https_open(self, req):
+        return self.do_open(
+            self._https_conn,
+            req,
+            context=self._context,
+            check_hostname=self._check_hostname,
+        )
+
+
 def _proxy_opener(proxy: str | None):
     """按代理地址建 ``urlopen`` 替换品；空代理返回 ``None``（走默认 / 环境变量）。"""
     try:
@@ -146,8 +244,18 @@ def _proxy_opener(proxy: str | None):
         raise UpdateError(tr("代理地址不合法：{value}", value=proxy)) from exc
     if not address:
         return None
-    handler = urllib.request.ProxyHandler({"http": address, "https": address})
-    return urllib.request.build_opener(handler)
+    scheme = urllib.parse.urlsplit(address).scheme.lower()
+    if scheme in ("http", "https"):
+        handler = urllib.request.ProxyHandler({"http": address, "https": address})
+        return urllib.request.build_opener(handler)
+    try:
+        config = _socks_proxy_config(address)
+    except ImportError as exc:
+        logger.warning("缺少 PySocks，无法使用 SOCKS 代理：%s", exc, exc_info=exc)
+        raise UpdateError(tr("缺少 PySocks 依赖，无法使用 SOCKS 代理")) from exc
+    handler = _SocksProxyHandler(config)
+    # 空的 ProxyHandler 把 urllib 默认的环境变量 / 系统代理顶掉
+    return urllib.request.build_opener(handler, urllib.request.ProxyHandler({}))
 
 
 def _http_get(
