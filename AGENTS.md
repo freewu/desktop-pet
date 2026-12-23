@@ -45,6 +45,8 @@ pet/
     codexpets_net.py    codex-pets.net 插件（hash 路由 SPA + /api/pets/<slug>）
     codexpets_net_gallery.py  codexpets.net 插件（/gallery|/pets/<slug> 页面 JSON-LD → R2 图集）
     codexpets_org.py    codexpets.org 插件（/pets/<slug>/pet.json 标准包）
+    codex_pets_org.py   codex-pets.org 插件（/pets/<slug> 内嵌详情 + 来源站图集兜底）
+    codexpets_app.py    codexpets.app 插件（/pets/<slug> RSC 数据 → Firebase 图集）
     petdex.py           petdex.dev 插件（宠物页 JSON-LD + CDN 图集）
   petwindow.py          宠物窗口：无边框透明、置顶、穿透、拖拽、漫游、右键菜单
   settingsdialog.py     设置页：宠物列表、预览、大小、行为开关
@@ -163,6 +165,19 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
       兜底；`extra` 保留 `keywords` / `license` / `version` / `datePublished` /
       `dateModified` / `isBasedOn`。**注意模块名 `codexpets_net_gallery.py`**，
       `codexpets_net.py` 是带连字符的 `codex-pets.net`。
+    - `codex-pets.org`（`https://codex-pets.org/pets/<slug>`）：页面内嵌 JSON-LD
+      `CreativeWork`（`#pet-reference`）与 RSC flight 记录（`$R[n]` 形如
+      `{displayName, description, creator, species, tags, source: {pageUrls, primaryUrl,
+      manifestUrl}, image_url/spritesheetUrl}`）；图集直连 `assets.codex-pet.org`，
+      Cloudflare 拦截时按 `source.pageUrls` 里已支持站点（如 `codexpets.net/gallery/…`、
+      `petdex.dev/pets/…`）经 `RemotePet.fallback_pages` 委托对应插件抓图集并保留原页面
+      元数据。**注意模块 `codex_pets_org.py` 是带连字符的 `codex-pets.org`，与
+      `codexpets.org` 的 `codexpets_org.py` 不同。**
+    - `codexpets.app`（Next.js，`https://www.codexpets.app/pets/<slug>`）：解析
+      `self.__next_f.push` 的 RSC flight 数据里 `pet` 对象（`displayName` / `description` /
+      `authorName` / `tags` / `spritesheetUrl` / `manifestUrl` / `packageUrl`），图集
+      `spritesheetUrl` 在 Firebase Storage（带 token 直链）；本机网络无法连
+      `firebasestorage.googleapis.com`，所以实网导入只在可访问 Google 的网络下可用。
     - `petdex.dev`（Next.js，`https://petdex.dev/pets/<slug>`）：没有公开的 `pet.json`
       （`/pets/<slug>/pet.json`、`/pets/<slug>/spritesheet.webp` 都是 404，
       `/api/pets/<slug>` 要登录返回 401），所以只解析页面里的
@@ -695,6 +710,24 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发版（市场 / 导入新增 codex-pets.org 与 codexpets.app）
+
+- 市场与链接导入新增 **codex-pets.org**（模块 `pet/importers/codex_pets_org.py`，类
+  `CodexPetsOrgSite`，`/pets/<slug>`）：解析页面内嵌 JSON-LD `CreativeWork` 与 RSC
+  flight 记录（`$R[n]`）取名称 / 介绍 / 作者 / 种类 / 关键词；图集直连页面里的
+  `assets.codex-pet.org` 地址，Cloudflare 拦截（403）时按 `source.pageUrls` 里已支持
+  站点（`codexpets.net/gallery/…`、`petdex.dev/pets/…`）经 `RemotePet.fallback_pages`
+  委托对应插件抓图集，元数据仍保留原页面内容；`fallback_pages` 不写入 `pet.json`。
+- 市场与链接导入新增 **codexpets.app**（模块 `pet/importers/codexpets_app.py`，类
+  `CodexPetsApp`，`/pets/<slug>`）：从 Next.js RSC flight 的 `pet` 对象取名称 /
+  介绍 / 作者 / 标签，图集按 `spritesheetUrl` 从 Firebase Storage 直链下载；本机网络
+  无法访问 `firebasestorage.googleapis.com`，因此只做离线夹具测试。
+- 市场页自动多出第 6、7 张卡片（accent `#ec4899` / `#e11d48`）；官网
+  `docs/index.html` + 四份 `docs/i18n.js`（市场 / 来源 / FAQ / 截图说明同步到七站）、
+  三份 README（站点列表 / 导入表格 / 截图说明）同步；`tests/test_import_sources.py`
+  新增 codex-pets.org 与 codexpets.app 用例，`tests/test_ui.py` 市场断言改成七站，
+  `settings-market.png` 重拍；全量测试 463 项；三份 README 测试徽章同步到 463。
 
 ### 未发版（官网首屏改为可播放的 DeepSeek 宠物 8 种状态）
 

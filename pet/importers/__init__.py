@@ -9,6 +9,8 @@
 ``codex-pets.net``           :mod:`.codexpets_net`：hash 路由 SPA + ``/api/pets/<slug>``
 ``codexpets.org``            :mod:`.codexpets_org`：``/pets/<slug>/pet.json`` 标准包
 ``codexpets.net``            :mod:`.codexpets_net_gallery`：``/gallery/<slug>`` 页面 JSON-LD → R2 图集
+``codex-pets.org``           :mod:`.codex_pets_org`：``/pets/<slug>`` 内嵌详情 + 来源站图集兜底
+``codexpets.app``            :mod:`.codexpets_app`：``/pets/<slug>`` RSC 数据 → Firebase 图集
 ``petdex.dev``               :mod:`.petdex`：宠物页 JSON-LD → CDN 图集
 ===========================  ==========================================
 
@@ -45,6 +47,8 @@ from .base import (
     url_host,  # noqa: F401
     write_pet_folder,
 )
+from .codex_pets_org import CodexPetsOrgSite
+from .codexpets_app import CodexPetsApp
 from .codexpets_net import CodexPetsNet
 from .codexpets_net_gallery import CodexPetsNetGallery
 from .codexpets_org import CodexPetsOrg
@@ -66,6 +70,8 @@ SOURCES: tuple[PetSource, ...] = (
     CodexPetsNet(),
     CodexPetsOrg(),
     CodexPetsNetGallery(),
+    CodexPetsOrgSite(),
+    CodexPetsApp(),
     PetDex(),
 )
 

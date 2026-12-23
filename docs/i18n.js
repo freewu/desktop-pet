@@ -83,9 +83,9 @@ window.SITE_I18N = (function () {
       'f.tray.body':
         '托盤單擊顯示 / 隱藏，右鍵切換寵物、開啟設定、重設位置、結束。設定頁五個頁籤：\n' +
         '寵物、市集、基本、互動、資訊，改大小是即時的。',
-      'f.market.title': '🛒 五個站點一鍵匯入',
+      'f.market.title': '🛒 七個站點一鍵匯入',
       'f.market.body':
-        '市集頁列出 Pets Codex、Codex Pets、CodexPets、CodexPets.net、PetDex 五家站點（帶真實 favicon），\n' +
+        '市集頁列出 Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、PetDex 七家站點（帶真實 favicon），\n' +
         '點卡片開站點，貼上連結就能匯入；匯入後自動變成目前寵物。',
       'f.say.title': '💬 讓別的程式說話',
       'f.say.body':
@@ -114,7 +114,7 @@ window.SITE_I18N = (function () {
       'shots.sub':
         '設定頁五個頁籤，改完點「確定」才儲存——拖動大小、換色都是即時預覽，取消會還原。',
       'shot.pets': '<strong>寵物</strong>：清單、預覽與彩色狀態標籤、匯入 / 匯出',
-      'shot.market': '<strong>市集</strong>：五個寵物站點卡片，點一下開站點',
+      'shot.market': '<strong>市集</strong>：七個寵物站點卡片，點一下開站點',
       'shot.basic': '<strong>基本</strong>：大小（±1 px 微調）、置頂 / 漫遊 / 穿透、開機自啟、更新代理',
       'shot.interaction':
         '<strong>互動</strong>：本機介面連接埠與 token、訊息佇列、氣泡時長 / 底色 / 不透明度、選動作立刻執行並產生 curl',
@@ -272,7 +272,7 @@ window.SITE_I18N = (function () {
         '    對方匯入即可複製。去重按內容指紋，所以檔名亂取也不會重複入庫。',
       'faq.q13': '能不能一次匯入好幾隻？',
       'faq.a13':
-        '目前一次一隻（資料夾 / 單一 .zip / 一條連結）。連結匯入支援五個站點，\n' +
+        '目前一次一隻（資料夾 / 單一 .zip / 一條連結）。連結匯入支援七個站點，\n' +
         '    想加新站點是寫一個 <code>PetSource</code> 子類的事，不用改介面。',
       'faq.q14': '官網為什麼有時是深色？',
       'faq.a14':
@@ -351,9 +351,9 @@ window.SITE_I18N = (function () {
         'Click the tray icon to show / hide; right-click to switch pets, open settings, reset the\n' +
         'position or quit. The settings page has five tabs — pets, market, general, interaction and\n' +
         'about — and resizing is live.',
-      'f.market.title': '🛒 One-click import from five sites',
+      'f.market.title': '🛒 One-click import from seven sites',
       'f.market.body':
-        'The market tab lists Pets Codex, Codex Pets, CodexPets, CodexPets.net and PetDex (with\n' +
+        'The market tab lists Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app and PetDex (with\n' +
         'their real favicons). Click a card to open the site, paste a link to import; the new pet\n' +
         'becomes current right away.',
       'f.say.title': '💬 Let other programs talk',
@@ -386,7 +386,7 @@ window.SITE_I18N = (function () {
       'shots.sub':
         'Five settings tabs. Nothing is saved until you press OK — resizing and recolouring are live previews, and cancelling rolls back.',
       'shot.pets': '<strong>Pets</strong>: list, preview with coloured state tags, import / export',
-      'shot.market': '<strong>Market</strong>: cards for the five pet sites, click to open',
+      'shot.market': '<strong>Market</strong>: cards for the seven pet sites, click to open',
       'shot.basic': '<strong>General</strong>: size (±1 px), always on top / wander / click-through, launch at login, update proxy',
       'shot.interaction':
         '<strong>Interaction</strong>: API port and token, message queue, bubble duration / colour / opacity, pick an action to play it and get the curl',
@@ -548,7 +548,7 @@ window.SITE_I18N = (function () {
         '    content fingerprint, so a sloppy file name will not create a duplicate.',
       'faq.q13': 'Can I import several pets at once?',
       'faq.a13':
-        'One at a time for now (a folder / a single .zip / a single link). Link importing covers five\n' +
+        'One at a time for now (a folder / a single .zip / a single link). Link importing covers seven\n' +
         '    sites; adding another is a matter of writing a <code>PetSource</code> subclass, no UI changes.',
       'faq.q14': 'Why is the site sometimes dark?',
       'faq.a14':
@@ -625,9 +625,9 @@ window.SITE_I18N = (function () {
       'f.tray.body':
         'トレイをクリックで表示 / 非表示、右クリックでペット切り替え・設定・位置リセット・終了。\n' +
         '設定画面は 5 つのタブ（ペット・マーケット・基本・連携・情報）で、サイズ変更はその場で反映。',
-      'f.market.title': '🛒 5 サイトからワンクリック取り込み',
+      'f.market.title': '🛒 7 サイトからワンクリック取り込み',
       'f.market.body':
-        'マーケットタブに Pets Codex、Codex Pets、CodexPets、CodexPets.net、PetDex の 5 サイト（本物の favicon つき）を\n' +
+        'マーケットタブに Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、PetDex の 7 サイト（本物の favicon つき）を\n' +
         '並べています。カードを押すとサイトが開き、リンクを貼れば取り込めます。取り込んだペットは\n' +
         'すぐに現在のペットになります。',
       'f.say.title': '💬 ほかのプログラムに喋らせる',
@@ -658,7 +658,7 @@ window.SITE_I18N = (function () {
       'shots.title': 'スクリーンショット',
       'shots.sub': '設定画面の 5 つのタブ。「OK」を押すまで保存されません——サイズ変更も色変更もプレビューで、キャンセルすれば元に戻ります。',
       'shot.pets': '<strong>ペット</strong>：一覧、色付き状態タグ付きプレビュー、取り込み / 書き出し',
-      'shot.market': '<strong>マーケット</strong>：5 つのペットサイトのカード、押すとサイトが開く',
+      'shot.market': '<strong>マーケット</strong>：7 つのペットサイトのカード、押すとサイトが開く',
       'shot.basic': '<strong>基本</strong>：サイズ（±1 px）、最前面 / 散歩 / マウス透過、ログイン時に自動起動、更新プロキシ',
       'shot.interaction':
         '<strong>連携</strong>：API のポートと token、メッセージキュー、吹き出しの表示時間 / 色 / 不透明度、動作を選んで即実行 + curl 生成',
@@ -819,7 +819,7 @@ window.SITE_I18N = (function () {
         '    重複判定は内容の指紋なので、ファイル名が雑でも二重に登録されません。',
       'faq.q13': '一度に何匹も取り込める？',
       'faq.a13':
-        '現状は 1 回に 1 匹（フォルダー / 単一の .zip / 1 本のリンク）。リンク取り込みは 5 サイト対応で、\n' +
+        '現状は 1 回に 1 匹（フォルダー / 単一の .zip / 1 本のリンク）。リンク取り込みは 7 サイト対応で、\n' +
         '    サイトを増やすのは <code>PetSource</code> サブクラスを書くだけ、UI の変更は不要です。',
       'faq.q14': '公式サイトがときどき暗いのはなぜ？',
       'faq.a14':
@@ -897,9 +897,9 @@ window.SITE_I18N = (function () {
         'Clic en la bandeja para mostrar u ocultar; clic derecho para cambiar de mascota, abrir los\n' +
         'ajustes, restablecer la posición o salir. Los ajustes tienen cinco pestañas — mascotas,\n' +
         'mercado, general, interacción e información — y el tamaño se cambia en vivo.',
-      'f.market.title': '🛒 Importación en un clic desde cinco sitios',
+      'f.market.title': '🛒 Importación en un clic desde siete sitios',
       'f.market.body':
-        'La pestaña de mercado lista Pets Codex, Codex Pets, CodexPets, CodexPets.net y PetDex (con su\n' +
+        'La pestaña de mercado lista Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app y PetDex (con su\n' +
         'favicon real). Haz clic en una tarjeta para abrir el sitio y pega un enlace para importar; la\n' +
         'nueva mascota pasa a ser la actual al momento.',
       'f.say.title': '💬 Deja que otros programas hablen',
@@ -931,7 +931,7 @@ window.SITE_I18N = (function () {
       'shots.title': 'Capturas',
       'shots.sub': 'Las cinco pestañas de los ajustes. Nada se guarda hasta pulsar «Aceptar»: el tamaño y los colores son previsualizaciones y cancelar lo revierte.',
       'shot.pets': '<strong>Mascotas</strong>: lista, previsualización con etiquetas de estado de colores, importar / exportar',
-      'shot.market': '<strong>Mercado</strong>: tarjetas de los cinco sitios, un clic para abrirlos',
+      'shot.market': '<strong>Mercado</strong>: tarjetas de los siete sitios, un clic para abrirlos',
       'shot.basic': '<strong>General</strong>: tamaño (±1 px), siempre encima / pasear / paso del ratón, inicio automático, proxy de actualizaciones',
       'shot.interaction':
         '<strong>Interacción</strong>: puerto y token de la API, cola de mensajes, duración / color / opacidad de la burbuja, elige una acción para ejecutarla y obtener el curl',
@@ -1094,7 +1094,7 @@ window.SITE_I18N = (function () {
         '    usa la huella del contenido, así que un nombre descuidado no crea duplicados.',
       'faq.q13': '¿Puedo importar varias a la vez?',
       'faq.a13':
-        'De momento una cada vez (una carpeta / un .zip / un enlace). La importación por enlace cubre cinco\n' +
+        'De momento una cada vez (una carpeta / un .zip / un enlace). La importación por enlace cubre siete\n' +
         '    sitios; añadir otro es escribir una subclase de <code>PetSource</code>, sin tocar la interfaz.',
       'faq.q14': '¿Por qué el sitio a veces está oscuro?',
       'faq.a14':

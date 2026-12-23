@@ -57,6 +57,8 @@ class RemotePet:
     kind: str = ""
     #: 站点自带的 ``pet.json`` 字段（原样保留，见 :meth:`manifest`）
     extra: dict = field(default_factory=dict)
+    #: 主图集下载失败时可改抓的备用宠物页（不写进 ``pet.json``）
+    fallback_pages: tuple[str, ...] = ()
 
     def manifest(self, version: int, sheet_name: str) -> dict:
         """生成与 Codex Pet 兼容的 ``pet.json``。

@@ -1,4 +1,4 @@
-"""插件式链接导入测试：域名匹配、codex-pets.net、codexpets.net、codexpets.org、petdex.dev（全部离线）。"""
+"""插件式链接导入测试：域名匹配、codex-pets.net、codexpets.net、codexpets.org、codex-pets.org、codexpets.app、petdex.dev（全部离线）。"""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pet import importers  # noqa: E402
 from pet.animations import CELL_HEIGHT, CELL_WIDTH, COLUMNS  # noqa: E402
 from pet.importers import PetImportError, find_source, supported_hosts  # noqa: E402
+from pet.importers.codex_pets_org import CodexPetsOrgSite  # noqa: E402
+from pet.importers.codexpets_app import CodexPetsApp  # noqa: E402
 from pet.importers.codexpets_net import CodexPetsNet  # noqa: E402
 from pet.importers.codexpets_net_gallery import CodexPetsNetGallery  # noqa: E402
 from pet.importers.codexpets_org import CodexPetsOrg  # noqa: E402
@@ -40,6 +42,24 @@ CNET_PETS_URL = f"https://codexpets.net/pets/{CNET_PETS_SLUG}"
 CNET_SHEET = (
     "https://pub-4976a79db284484f8d370de741d18cf9.r2.dev/"
     f"codex-pets/imported/petdex/{CNET_SLUG}/spritesheet.webp"
+)
+
+DORG_SLUG = "aemeath"
+DORG_URL = f"https://codex-pets.org/pets/{DORG_SLUG}"
+DORG_ASSET = (
+    "https://assets.codex-pet.org/76e82e60-2486-4f22-946b-e7d146affc7d/"
+    f"codex-pets-net/{DORG_SLUG}/spritesheet.webp"
+)
+DORG_CNET_URL = f"https://codexpets.net/gallery/{DORG_SLUG}"
+DORG_DEX_URL = f"https://petdex.dev/pets/{DORG_SLUG}"
+DORG_DEX_SHEET = f"https://assets.petdex.dev/pets/{DORG_SLUG}-2e775a8fd69b/sprite.webp"
+
+CAPP_SLUG = "github-com-stephenqiu30-deepseek"
+CAPP_URL = f"https://www.codexpets.app/pets/{CAPP_SLUG}"
+CAPP_SHEET = (
+    "https://firebasestorage.googleapis.com/v0/b/codexpets.firebasestorage.app/o/"
+    f"pets%2F{CAPP_SLUG}-a90964df%2Fspritesheet.webp"
+    "?alt=media&token=2031d61e-c85c-4315-b804-1606c66c6a22"
 )
 
 
@@ -72,6 +92,8 @@ def test_supported_hosts_covers_every_site():
     assert "codex-pets.net" in hosts
     assert "codexpets.net" in hosts
     assert "codexpets.org" in hosts
+    assert "codex-pets.org" in hosts
+    assert "codexpets.app" in hosts
     assert "petdex.dev" in hosts
     assert not any(host.startswith("www.") for host in hosts)
 
@@ -87,6 +109,10 @@ def test_supported_hosts_covers_every_site():
         ("https://codexpets.org/pets/otterumells/", "Codex Pets"),
         (CNET_URL, "CodexPets.net"),
         ("https://www.codexpets.net/gallery/bankr/", "CodexPets.net"),
+        (DORG_URL, "Codex Pets.org"),
+        ("https://www.codex-pets.org/pets/aemeath/", "Codex Pets.org"),
+        (CAPP_URL, "Codex Pets.app"),
+        ("https://codexpets.app/pets/scoomdroll-jimothy/", "Codex Pets.app"),
         (DEX_URL, "Petdex"),
         ("https://www.petdex.dev/pets/deepseek-2/", "Petdex"),
     ],
@@ -119,6 +145,10 @@ def test_find_source_rejects_unknown_host(link):
         "https://codexpets.org/pets/../etc/passwd",
         "https://codexpets.net/gallery",
         "https://codexpets.net/gallery/",
+        "https://codex-pets.org/pets/",
+        "https://codex-pets.org/pets/Upper_Case",
+        "https://codexpets.app/pets/",
+        "https://codexpets.app/pets/Upper_Case",
         "https://petdex.dev/pets/",
         "https://petscodex.com/pets/Upper_Case",
     ],
@@ -646,8 +676,331 @@ def test_codexpets_net_gallery_rejects_broken_page(tmp_path):
         importers.import_from_url(CNET_URL, tmp_path, fetch=fetch)
 
 
+# -- codex-pets.org（宠物索引页内嵌数据 + 来源站点图集兜底） ----------
+def corg_page(
+    slug: str = DORG_SLUG,
+    *,
+    sheet: str = DORG_ASSET,
+    name: str = "Aemeath",
+    description: str = "A tiny pixel-art chibi fan pet inspired by Aemeath.",
+    author: str = "Akira97",
+    species: str = "Person",
+    tags: tuple[str, ...] = ("Codex Pet", "Spritesheet", "Person"),
+    page_urls: tuple[str, ...] | None = None,
+) -> bytes:
+    """造一个和 codex-pets.org 详情页同构的页面（JSON-LD + flight 记录）。"""
+    if page_urls is None:
+        page_urls = (
+            f"https://codex-pet.org/pets/{slug}/",
+            f"https://codexpets.net/gallery/{slug}",
+            f"https://petdex.dev/pets/{slug}",
+        )
+    ld_payload = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "WebPage",
+                "@id": f"https://codex-pets.org/pets/{slug}/#page",
+                "url": f"https://codex-pets.org/pets/{slug}/",
+            },
+            {
+                "@type": "CreativeWork",
+                "@id": f"https://codex-pets.org/pets/{slug}/#pet-reference",
+                "name": name,
+                "description": f"Meet {name}, a {species} Codex Pets companion.",
+                "url": f"https://codex-pets.org/pets/{slug}/",
+                "image": sheet,
+                "creator": {"@type": "Thing", "name": author},
+                "keywords": "Codex Pet, " + species,
+            },
+        ],
+    }
+    q = lambda value: json.dumps(value, ensure_ascii=False)
+    record = (
+        f'<script>self.__next_f.push([1,"l:$R[14]={{id:"source-linked-{slug}",'
+        f'slug:{q(slug)},sourceSlug:{q(slug)},route:"/pets/{slug}/",'
+        f'name:{q(name)},description:{q(description)},creator:{q(author)},'
+        f'species:{q(species)},tags:$R[15]={q(list(tags))},'
+        f'image_url:{q(sheet)},previewImage:{q(sheet)},'
+        f'source:$R[18]={{primaryUrl:{q(f"https://codex-pet.org/pets/{slug}/")},'
+        f'sites:$R[19]=["codex-pet.org","codexpets.net","petdex.dev"],'
+        f'pageUrls:$R[20]={q(list(page_urls))}}},'
+        f'sourceAssets:$R[21]={{spritesheetUrl:{q(sheet)}}}}}"])</script>'
+    )
+    html = (
+        "<!doctype html><html><head>"
+        '<script type="application/ld+json">'
+        + json.dumps(ld_payload, ensure_ascii=False)
+        + "</script></head><body>"
+        + record
+        + "</body></html>"
+    )
+    return html.encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("link", "slug"),
+    [
+        (DORG_URL, DORG_SLUG),
+        (f"https://www.codex-pets.org/pets/{DORG_SLUG}/", DORG_SLUG),
+        (f"codex-pets.org/pets/{DORG_SLUG}?from=share", DORG_SLUG),
+    ],
+)
+def test_codex_pets_org_parse(link, slug):
+    target = CodexPetsOrgSite().parse(link)
+    assert target is not None
+    assert target.slug == slug
+    assert target.page_url == f"https://codex-pets.org/pets/{slug}"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://codex-pets.org/",
+        "https://codex-pets.org/pets/",
+        "https://codex-pets.org/pets/aemeath/frames",
+        "https://codex-pets.org/pets/Upper_Case",
+        "https://example.com/pets/aemeath",
+        DORG_SLUG,
+    ],
+)
+def test_codex_pets_org_parse_rejects(link):
+    assert CodexPetsOrgSite().parse(link) is None
+
+
+def test_codex_pets_org_fetch_remote_reads_embedded_record():
+    fetch = fake_fetch({DORG_URL: (corg_page(), "text/html; charset=utf-8")})
+
+    remote = CodexPetsOrgSite().fetch_remote(CodexPetsOrgSite().parse(DORG_URL), fetch)
+
+    assert remote.slug == DORG_SLUG
+    assert remote.name == "Aemeath"
+    assert remote.description.startswith("A tiny pixel-art")
+    assert remote.author == "Akira97"
+    assert remote.kind == "person"
+    assert remote.sheet_url == DORG_ASSET
+    assert remote.extra["keywords"] == "Codex Pet, Spritesheet, Person"
+    assert remote.extra["species"] == "Person"
+    assert remote.fallback_pages == (DORG_CNET_URL, DORG_DEX_URL)
+
+
+def test_codex_pets_org_import_writes_pet_folder(tmp_path):
+    sheet = make_sheet(rows=9)
+    requested: list[str] = []
+    inner = fake_fetch(
+        {
+            DORG_URL: (corg_page(), "text/html"),
+            DORG_ASSET: (sheet, "image/webp"),
+        }
+    )
+
+    def fetch(url: str, **kwargs):
+        requested.append(url)
+        return inner(url, **kwargs)
+
+    folder = importers.import_from_url(DORG_URL, tmp_path, fetch=fetch)
+
+    manifest = json.loads((folder / "pet.json").read_text(encoding="utf-8"))
+    assert folder == tmp_path / DORG_SLUG
+    assert manifest["id"] == DORG_SLUG
+    assert manifest["displayName"] == "Aemeath"
+    assert manifest["author"] == "Akira97"
+    assert manifest["kind"] == "person"
+    assert manifest["keywords"] == "Codex Pet, Spritesheet, Person"
+    assert manifest["spriteVersionNumber"] == 1  # 9 行
+    assert manifest["spritesheetPath"] == "spritesheet.png"
+    assert manifest["source"] == DORG_URL
+    assert "fallback_pages" not in manifest
+    assert (folder / "spritesheet.png").read_bytes() == sheet
+    # 直连成功时不去碰来源站点
+    assert DORG_CNET_URL not in requested
+    assert DORG_DEX_URL not in requested
+
+
+def test_codex_pets_org_falls_back_to_source_site_when_asset_blocked(tmp_path):
+    sheet = make_sheet(rows=9)
+    fetch = fake_fetch(
+        {
+            DORG_URL: (corg_page(), "text/html"),
+            # assets.codex-pet.org 被拦；Petdex 来源页有同一只宠物
+            DORG_DEX_URL: (
+                dex_page(
+                    slug=DORG_SLUG,
+                    sheet=DORG_DEX_SHEET,
+                    name="备用名字",
+                    description="dex description",
+                    author="dex-author",
+                ),
+                "text/html",
+            ),
+            DORG_DEX_SHEET: (sheet, "image/webp"),
+        }
+    )
+
+    folder = importers.import_from_url(DORG_URL, tmp_path, fetch=fetch)
+
+    manifest = json.loads((folder / "pet.json").read_text(encoding="utf-8"))
+    assert folder == tmp_path / DORG_SLUG
+    # 元信息保留 codex-pets.org 页面里的那份
+    assert manifest["displayName"] == "Aemeath"
+    assert manifest["description"].startswith("A tiny pixel-art")
+    assert manifest["author"] == "Akira97"
+    assert manifest["source"] == DORG_URL
+    assert (folder / "spritesheet.png").read_bytes() == sheet
+
+
+def test_codex_pets_org_rejects_broken_page_and_missing_sheet(tmp_path):
+    with pytest.raises(PetImportError):
+        importers.import_from_url(
+            DORG_URL,
+            tmp_path,
+            fetch=fake_fetch({DORG_URL: (b"<html>oops</html>", "text/html")}),
+        )
+    with pytest.raises(PetImportError):
+        importers.import_from_url(
+            DORG_URL,
+            tmp_path,
+            fetch=fake_fetch({DORG_URL: (corg_page(sheet=""), "text/html")}),
+        )
+
+
+# -- codexpets.app（RSC flight 数据 + Firebase 图集） --------------------
+def capp_page(
+    slug: str = CAPP_SLUG,
+    *,
+    sheet: str = CAPP_SHEET,
+    name: str = "DeepSeek · 蓝色大肥鱼",
+    description: str = "在爱里长大的鲸鱼娘，温柔耐心，轻松里带着一点小机灵。",
+    author: str = "https://github.com/StephenQiu30",
+    tags: tuple[str, ...] = ("chibi", "whale", "cute"),
+) -> bytes:
+    """造一个和 codexpets.app 详情页同构的页面（RSC flight 分两片推送）。"""
+    pet = {
+        "id": f"{slug}-a90964df",
+        "slug": slug,
+        "displayName": name,
+        "originalDisplayName": name,
+        "description": description,
+        "status": "approved",
+        "source": "community",
+        "authorName": author,
+        "spritesheetUrl": sheet,
+        "manifestUrl": "",
+        "tags": list(tags),
+        "downloads": 32,
+        "views": 47,
+    }
+    payload = ["$", "$L12", None, {"pet": pet}]
+    flight = (
+        '6:I[39756,["chunk.js"],"Default"]\n'
+        "8:" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+    )
+    middle = len(flight) // 2
+    pushes = "".join(
+        "<script>self.__next_f.push([1,"
+        + json.dumps(part, ensure_ascii=False)
+        + "])</script>"
+        for part in (flight[:middle], flight[middle:])
+    )
+    html = (
+        f'<!doctype html><html lang="en"><head><title>{name} | Codex Pets</title>'
+        "</head><body>"
+        + pushes
+        + "</body></html>"
+    )
+    return html.encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("link", "slug"),
+    [
+        (CAPP_URL, CAPP_SLUG),
+        (f"https://codexpets.app/pets/{CAPP_SLUG}/", CAPP_SLUG),
+        (f"codexpets.app/pets/{CAPP_SLUG}?ref=market", CAPP_SLUG),
+    ],
+)
+def test_codexpets_app_parse(link, slug):
+    target = CodexPetsApp().parse(link)
+    assert target is not None
+    assert target.slug == slug
+    assert target.page_url == f"https://www.codexpets.app/pets/{slug}"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://www.codexpets.app/",
+        "https://www.codexpets.app/pets/",
+        "https://www.codexpets.app/pets/a/b",
+        "https://www.codexpets.app/pets/Upper_Case",
+        "https://example.com/pets/aemeath",
+        CAPP_SLUG,
+    ],
+)
+def test_codexpets_app_parse_rejects(link):
+    assert CodexPetsApp().parse(link) is None
+
+
+def test_codexpets_app_fetch_remote_reads_rsc_data():
+    fetch = fake_fetch({CAPP_URL: (capp_page(), "text/html; charset=utf-8")})
+
+    remote = CodexPetsApp().fetch_remote(CodexPetsApp().parse(CAPP_URL), fetch)
+
+    assert remote.slug == CAPP_SLUG
+    assert remote.name == "DeepSeek · 蓝色大肥鱼"
+    assert remote.description == "在爱里长大的鲸鱼娘，温柔耐心，轻松里带着一点小机灵。"
+    assert remote.author == "https://github.com/StephenQiu30"
+    assert remote.extra["keywords"] == "chibi, whale, cute"
+    assert remote.sheet_url == CAPP_SHEET
+
+
+def test_codexpets_app_import_writes_pet_folder(tmp_path):
+    sheet = make_sheet(rows=9)
+    requested: list[str] = []
+    inner = fake_fetch(
+        {
+            CAPP_URL: (capp_page(), "text/html"),
+            CAPP_SHEET: (sheet, "image/webp"),
+        }
+    )
+
+    def fetch(url: str, **kwargs):
+        requested.append(url)
+        return inner(url, **kwargs)
+
+    folder = importers.import_from_url(CAPP_URL, tmp_path, fetch=fetch)
+
+    manifest = json.loads((folder / "pet.json").read_text(encoding="utf-8"))
+    assert folder == tmp_path / CAPP_SLUG
+    assert manifest["id"] == CAPP_SLUG
+    assert manifest["displayName"] == "DeepSeek · 蓝色大肥鱼"
+    assert manifest["description"] == "在爱里长大的鲸鱼娘，温柔耐心，轻松里带着一点小机灵。"
+    assert manifest["author"] == "https://github.com/StephenQiu30"
+    assert manifest["keywords"] == "chibi, whale, cute"
+    assert manifest["spriteVersionNumber"] == 1  # 9 行
+    assert manifest["spritesheetPath"] == "spritesheet.png"
+    assert manifest["source"] == CAPP_URL
+    assert (folder / "spritesheet.png").read_bytes() == sheet
+    assert requested == [CAPP_URL, CAPP_SHEET]
+
+
+def test_codexpets_app_rejects_broken_page_and_missing_sheet(tmp_path):
+    with pytest.raises(PetImportError):
+        importers.import_from_url(
+            CAPP_URL,
+            tmp_path,
+            fetch=fake_fetch({CAPP_URL: (b"<html>oops</html>", "text/html")}),
+        )
+    with pytest.raises(PetImportError):
+        importers.import_from_url(
+            CAPP_URL,
+            tmp_path,
+            fetch=fake_fetch({CAPP_URL: (capp_page(sheet=""), "text/html")}),
+        )
+
+
 # -- 设置页 -----------------------------------------------------------
-@pytest.mark.parametrize("link", [NET_URL, ORG_URL, CNET_URL, DEX_URL])
+@pytest.mark.parametrize("link", [NET_URL, ORG_URL, CNET_URL, DORG_URL, CAPP_URL, DEX_URL])
 def test_settings_dialog_accepts_new_sites(controller, monkeypatch, link):
     controller.open_settings()
     dialog = controller._dialog
