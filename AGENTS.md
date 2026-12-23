@@ -43,6 +43,7 @@ pet/
     base.py             插件基类 PetSource、RemotePet、下载 / 校验 / 写盘
     petscodex.py        petscodex.com 插件（详情页 HTML + 固定图集接口）
     codexpets_net.py    codex-pets.net 插件（hash 路由 SPA + /api/pets/<slug>）
+    codexpets_net_gallery.py  codexpets.net 插件（/gallery|/pets/<slug> 页面 JSON-LD → R2 图集）
     codexpets_org.py    codexpets.org 插件（/pets/<slug>/pet.json 标准包）
     petdex.py           petdex.dev 插件（宠物页 JSON-LD + CDN 图集）
   petwindow.py          宠物窗口：无边框透明、置顶、穿透、拖拽、漫游、右键菜单
@@ -154,6 +155,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
       Codex Pet 目录发布，取 `/pets/<slug>/pet.json`（`displayName` / `description` /
       `spritesheetPath`，无作者字段）+ `/pets/<slug>/spritesheet.webp`；`pet.json` 里
       的额外字段（`author` / `kind` 等）通过 `RemotePet.extra` 原样写回本地 `pet.json`。
+    - `codexpets.net`（`https://codexpets.net/gallery/<slug>` 与 `/pets/<slug>`，Next.js）：
+      页面 JSON-LD 里 `@id` 以 `#pet` 结尾的节点给出名字（去掉 ` Codex Pet` 后缀）/
+      介绍 / `creator.name` 作者 / `keywords` 等，图集地址从页面里的
+      `spritesheet.webp` / `spritesheet.png` 绝对 URL 取（R2，路径带 `imported/petdex`
+      或 `pets` 前缀，不能按 slug 拼），没有时用 JSON-LD 预览图同目录的 `spritesheet.*`
+      兜底；`extra` 保留 `keywords` / `license` / `version` / `datePublished` /
+      `dateModified` / `isBasedOn`。**注意模块名 `codexpets_net_gallery.py`**，
+      `codexpets_net.py` 是带连字符的 `codex-pets.net`。
     - `petdex.dev`（Next.js，`https://petdex.dev/pets/<slug>`）：没有公开的 `pet.json`
       （`/pets/<slug>/pet.json`、`/pets/<slug>/spritesheet.webp` 都是 404，
       `/api/pets/<slug>` 要登录返回 401），所以只解析页面里的
@@ -698,6 +707,18 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   说明文字与状态胶囊都跟着刷新。
 - 测试新增 `tests/test_docs.py` 3 项（首屏控件与 8 动作顺序 / 图集资源尺寸 / 四语言
   译文齐全），全量 407 项；三份 README 测试徽章同步到 407。
+- **市场 / 导入新增 codexpets.net（图库 `https://codexpets.net/gallery`）**：新增插件
+  `pet/importers/codexpets_net_gallery.py`（类 `CodexPetsNetGallery`），支持
+  `/gallery/<slug>` 与 `/pets/<slug>` 两类链接（即使用户粘贴页面上的图集地址也不会误认）；
+  解析页面 JSON-LD `#pet` 节点取名称 / 介绍 / 作者 / 关键词，图集地址从页面里的
+  `spritesheet.webp|png` URL 取（srcset / 预览 / RSC 里都有），缺失时用预览图同目录
+  的 `spritesheet.*` 兜底；站点自带 R2 资源不经 Cloudflare API。
+- 市场页自动多出第五张卡片（`market_home` = `https://codexpets.net/gallery`，青蓝色
+  accent `#06b6d4`）；官网 `docs/index.html` + 四份 `docs/i18n.js` 的「市场 / 来源 /
+  FAQ / 截图说明」同步改成五站；三份 README 的站点列表 / 截图说明 / 导入表格与测试
+  徽章同步。`tests/test_import_sources.py` 新增 21 项（路径解析与拒绝 / JSON-LD 解析 /
+  页面抓取 / 预览图兜底 / 导入写盘与坏页面），`tests/test_ui.py` 市场断言改成五站，
+  全量 428 项；重跑 `just shots` 更新 `settings-market.png`。
 
 ### 0.9.5（开机自启隐藏控制台 + 配置文件损坏弹窗 + 更新代理支持 SOCKS）
 

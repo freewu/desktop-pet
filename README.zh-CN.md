@@ -12,7 +12,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-407%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-428%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -52,7 +52,7 @@
 - **宠物库**：扫描已导入目录、`~/.codex/pets`、`~/.petdex/pets`、随程序附带的 `pets/`
   以及自定义目录；支持从文件夹导入。
 - **链接导入（插件式）**：粘贴宠物站点链接，自动下载精灵图并生成 `pet.json`。已支持
-  `petscodex.com`、`codex-pets.net`、`codexpets.org`、`petdex.dev`；新增站点只需写一个
+  `petscodex.com`、`codex-pets.net`、`codexpets.org`、`codexpets.net`、`petdex.dev`；新增站点只需写一个
   插件，设置页与错误提示会自动带上新域名。
 - **.zip 导入 / 导出**：把任意一只宠物打包成 `.zip` 发给别人；解包有路径穿越防护、
   大小与文件数上限，并且兼容「外面套了一层文件夹」的压缩包。
@@ -64,7 +64,7 @@
   悬停提示与菜单最底部都显示当前版本号。
 - **更新检测**：启动时在后台子线程向 GitHub Releases 查询新版本（设置页「基本 → 启动时自动检查更新」可关），发现新版本时托盘弹一条通知；点通知或 **信息 → 检查更新…** 会下载当前平台的安装包、替换程序并重启（源码运行时只提供下载页）。手动检查会立刻弹出「正在检查更新…」窗口并在结果回来时原地更新，界面从不等网络。可在**设置页 → 基本 → 更新代理**里配置访问 GitHub Release 的 HTTP / HTTPS / SOCKS 代理（支持 http / https / socks4 / socks5）。
 - **五 tab 设置页**：「宠物」（列表 + 实时预览 + 彩色状态标签 + 导入 / 导出）、
-  「市场」（四个宠物站点卡片）、「基本」（大小、行为、开机自启、更新代理、界面语言）、
+  「市场」（五个宠物站点卡片）、「基本」（大小、行为、开机自启、更新代理、界面语言）、
   「交互」（本地接口、消息队列、对话气泡、动作执行）、「信息」（版本、项目地址、日志路径）。
 - **本地接口 + 对话气泡**：本机程序 POST 一句话（可选临时底色 / 不透明度），宠物头顶弹出
   卡通气泡；也能 POST 一个动作（挥手 / 跳跃 / 跑步 / 失败 / 思考…）让它动起来。
@@ -88,7 +88,7 @@
     </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-market.png" width="430" alt="设置页：市场">
-      <br><sub><b>市场</b> — 四个宠物站点卡片，点一下用浏览器打开</sub>
+      <br><sub><b>市场</b> — 五个宠物站点卡片，点一下用浏览器打开</sub>
     </td>
   </tr>
   <tr>
@@ -188,6 +188,7 @@ mypet/
 | Pets Codex | `https://petscodex.com/pets/cozy-roco-abu` | 详情页 HTML + `/pet-image.php` 图集接口 |
 | Codex Pets | `https://codex-pets.net/#/pets/shockwave-tfp-04-worn-metal` | `/api/pets/<slug>` JSON（取 `spritesheetUrl`） |
 | CodexPets | `https://codexpets.org/pets/otterumells` | `/pets/<slug>/pet.json` + `/pets/<slug>/spritesheet.webp` |
+| CodexPets.net | `https://codexpets.net/gallery/bankr` | 图库 / 宠物页 JSON-LD（`#pet` 节点）+ 页面里的 `spritesheet.webp` / `.png` 地址（R2） |
 | Petdex | `https://petdex.dev/pets/deepseek` | 宠物页 JSON-LD（`#pet` 节点）+ `assets.petdex.dev` 上的 `sprite.webp` |
 
 流程：按域名挑插件 → 解析 slug（纯函数，不联网）→ 抓站点数据（名字 / 介绍 / 作者 / 图集地址）

@@ -1,4 +1,4 @@
-"""插件式链接导入测试：域名匹配、codex-pets.net、codexpets.org、petdex.dev（全部离线）。"""
+"""插件式链接导入测试：域名匹配、codex-pets.net、codexpets.net、codexpets.org、petdex.dev（全部离线）。"""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pet import importers  # noqa: E402
 from pet.animations import CELL_HEIGHT, CELL_WIDTH, COLUMNS  # noqa: E402
 from pet.importers import PetImportError, find_source, supported_hosts  # noqa: E402
 from pet.importers.codexpets_net import CodexPetsNet  # noqa: E402
+from pet.importers.codexpets_net_gallery import CodexPetsNetGallery  # noqa: E402
 from pet.importers.codexpets_org import CodexPetsOrg  # noqa: E402
 from pet.importers.petdex import PetDex, parse_page  # noqa: E402
 
@@ -31,6 +32,15 @@ ORG_SHEET = f"https://codexpets.org/pets/{ORG_SLUG}/spritesheet.webp"
 DEX_SLUG = "deepseek"
 DEX_URL = f"https://petdex.dev/pets/{DEX_SLUG}"
 DEX_ASSET = f"https://assets.petdex.dev/pets/{DEX_SLUG}-2e775a8fd69b/sprite.webp"
+
+CNET_SLUG = "bankr"
+CNET_URL = f"https://codexpets.net/gallery/{CNET_SLUG}"
+CNET_PETS_SLUG = "dad-coder"
+CNET_PETS_URL = f"https://codexpets.net/pets/{CNET_PETS_SLUG}"
+CNET_SHEET = (
+    "https://pub-4976a79db284484f8d370de741d18cf9.r2.dev/"
+    f"codex-pets/imported/petdex/{CNET_SLUG}/spritesheet.webp"
+)
 
 
 def make_sheet(rows: int = 9) -> bytes:
@@ -60,6 +70,7 @@ def test_supported_hosts_covers_every_site():
     hosts = supported_hosts()
     assert "petscodex.com" in hosts
     assert "codex-pets.net" in hosts
+    assert "codexpets.net" in hosts
     assert "codexpets.org" in hosts
     assert "petdex.dev" in hosts
     assert not any(host.startswith("www.") for host in hosts)
@@ -74,6 +85,8 @@ def test_supported_hosts_covers_every_site():
         ("https://www.codex-pets.net/pets/shockwave-tfp-04-worn-metal", "Codex Pets"),
         (ORG_URL, "Codex Pets"),
         ("https://codexpets.org/pets/otterumells/", "Codex Pets"),
+        (CNET_URL, "CodexPets.net"),
+        ("https://www.codexpets.net/gallery/bankr/", "CodexPets.net"),
         (DEX_URL, "Petdex"),
         ("https://www.petdex.dev/pets/deepseek-2/", "Petdex"),
     ],
@@ -104,6 +117,8 @@ def test_find_source_rejects_unknown_host(link):
         "https://codexpets.org/",  # 没有 slug
         "https://codex-pets.net/#/pets/",  # 没有 slug
         "https://codexpets.org/pets/../etc/passwd",
+        "https://codexpets.net/gallery",
+        "https://codexpets.net/gallery/",
         "https://petdex.dev/pets/",
         "https://petscodex.com/pets/Upper_Case",
     ],
@@ -476,8 +491,163 @@ def test_petdex_rejects_page_without_sheet(tmp_path):
         importers.import_from_url(DEX_URL, tmp_path, fetch=fetch)
 
 
+# -- codexpets.net（图库 / 自有宠物页 JSON-LD + R2 图集） ---------------
+def cnet_page(
+    slug: str = CNET_SLUG,
+    *,
+    section: str = "gallery",
+    sheet: str = CNET_SHEET,
+    name: str = "Bankr",
+    description: str = "A small cream-colored terminal pet.",
+    author: str = "Mission S.",
+    keywords: str = "object",
+    preview_only: bool = False,
+) -> bytes:
+    """造一个和 codexpets.net 详情页同构的页面。"""
+    preview = sheet.replace("/spritesheet.", "/preview.")
+    payload = [
+        {
+            "@context": "https://schema.org",
+            "@type": "CreativeWork",
+            "@id": f"https://codexpets.net/{section}/{slug}#pet",
+            "name": f"{name} Codex Pet",
+            "description": description,
+            "url": f"https://codexpets.net/{section}/{slug}",
+            "image": preview,
+            "keywords": keywords,
+            "creator": {
+                "@type": "Person",
+                "name": author,
+                "url": "https://petdex.crafter.run/pets/bankr",
+            },
+            "isBasedOn": "https://petdex.crafter.run/pets/bankr",
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [{"@type": "ListItem", "name": "Gallery"}],
+        },
+    ]
+    sprite = (
+        ""
+        if preview_only
+        else f'<div style="--sprite-url:url(&quot;{sheet}&quot;);--sprite-y:0%"></div>'
+    )
+    html = (
+        "<!doctype html><html><head>"
+        '<script type="application/ld+json">'
+        + json.dumps(payload, ensure_ascii=False)
+        + "</script></head><body>"
+        + sprite
+        + "</body></html>"
+    )
+    return html.encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("link", "slug", "section"),
+    [
+        (CNET_URL, CNET_SLUG, "gallery"),
+        (f"https://www.codexpets.net/gallery/{CNET_SLUG}/", CNET_SLUG, "gallery"),
+        (f"https://codexpets.net/gallery/{CNET_SLUG}?from=share", CNET_SLUG, "gallery"),
+        (CNET_PETS_URL, CNET_PETS_SLUG, "pets"),
+    ],
+)
+def test_codexpets_net_gallery_parse(link, slug, section):
+    target = CodexPetsNetGallery().parse(link)
+    assert target is not None
+    assert target.slug == slug
+    assert target.page_url == f"https://codexpets.net/{section}/{slug}"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://codexpets.net/",
+        "https://codexpets.net/gallery",
+        "https://codexpets.net/gallery/",
+        "https://codexpets.net/gallery/bankr/download",
+        "https://codexpets.net/pets/Upper%20Case",
+        "https://example.com/gallery/bankr",
+        CNET_SLUG,
+    ],
+)
+def test_codexpets_net_gallery_parse_rejects(link):
+    assert CodexPetsNetGallery().parse(link) is None
+
+
+def test_codexpets_net_gallery_parse_page_reads_pet_node():
+    from pet.importers.codexpets_net_gallery import parse_page as read_page
+
+    node = read_page(cnet_page().decode(), CNET_SLUG)
+    assert node["name"] == "Bankr Codex Pet"
+    assert node["creator"]["name"] == "Mission S."
+
+
+def test_codexpets_net_gallery_fetch_remote_reads_page():
+    fetch = fake_fetch({CNET_URL: (cnet_page(), "text/html; charset=utf-8")})
+
+    remote = CodexPetsNetGallery().fetch_remote(
+        CodexPetsNetGallery().parse(CNET_URL), fetch
+    )
+
+    assert remote.slug == CNET_SLUG
+    assert remote.name == "Bankr"
+    assert remote.description == "A small cream-colored terminal pet."
+    assert remote.author == "Mission S."
+    assert remote.sheet_url == CNET_SHEET
+    assert remote.extra["keywords"] == "object"
+    assert remote.extra["isBasedOn"] == "https://petdex.crafter.run/pets/bankr"
+
+
+def test_codexpets_net_gallery_sheet_falls_back_to_preview_sibling():
+    sheet = (
+        "https://pub-4976a79db284484f8d370de741d18cf9.r2.dev/"
+        f"codex-pets/pets/{CNET_PETS_SLUG}/spritesheet.png"
+    )
+    page = cnet_page(
+        section="pets", slug=CNET_PETS_SLUG, sheet=sheet, preview_only=True
+    )
+    fetch = fake_fetch({CNET_PETS_URL: (page, "text/html")})
+
+    remote = CodexPetsNetGallery().fetch_remote(
+        CodexPetsNetGallery().parse(CNET_PETS_URL), fetch
+    )
+
+    assert remote.sheet_url == sheet
+
+
+def test_codexpets_net_gallery_import_writes_pet_folder(tmp_path):
+    sheet = make_sheet(rows=9)
+    fetch = fake_fetch(
+        {
+            CNET_URL: (cnet_page(), "text/html"),
+            CNET_SHEET: (sheet, "image/webp"),
+        }
+    )
+
+    folder = importers.import_from_url(CNET_URL, tmp_path, fetch=fetch)
+
+    manifest = json.loads((folder / "pet.json").read_text(encoding="utf-8"))
+    assert folder == tmp_path / CNET_SLUG
+    assert manifest["id"] == CNET_SLUG
+    assert manifest["displayName"] == "Bankr"
+    assert manifest["author"] == "Mission S."
+    assert manifest["spriteVersionNumber"] == 1  # 9 行
+    assert manifest["spritesheetPath"] == "spritesheet.png"
+    assert manifest["source"] == CNET_URL
+    assert manifest["keywords"] == "object"
+    assert (folder / "spritesheet.png").read_bytes() == sheet
+
+
+def test_codexpets_net_gallery_rejects_broken_page(tmp_path):
+    fetch = fake_fetch({CNET_URL: (b"<html>oops</html>", "text/html")})
+    with pytest.raises(PetImportError):
+        importers.import_from_url(CNET_URL, tmp_path, fetch=fetch)
+
+
 # -- 设置页 -----------------------------------------------------------
-@pytest.mark.parametrize("link", [NET_URL, ORG_URL, DEX_URL])
+@pytest.mark.parametrize("link", [NET_URL, ORG_URL, CNET_URL, DEX_URL])
 def test_settings_dialog_accepts_new_sites(controller, monkeypatch, link):
     controller.open_settings()
     dialog = controller._dialog

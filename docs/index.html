@@ -120,8 +120,8 @@
       宠物、市场、基本、交互、信息，改大小是实时的。</p>
     </article>
     <article class="card">
-      <h3 data-i18n="f.market.title">🛒 四个站点一键导入</h3>
-      <p data-i18n="f.market.body">市场页列出 Pets Codex、Codex Pets、CodexPets、PetDex 四家站点（带真实 favicon），
+      <h3 data-i18n="f.market.title">🛒 五个站点一键导入</h3>
+      <p data-i18n="f.market.body">市场页列出 Pets Codex、Codex Pets、CodexPets、CodexPets.net、PetDex 五家站点（带真实 favicon），
       点卡片开站点，粘贴链接就能导入；导入后自动变成当前宠物。</p>
     </article>
     <article class="card">
@@ -164,7 +164,7 @@
     </figure>
     <figure>
       <a href="images/settings-market.png" data-zoom><img src="images/settings-market.png" alt="设置页：市场" loading="lazy"></a>
-      <figcaption data-i18n-html="shot.market"><strong>市场</strong>：四个宠物站点卡片，点一下开站点</figcaption>
+      <figcaption data-i18n-html="shot.market"><strong>市场</strong>：五个宠物站点卡片，点一下开站点</figcaption>
     </figure>
     <figure>
       <a href="images/settings-basic.png" data-zoom><img src="images/settings-basic.png" alt="设置页：基本设置" loading="lazy"></a>
@@ -400,6 +400,7 @@ await fetch("http://127.0.0.1:8765/say", {
     <li><a href="https://petscodex.com"><strong>Pets Codex</strong><span>petscodex.com</span></a></li>
     <li><a href="https://codex-pets.net"><strong>Codex Pets</strong><span>codex-pets.net</span></a></li>
     <li><a href="https://codexpets.org"><strong>CodexPets</strong><span>codexpets.org</span></a></li>
+    <li><a href="https://codexpets.net/gallery"><strong>CodexPets.net</strong><span>codexpets.net/gallery</span></a></li>
     <li><a href="https://petdex.dev"><strong>PetDex</strong><span>petdex.dev</span></a></li>
   </ul>
   <p class="sub" data-i18n-html="src.foot">
@@ -466,7 +467,7 @@ await fetch("http://127.0.0.1:8765/say", {
     对方导入即可复刻。去重按内容指纹，所以包名乱起也不会重复入库。</dd>
 
     <dt data-i18n="faq.q13">能不能一次导入好几只？</dt>
-    <dd data-i18n-html="faq.a13">目前一次一只（文件夹 / 单个 .zip / 一条链接）。链接导入支持四个站点，
+    <dd data-i18n-html="faq.a13">目前一次一只（文件夹 / 单个 .zip / 一条链接）。链接导入支持五个站点，
     想加新站点是写一个 <code>PetSource</code> 子类的事，不用改界面。</dd>
 
     <dt data-i18n="faq.q14">官网为什么有时是深色？</dt>

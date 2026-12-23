@@ -293,7 +293,7 @@ def test_market_tab_lists_supported_sites(controller):
     dialog = controller._dialog
 
     sites = market_sites()
-    assert len(sites) == 4
+    assert len(sites) == 5
     assert len(dialog.site_cards) == len(sites)
     for card, source in zip(dialog.site_cards, sites):
         assert card.title_label.text() == source.market_title()
@@ -304,7 +304,13 @@ def test_market_tab_lists_supported_sites(controller):
         assert not card.icon_label.pixmap().isNull()
 
     hosts = {card.host_label.text() for card in dialog.site_cards}
-    assert hosts == {"petscodex.com", "codex-pets.net", "codexpets.org", "petdex.dev"}
+    assert hosts == {
+        "petscodex.com",
+        "codex-pets.net",
+        "codexpets.org",
+        "codexpets.net",
+        "petdex.dev",
+    }
 
 
 def test_market_cards_open_site(controller):
