@@ -9,16 +9,22 @@
 It loads **Codex Pet** sprite sheets and breathes, waves, hops and wanders around —
 and any local program can make it talk or act through a tiny HTTP API.
 
+[![Desktop Pet Hub](https://img.shields.io/badge/Desktop%20Pet%20Hub-12%2C000%2B%20Codex%20Pets-FF6B35?style=for-the-badge)](https://pet-hub.bluefrog.vip/)
+
+<p>🐾 <strong>Browse 12,000+ pets first:</strong><a href="https://pet-hub.bluefrog.vip/"><strong>Desktop Pet Hub · Codex Pets Index</strong></a><br>
+<sub>Search and filter pets from seven sites by source or category — copy a link and import it right back here.</sub></p>
+
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-463%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-464%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
 
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
+[Pet Hub](https://pet-hub.bluefrog.vip/) ·
 [Website](https://freewu.github.io/desktop-pet/) ·
 [Download](https://github.com/freewu/desktop-pet/releases/latest) ·
 [Local API](https://freewu.github.io/desktop-pet/#api) ·
@@ -47,6 +53,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 
 ## Highlights
 
+- **Pet Hub gallery** — [Desktop Pet Hub](https://pet-hub.bluefrog.vip/) indexes 12,000+ Codex desktop pets from seven sites with search and source / category filters; find one there, copy its link and paste it into **Import from link…**.
 - **Codex Pet sprite sheets** — v1 (8×9, 1536×1872) and v2 (8×11, 1536×2288), 192×208 cells, one animation per row, frames cached per package.
 - **Pet library** — scans the imported folder, `~/.codex/pets`, `~/.petdex/pets`, a bundled `pets/` folder and any custom directories, with folder import built in.
 - **Import from a link (pluggable)** — paste a pet-page URL and the sprite sheet plus `pet.json` are downloaded for you. Supports `petscodex.com`, `codex-pets.net`, `codexpets.org`, `codexpets.net`, `codex-pets.org`, `codexpets.app` and `petdex.dev`; adding a site is one small plugin, no UI changes.

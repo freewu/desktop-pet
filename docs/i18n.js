@@ -22,10 +22,10 @@ window.SITE_I18N = (function () {
     zh_CN: {
       title: '桌面宠物 Desktop Pet · Codex Pet 桌宠',
       description:
-        '桌面宠物：在桌面上养一只会走动的小宠物。支持 Codex Pet 图集、托盘切换、市场一键导入、本地 HTTP 接口说话与做动作。Windows / macOS / Linux 单文件，双击即用。',
+        '桌面宠物：在桌面上养一只会走动的小宠物。支持 Codex Pet 图集、托盘切换、市场一键导入、本地 HTTP 接口说话与做动作。还可在 Desktop Pet Hub 浏览 12,000+ 桌宠图库。Windows / macOS / Linux 单文件，双击即用。',
       ogTitle: '桌面宠物 Desktop Pet',
       ogDescription:
-        '在桌面上养一只 Codex Pet：拖拽、漫游、托盘切换、市场导入、本地接口说话与做动作。',
+        '在桌面上养一只 Codex Pet：拖拽、漫游、托盘切换、市场导入、本地接口说话与做动作；也可逛 Desktop Pet Hub 桌宠图库。',
     },
   };
 
@@ -54,6 +54,10 @@ window.SITE_I18N = (function () {
       'hero.badge2': '免 Python 環境',
       'hero.badge3': 'MIT 授權',
       'hero.badge4': '可離線使用',
+      'hub.kicker': '桌寵圖庫',
+      'hub.body':
+        '<strong>Desktop Pet Hub</strong> 收錄來自七個站點的 <strong>12,000+</strong> 隻 Codex 桌寵：搜尋、依來源 / 分類篩選，複製連結回來一鍵匯入。',
+      'hub.cta': '逛圖庫 ↗',
       'hero.pet.alt': 'DeepSeek 寵物的 8 種狀態動畫（圖集直接播放）',
       'hero.pet.controls': '切換寵物動作',
       'hero.pet.cap': '右邊是 DeepSeek 寵物的圖集直出：點下方 8 個狀態立刻循環播放；不點指定動作時，每隔幾秒自動隨機表演一個。',
@@ -292,9 +296,9 @@ window.SITE_I18N = (function () {
       'ui.copyfail': '複製失敗',
       'meta.title': '桌面寵物 Desktop Pet · Codex Pet 桌寵',
       'meta.description':
-        '桌面寵物：在桌面上養一隻會走動的小寵物。支援 Codex Pet 圖集、托盤切換、市集一鍵匯入、本機 HTTP 介面說話與做動作。Windows / macOS / Linux 單檔，雙擊即用。',
+        '桌面寵物：在桌面上養一隻會走動的小寵物。支援 Codex Pet 圖集、托盤切換、市集一鍵匯入、本機 HTTP 介面說話與做動作，還可在 Desktop Pet Hub 瀏覽 12,000+ 桌寵圖庫。Windows / macOS / Linux 單檔，雙擊即用。',
       'meta.ogTitle': '桌面寵物 Desktop Pet',
-      'meta.ogDescription': '在桌面上養一隻 Codex Pet：拖曳、漫遊、托盤切換、市集匯入、本機介面說話與做動作。',
+      'meta.ogDescription': '在桌面上養一隻 Codex Pet：拖曳、漫遊、托盤切換、市集匯入、本機介面說話與做動作；也能逛 Desktop Pet Hub 桌寵圖庫。',
     },
     en: {
       'nav.features': 'Features',
@@ -319,6 +323,10 @@ window.SITE_I18N = (function () {
       'hero.badge2': 'No Python needed',
       'hero.badge3': 'MIT licensed',
       'hero.badge4': 'Works offline',
+      'hub.kicker': 'Pet gallery',
+      'hub.body':
+        '<strong>Desktop Pet Hub</strong> gathers <strong>12,000+</strong> Codex desktop pets from seven sites: search, filter by source or category, and copy a link to import it here.',
+      'hub.cta': 'Browse Pet Hub ↗',
       'hero.pet.alt': 'The DeepSeek pet animation across its 8 states, played straight from the sprite sheet',
       'hero.pet.controls': 'Switch pet action',
       'hero.pet.cap': 'The DeepSeek pet is drawn straight from its sprite sheet: click one of the 8 states below to loop it; leave it alone and it picks a random state every few seconds.',
@@ -567,10 +575,10 @@ window.SITE_I18N = (function () {
       'ui.copyfail': 'Copy failed',
       'meta.title': 'Desktop Pet · Codex Pet desktop companion',
       'meta.description':
-        'A desktop pet that walks around your desktop. Codex Pet atlases, tray switching, one-click market import, and a local HTTP API to make it talk or strike a pose. Single file for Windows / macOS / Linux.',
+        'A desktop pet that walks around your desktop. Codex Pet atlases, tray switching, one-click market import, and a local HTTP API to make it talk or strike a pose. Browse 12,000+ pets in Desktop Pet Hub; single file for Windows / macOS / Linux.',
       'meta.ogTitle': 'Desktop Pet',
       'meta.ogDescription':
-        'Keep a Codex Pet on your desktop: drag, wander, switch from the tray, import from the market, and drive it through the local API.',
+        'Keep a Codex Pet on your desktop: drag, wander, switch from the tray, import from the market, and drive it through the local API — or browse 12,000+ pets in Desktop Pet Hub.',
     },
     ja: {
       'nav.features': '機能',
@@ -595,6 +603,10 @@ window.SITE_I18N = (function () {
       'hero.badge2': 'Python 不要',
       'hero.badge3': 'MIT ライセンス',
       'hero.badge4': 'オフラインで動作',
+      'hub.kicker': 'ペット図鑑',
+      'hub.body':
+        '<strong>Desktop Pet Hub</strong> は 7 つのサイトから集めた <strong>12,000+</strong> 匹の Codex デスクトップペットを検索・ソースやカテゴリで絞り込み・リンクをコピーしてここから取り込めます。',
+      'hub.cta': 'Pet Hub を見る ↗',
       'hero.pet.alt': 'DeepSeek ペットの 8 状態アニメーション（スプライトシートを直接再生）',
       'hero.pet.controls': 'ペットの動きを切り替え',
       'hero.pet.cap': '右側は DeepSeek ペットのスプライトシートをそのまま再生しています。下の 8 状態をクリックするとループ再生、クリックしない場合は数秒ごとにランダムで 1 つ演じます。',
@@ -837,10 +849,10 @@ window.SITE_I18N = (function () {
       'ui.copyfail': 'コピー失敗',
       'meta.title': 'デスクトップペット · Codex Pet のデスクトップ相棒',
       'meta.description':
-        'デスクトップに歩き回るペットを。Codex Pet の図集、トレイからの切り替え、マーケットからのワンクリック取り込み、喋らせたり動かしたりできるローカル HTTP API。Windows / macOS / Linux 対応の単一ファイル。',
+        'デスクトップに歩き回るペットを。Codex Pet の図集、トレイからの切り替え、マーケットからのワンクリック取り込み、喋らせたり動かしたりできるローカル HTTP API。Desktop Pet Hub では 12,000 匹以上のペットを検索できます。Windows / macOS / Linux 対応の単一ファイル。',
       'meta.ogTitle': 'デスクトップペット',
       'meta.ogDescription':
-        'デスクトップに Codex Pet を：ドラッグ、散歩、トレイからの切り替え、マーケットからの取り込み、ローカル API での操作。',
+        'デスクトップに Codex Pet を：ドラッグ、散歩、トレイからの切り替え、マーケットからの取り込み、ローカル API での操作。Desktop Pet Hub で 12,000 匹以上を検索。',
     },
     es: {
       'nav.features': 'Funciones',
@@ -865,6 +877,10 @@ window.SITE_I18N = (function () {
       'hero.badge2': 'Sin Python',
       'hero.badge3': 'Licencia MIT',
       'hero.badge4': 'Funciona sin conexión',
+      'hub.kicker': 'Galería de mascotas',
+      'hub.body':
+        '<strong>Desktop Pet Hub</strong> reúne <strong>más de 12.000</strong> mascotas de escritorio Codex de siete sitios: busca, filtra por fuente o categoría y copia un enlace para importarla aquí.',
+      'hub.cta': 'Explorar Pet Hub ↗',
       'hero.pet.alt': 'Animación de la mascota DeepSeek en sus 8 estados, reproducida directamente de la hoja de sprites',
       'hero.pet.controls': 'Cambiar la acción de la mascota',
       'hero.pet.cap': 'La mascota DeepSeek se dibuja directamente de su hoja de sprites: pulsa uno de los 8 estados para repetirlo; si no pulsas nada, elige uno al azar cada pocos segundos.',
@@ -1113,10 +1129,10 @@ window.SITE_I18N = (function () {
       'ui.copyfail': 'Error al copiar',
       'meta.title': 'Mascota de escritorio · compañero Codex Pet',
       'meta.description':
-        'Una mascota de escritorio que camina por tu escritorio. Hojas de Codex Pet, cambio desde la bandeja, importación en un clic desde el mercado y una API HTTP local para hacerla hablar o actuar. Un solo archivo para Windows / macOS / Linux.',
+        'Una mascota de escritorio que camina por tu escritorio. Hojas de Codex Pet, cambio desde la bandeja, importación en un clic desde el mercado y una API HTTP local para hacerla hablar o actuar. Explora más de 12.000 mascotas en Desktop Pet Hub; un solo archivo para Windows / macOS / Linux.',
       'meta.ogTitle': 'Mascota de escritorio',
       'meta.ogDescription':
-        'Ten una Codex Pet en tu escritorio: arrastra, pasea, cambia desde la bandeja, importa del mercado y controlarla con la API local.',
+        'Ten una Codex Pet en tu escritorio: arrastra, pasea, cambia desde la bandeja, importa del mercado y controla con la API local; o explora más de 12.000 mascotas en Desktop Pet Hub.',
     },
   };
 

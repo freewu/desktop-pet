@@ -617,7 +617,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - **官网也是五语言的**（`docs/i18n.js`）：HTML 里给要翻译的节点加
     `data-i18n`（纯文本）/ `data-i18n-html`（含 `<code>`、`<strong>` 的富文本）/
     `data-i18n-title` / `data-i18n-alt` / `data-i18n-aria`（属性），键名按段落分区
-    （`nav.*` / `hero.*` / `f.<卡片>.title|body` / `shot.*` / `dl.*` / `api.*` /
+    （`nav.*` / `hero.*` / `hub.*` / `f.<卡片>.title|body` / `shot.*` / `dl.*` / `api.*` /
     `th.*` / `faq.q<n>|a<n>` / `foot.*`）。`i18n.js` 里 `MESSAGES[语言][键] = 译文`，
     **简体中文不建表**（HTML 原文就是简体，也是缺译文的兜底），另有三条只给 JS 用的键
     （`theme.light` / `theme.dark` / `ui.copy*`）。
@@ -627,6 +627,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 加 / 改官网文案：改 HTML 原文 **和** `docs/i18n.js` 里四份译文，键名保持一致，
     漏了某个键不会报错（回落简体），但 `node --check docs/i18n.js` 与
     「`data-i18n` 键集合 ⊆ 每份译文」这两条要过。
+  - **Pet Hub 图库推广**（`https://pet-hub.bluefrog.vip/`，收录七个站点的 12,000+ Codex
+    桌宠）：官网顶栏有胶囊链接（`a.hub`，窄屏也不隐藏），首屏上方（`<main>` 开头）有亮色渐变横幅
+    `.hub-banner`（`hub.kicker/body/cta`，`data-i18n-html` 五语言同步）；`<meta description>` /
+    `og:description` 也提到图库。三份 README 顶部（tagline 下方）放橙色 shields 徽章 +
+    引导段落，快捷链接行与「特性 / Highlights」第一条都放显眼入口。
   - 页面上的版本号（hero 的 `v0.8.0`、footer 的 `v0.8.0`、`/health` 示例里的版本）
     与 `pet/__init__.py` 的 `__version__` 一起改，别只改一处。
 - 首次自动发版实测（`v0.2.1`）：windows-x86_64 38 MB / macos-arm64 53 MB /
@@ -711,7 +716,17 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发版（市场 / 导入新增 codex-pets.org 与 codexpets.app）
+### 0.9.6（Pet Hub 图库推广 + 官网首屏动画 + 市场新增三站）
+
+- **Pet Hub 图库推广**（`https://pet-hub.bluefrog.vip/`）：三份 README 顶部加橙色
+  shields 徽章 + 「先逛图库」引导段（含快捷链接与「特性 / Highlights」第一条），
+  官网顶栏加 `🐾 Pet Hub ↗` 胶囊链接、首屏上方加亮色渐变推广横幅
+  （`docs/index.html` + `docs/style.css`，窄屏不隐藏、支持减少动态效果），五语言
+  （`hub.kicker/body/cta` + meta / og 描述）同步；`tests/test_docs.py` 新增 1 项
+  校验官网显眼位置与三份 README 均含入口，全量 464 项。
+- **版本号 → 0.9.6**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。
+
+#### 市场 / 导入新增 codex-pets.org 与 codexpets.app
 
 - 市场与链接导入新增 **codex-pets.org**（模块 `pet/importers/codex_pets_org.py`，类
   `CodexPetsOrgSite`，`/pets/<slug>`）：解析页面内嵌 JSON-LD `CreativeWork` 与 RSC
@@ -729,7 +744,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   新增 codex-pets.org 与 codexpets.app 用例，`tests/test_ui.py` 市场断言改成七站，
   `settings-market.png` 重拍；全量测试 463 项；三份 README 测试徽章同步到 463。
 
-### 未发版（官网首屏改为可播放的 DeepSeek 宠物 8 种状态）
+#### 官网首屏改为可播放的 DeepSeek 宠物 8 种状态
 
 - 官网首屏右侧原本的静态 `bubble.png` 截图换成 `<canvas>` 直出 DeepSeek 宠物的精灵图
   （`docs/pets/deepseek/spritesheet.webp`，v1 8 列 × 9 行、1536×1872，WebP q85 约 638KB，

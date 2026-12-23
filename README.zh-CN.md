@@ -9,16 +9,22 @@
 加载 **Codex Pet** 精灵图集，会呼吸、会挥手、会蹦跶、会在桌面上散步；
 任何本机程序都能通过一个极小的 HTTP 接口让它说话或做动作。
 
+[![Desktop Pet Hub](https://img.shields.io/badge/Desktop%20Pet%20Hub-12%2C000%2B%20Codex%20Pets-FF6B35?style=for-the-badge)](https://pet-hub.bluefrog.vip/)
+
+<p>🐾 <strong>先逛图库：</strong><a href="https://pet-hub.bluefrog.vip/"><strong>Desktop Pet Hub · Codex Pets 桌面宠物汇总索引</strong></a><br>
+<sub>收录来自七个站点的 12,000+ 只 Codex 桌宠，支持搜索、按来源和分类筛选；复制链接回来一键导入。</sub></p>
+
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-463%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-464%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
 
 [English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md)
 
+[Pet Hub 图库](https://pet-hub.bluefrog.vip/) ·
 [官网](https://freewu.github.io/desktop-pet/) ·
 [下载](https://github.com/freewu/desktop-pet/releases/latest) ·
 [本地接口](https://freewu.github.io/desktop-pet/#api) ·
@@ -47,6 +53,8 @@
 
 ## 特性
 
+- **Pet Hub 图库**：[Desktop Pet Hub](https://pet-hub.bluefrog.vip/) 收录来自七个站点的
+  12,000+ 只 Codex 桌宠，支持搜索与按来源 / 分类筛选；挑中后复制链接，回到「从链接导入…」粘贴即可。
 - **Codex Pet 图集**：v1（8×9，1536×1872）/ v2（8×11，1536×2288），单元格 192×208，
   一行一段动画，帧按宠物包缓存。
 - **宠物库**：扫描已导入目录、`~/.codex/pets`、`~/.petdex/pets`、随程序附带的 `pets/`

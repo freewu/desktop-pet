@@ -1,4 +1,4 @@
-"""官网首屏的 DeepSeek 桌宠演示：图集资源与页面控件的结构断言。"""
+"""官网首屏 DeepSeek 桌宠演示与 Pet Hub 图库推广的结构断言。"""
 
 from __future__ import annotations
 
@@ -54,3 +54,24 @@ def test_hero_pet_i18n_keys_exist_in_all_four_translations():
     assert len(keys) >= 15
     for key in sorted(keys):
         assert js.count(f"'{key}':") == 4, f"{key} 缺少译文"
+
+
+def test_pet_hub_promo_is_prominent_on_site_and_in_all_readmes():
+    html = _html()
+    hub = "https://pet-hub.bluefrog.vip/"
+    assert html.count(f'href="{hub}"') >= 2
+    assert 'class="hub-banner"' in html
+    assert html.index("hub-banner") < html.index('id="features"')
+    assert 'href="https://pet-hub.bluefrog.vip/"' in html[html.index('<header'):html.index('</header>')]
+
+    js = I18N_JS.read_text(encoding="utf-8")
+    keys = set(re.findall(r'data-i18n(?:-html|-title|-alt|-aria)?="(hub\.[^"]+)"', html))
+    assert keys == {"hub.kicker", "hub.body", "hub.cta"}
+    for key in sorted(keys):
+        assert js.count(f"'{key}':") == 4, f"{key} 缺少译文"
+
+    for name in ("README.md", "README.zh-CN.md", "README.zh-TW.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert hub in text, name
+        assert "Desktop Pet Hub" in text, name
+        assert text.index(hub) < text.index("shields.io/badge/Python"), name
