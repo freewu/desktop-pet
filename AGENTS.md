@@ -66,6 +66,7 @@ docs/                  官网（GitHub Pages，纯静态、无外部依赖）
   i18n.js              官网五语言文案 + 语言切换（data-i18n 属性驱动）
   .nojekyll            关掉 Jekyll，直接按静态文件发布
   images/              官网图片，**全部由 scripts/screenshots.py 生成，不要手工替换**
+  pets/deepseek/       首屏可播放演示用的 DeepSeek 宠物（pet.json + spritesheet.webp）
 scripts/tasks.py        just doctor / clean / report / manifest / version / release-notes 的实现
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
 scripts/screenshots.py 离屏渲染官网截图（设置页五个 tab + 宠物气泡场景 + 分享封面）
@@ -538,7 +539,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - **官网（GitHub Pages）**：源文件就是仓库里的 `docs/`，Pages 设置里选
   「Deploy from a branch → main / docs」即可，不需要构建步骤。
   - `docs/index.html` + `docs/style.css` 是纯静态页（无 CDN、无框架、无依赖，
-    只有内联 `script` 做三件小事：截图点击放大、配色切换、代码块「复制」按钮）；
+    只有内联 `script`：首屏桌宠动画、截图点击放大、配色切换、代码块「复制」按钮）；
     `.nojekyll` 关掉 Jekyll，避免 `_` 开头的文件被吞；`404.html` 一行跳回首页。
   - **配色三态**：默认跟随系统（`@media (prefers-color-scheme: dark)`），顶栏按钮在
     「跟随系统 → 浅色 → 深色」之间循环，选择存 `localStorage.theme`；`<head>` 里那段
@@ -554,6 +555,16 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     tab 各一张 `settings-<tab>.png`、桌面场景 `bubble.png`（渐变底 + 宠物 + 气泡）、
     分享封面 `cover.png`（1200×630，og:image），`logo.png` 是从仓库根目录复制过去的。
     手册替换的截图会和 UI 走偏，所以改完设置页外观就重跑一次 `just shots`。
+    `bubble.png` 现在只给 README 首屏用，官网首屏右侧不再是它。
+  - **首屏右侧是可播放的 DeepSeek 宠物**（不是静态截图）：`#pet-canvas` 用原生 canvas
+    直接播 `docs/pets/deepseek/spritesheet.webp`（v1 8 列 × 9 行、1536×1872；行号与
+    帧时长和 `pet/animations.py` 的 `V1_SPECS` 对齐：`idle` 行 0，8 个动作行 1–8）。
+    下方 `data-pet-action` 按钮 = 8 个动作 + 「自动随机」：点指定动作即循环播放该行，
+    点回「自动随机」后每隔 1.8–3.6 秒随机挑一个动作演完一轮再回 idle；状态胶囊显示
+    当前动作与状态色（配色与 `animations.STATE_COLORS` 一致）。`docs/pets/` 是官网素材
+    目录，**不要放进 `docs/images/`**（那个目录只能由 `just shots` 生成）。文案键
+    `hero.pet.*` 五语言同步（换语言时状态胶囊跟着重刷），`tests/test_docs.py` 钉住
+    按钮顺序 / 图集尺寸 / 四语言译文齐全。
   - 脚本自己设 `DESKTOP_PET_OFFLINE=1`（市场页 favicon 退化成字母徽标）与
     `QT_QPA_PLATFORM=offscreen`，跑完把窗口 / 托盘 / 设置页都关掉再退出，
     不会留下后台进程，也不读写配置。
@@ -675,6 +686,18 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发版（官网首屏改为可播放的 DeepSeek 宠物 8 种状态）
+
+- 官网首屏右侧原本的静态 `bubble.png` 截图换成 `<canvas>` 直出 DeepSeek 宠物的精灵图
+  （`docs/pets/deepseek/spritesheet.webp`，v1 8 列 × 9 行、1536×1872，WebP q85 约 638KB，
+  另附 `pet.json`）：默认「自动随机」每 1.8–3.6 秒随机演一个动作再回待机；下面 8 个
+  动作按钮（向右跑 / 向左跑 / 挥手 / 跳跃 / 失败 / 等待 / 忙碌 / 审阅）点一下立刻循环
+  播放该状态，点回「自动随机」恢复定时随机；状态胶囊显示当前动作与状态色。
+- 五语言文案新增 `hero.pet.*`（4 份译文同步，旧 `hero.shot.*` 删除）；切语言时按钮 /
+  说明文字与状态胶囊都跟着刷新。
+- 测试新增 `tests/test_docs.py` 3 项（首屏控件与 8 动作顺序 / 图集资源尺寸 / 四语言
+  译文齐全），全量 407 项；三份 README 测试徽章同步到 407。
 
 ### 0.9.5（开机自启隐藏控制台 + 配置文件损坏弹窗 + 更新代理支持 SOCKS）
 

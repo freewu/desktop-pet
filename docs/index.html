@@ -79,9 +79,25 @@
       <li data-i18n="hero.badge4">离线可用</li>
     </ul>
   </div>
-  <figure class="hero-shot">
-    <img src="images/bubble.png" data-i18n-alt="hero.shot.alt" alt="宠物站在桌面上，头顶弹出对话气泡" width="960" height="520">
-    <figcaption data-i18n="hero.shot.cap">本地接口推来一句话 → 宠物头顶弹出气泡（颜色 / 不透明度可临时指定）</figcaption>
+  <figure class="hero-shot pet-demo" id="pet-demo">
+    <div class="pet-stage">
+      <canvas id="pet-canvas" width="640" height="420" role="img"
+              data-i18n-aria="hero.pet.alt" aria-label="DeepSeek 宠物的 8 种状态动画（图集直接播放）"></canvas>
+      <span class="pet-name">DeepSeek 酱</span>
+      <p class="pet-status" id="pet-status-box"><span class="pet-dot"></span><span id="pet-status">自动随机播放中</span></p>
+    </div>
+    <div class="pet-controls" role="group" data-i18n-aria="hero.pet.controls" aria-label="切换宠物动作">
+      <button type="button" class="pet-btn active" data-pet-action="auto" data-i18n="hero.pet.auto">自动随机</button>
+      <button type="button" class="pet-btn" data-pet-action="running-right" style="--state-color:#22c55e" data-i18n="hero.pet.running-right">向右跑</button>
+      <button type="button" class="pet-btn" data-pet-action="running-left" style="--state-color:#14b8a6" data-i18n="hero.pet.running-left">向左跑</button>
+      <button type="button" class="pet-btn" data-pet-action="waving" style="--state-color:#f59e0b" data-i18n="hero.pet.waving">挥手</button>
+      <button type="button" class="pet-btn" data-pet-action="jumping" style="--state-color:#a855f7" data-i18n="hero.pet.jumping">跳跃</button>
+      <button type="button" class="pet-btn" data-pet-action="failed" style="--state-color:#ef4444" data-i18n="hero.pet.failed">失败</button>
+      <button type="button" class="pet-btn" data-pet-action="waiting" style="--state-color:#8b95a5" data-i18n="hero.pet.waiting">等待</button>
+      <button type="button" class="pet-btn" data-pet-action="running" style="--state-color:#eab308" data-i18n="hero.pet.running">忙碌</button>
+      <button type="button" class="pet-btn" data-pet-action="review" style="--state-color:#06b6d4" data-i18n="hero.pet.review">审阅</button>
+    </div>
+    <figcaption data-i18n="hero.pet.cap">DeepSeek 宠物的图集直出：点击 8 个状态立刻循环播放；不点指定动作时，每隔几秒自动随机表演一个。</figcaption>
   </figure>
 </section>
 
@@ -607,6 +623,217 @@ await fetch("http://127.0.0.1:8765/say", {
       if (!button.dataset.done) button.textContent = label('copy', '复制');
     });
   });
+})();
+
+// 首屏桌宠：从左边的深色演示直接画 DeepSeek 宠物的图集（行 = 状态，列 = 帧）。
+// 8 个动作按钮可手动指定并循环播放；不点指定动作时，定时随机演一个再回待机。
+(function () {
+  var canvas = document.getElementById('pet-canvas');
+  if (!canvas || !canvas.getContext) return;
+  var ctx = canvas.getContext('2d');
+  var statusEl = document.getElementById('pet-status');
+  var statusBox = document.getElementById('pet-status-box');
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('[data-pet-action]'));
+
+  var CELL_W = 192, CELL_H = 208;
+
+  function ramp(base, last, count) {
+    var list = [];
+    for (var i = 0; i < count; i += 1) list.push(i === count - 1 ? last : base);
+    return list;
+  }
+
+  // 行号与帧时长跟 pet/animations.py 的 V1_SPECS 一致
+  var STATES = {
+    'idle': { row: 0, durations: [280, 110, 110, 140, 140, 320] },
+    'running-right': { row: 1, durations: ramp(120, 220, 8) },
+    'running-left': { row: 2, durations: ramp(120, 220, 8) },
+    'waving': { row: 3, durations: ramp(140, 280, 4) },
+    'jumping': { row: 4, durations: ramp(140, 280, 5) },
+    'failed': { row: 5, durations: ramp(140, 240, 8) },
+    'waiting': { row: 6, durations: ramp(150, 260, 6) },
+    'running': { row: 7, durations: ramp(120, 220, 6) },
+    'review': { row: 8, durations: ramp(150, 280, 6) }
+  };
+  var ACTIONS = ['running-right', 'running-left', 'waving', 'jumping', 'failed', 'waiting', 'running', 'review'];
+  var COLORS = {
+    'idle': '#3d7cf4',
+    'running-right': '#22c55e',
+    'running-left': '#14b8a6',
+    'waving': '#f59e0b',
+    'jumping': '#a855f7',
+    'failed': '#ef4444',
+    'waiting': '#8b95a5',
+    'running': '#eab308',
+    'review': '#06b6d4'
+  };
+  var LABELS = {
+    'idle': '待机',
+    'running-right': '向右跑',
+    'running-left': '向左跑',
+    'waving': '挥手',
+    'jumping': '跳跃',
+    'failed': '失败',
+    'waiting': '等待',
+    'running': '忙碌',
+    'review': '审阅'
+  };
+
+  var sheet = new Image();
+  sheet.src = 'pets/deepseek/spritesheet.webp';
+
+  var mode = 'auto';       // auto = 定时随机；pinned = 用户点了指定动作（循环）
+  var state = 'idle';
+  var frame = 0;
+  var elapsed = 0;
+  var autoAction = null;   // 自动模式正在播的一次性动作（播完一轮回待机）
+  var autoWait = 900;      // 距下一次随机动作的毫秒数
+  var lastTime = 0;
+
+  function nextWait() {
+    return 1800 + Math.random() * 1800;
+  }
+
+  function tr(key, fallback) {
+    var i18n = window.SITE_I18N;
+    var text = i18n ? i18n.t(i18n.current(), key) : null;
+    return text || fallback;
+  }
+
+  function renderStatus() {
+    var shown = mode === 'auto' ? (autoAction || 'idle') : state;
+    var dot = statusBox ? statusBox.querySelector('.pet-dot') : null;
+    if (dot) dot.style.background = COLORS[shown] || '#1e90ff';
+    if (!statusEl) return;
+    if (mode === 'auto' && !autoAction) {
+      statusEl.textContent = tr('hero.pet.auto.status', '自动随机播放中');
+    } else {
+      statusEl.textContent = tr('hero.pet.playing', '正在播放：') + tr('hero.pet.' + shown, LABELS[shown] || shown);
+    }
+  }
+
+  function selectAction(action) {
+    mode = 'pinned';
+    autoAction = null;
+    state = action;
+    frame = 0;
+    elapsed = 0;
+    buttons.forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-pet-action') === action);
+    });
+    renderStatus();
+  }
+
+  function selectAuto() {
+    mode = 'auto';
+    autoAction = null;
+    state = 'idle';
+    frame = 0;
+    elapsed = 0;
+    autoWait = 900;
+    buttons.forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-pet-action') === 'auto');
+    });
+    renderStatus();
+  }
+
+  buttons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var action = btn.getAttribute('data-pet-action');
+      if (action === 'auto') selectAuto();
+      else selectAction(action);
+    });
+  });
+
+  function advance(dt, loop) {
+    var durations = STATES[state].durations;
+    elapsed += dt;
+    var guard = 0;
+    while (elapsed >= durations[frame]) {
+      elapsed -= durations[frame];
+      frame += 1;
+      if (frame >= durations.length) {
+        if (!loop) return true;
+        frame = 0;
+      }
+      if (++guard > 120) { elapsed = 0; break; }
+    }
+    return false;
+  }
+
+  function draw() {
+    var w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    var cx = w / 2;
+    // 脚下的淡影
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.ellipse(cx, h * 0.92, w * 0.13, h * 0.035, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    if (!sheet.complete || !sheet.naturalWidth) return;
+    var spec = STATES[state];
+    var cellH = h * 0.78;
+    var cellW = cellH * CELL_W / CELL_H;
+    var dx = cx - cellW / 2;
+    var dy = h * 0.94 - cellH;
+    var sx = Math.min(frame, spec.durations.length - 1) * CELL_W;
+    var sy = spec.row * CELL_H;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(sheet, sx, sy, CELL_W, CELL_H, dx, dy, cellW, cellH);
+  }
+
+  function tick(now) {
+    if (!lastTime) lastTime = now;
+    var dt = Math.min(now - lastTime, 120);
+    lastTime = now;
+    if (mode === 'auto') {
+      if (autoAction) {
+        if (advance(dt, false)) {
+          autoAction = null;
+          state = 'idle';
+          frame = 0;
+          elapsed = 0;
+          autoWait = nextWait();
+          renderStatus();
+        }
+      } else {
+        advance(dt, true);
+        autoWait -= dt;
+        if (autoWait <= 0) {
+          autoAction = ACTIONS[Math.floor(Math.random() * ACTIONS.length)];
+          state = autoAction;
+          frame = 0;
+          elapsed = 0;
+          renderStatus();
+        }
+      }
+    } else {
+      advance(dt, true);
+    }
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  function resize() {
+    var rect = canvas.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(1, Math.round(rect.width * dpr));
+    var h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+  document.addEventListener('langchange', renderStatus);
+  resize();
+  renderStatus();
+  requestAnimationFrame(tick);
 })();
 </script>
 

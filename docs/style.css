@@ -258,6 +258,98 @@ code {
   text-align: center;
 }
 
+/* ── 首屏桌宠：DeepSeek 图集动画 ─────────────────────── */
+.pet-demo { display: flex; flex-direction: column; gap: 12px; }
+
+.pet-stage {
+  position: relative;
+  aspect-ratio: 960 / 520;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--accent) 18%, var(--bg)),
+    var(--bg-alt) 55%,
+    color-mix(in srgb, var(--accent) 10%, var(--bg)));
+}
+
+.pet-stage canvas { display: block; width: 100%; height: 100%; }
+
+.pet-name,
+.pet-status {
+  position: absolute;
+  top: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  color: var(--fg-soft);
+  font-size: 12.5px;
+  backdrop-filter: blur(6px);
+}
+
+.pet-name { right: 12px; font-weight: 600; }
+
+.pet-status {
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.pet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.pet-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.pet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg-soft);
+  cursor: pointer;
+  transition: color .12s ease, border-color .12s ease, background .12s ease, transform .12s ease;
+}
+
+.pet-btn::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--state-color, var(--accent));
+  flex: none;
+}
+
+.pet-btn:hover {
+  color: var(--fg);
+  border-color: var(--state-color, var(--accent));
+  transform: translateY(-1px);
+}
+
+.pet-btn.active {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+
+.pet-btn.active::before { background: #fff; }
+
+.pet-demo figcaption { margin-top: 0; }
+
 /* ── 通用区块 ───────────────────────────────────────── */
 .block {
   padding: clamp(40px, 6vw, 72px) clamp(16px, 4vw, 40px);
@@ -487,6 +579,7 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .btn:hover,
+  .pet-btn:hover,
   .shots a:hover img { transform: none; }
   *,
   *::before,
