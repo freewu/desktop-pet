@@ -235,6 +235,7 @@ MESSAGES: dict[str, str] = {
     '检查更新失败：返回内容过大': 'Update check failed: response too large',
     '检查更新失败：返回内容无法解析': 'Update check failed: could not parse the response',
     '检查更新失败：找不到版本号': 'Update check failed: no version number found',
+    'GitHub 接口请求过于频繁，请稍后再试': 'The GitHub API is rate-limited, please try again later',
     '更新包地址不合法': 'Invalid update package URL',
     '下载到的更新包不是有效的 zip 文件': 'The downloaded update is not a valid zip file',
     '更新包里没有找到可执行文件': 'No executable found in the update package',

@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import html
 import http.client
 import json
 import os
@@ -25,11 +26,12 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import PROJECT_URL, RELEASES_API_URL, RELEASES_URL, __version__
+from . import PROJECT_URL, RELEASES_API_URL, RELEASES_FEED_URL, RELEASES_URL, __version__
 from .config import app_data_dir, normalize_proxy
 from .i18n import tr
 from .logs import get_logger
@@ -58,6 +60,10 @@ CHUNK_SIZE = 64 * 1024
 
 EXECUTABLE_NAME = "DesktopPet"
 
+#: 发布产物的平台标签（和 scripts/build.py 保持一致；Atom 订阅里没有
+#: 资产列表，只能按这些标签拼下载地址）。
+RELEASES_ASSET_PLATFORMS = ("windows-x86_64", "macos-arm64", "linux-x86_64")
+
 USER_AGENT = f"DesktopPet/{__version__} (+{PROJECT_URL})"
 
 
@@ -67,6 +73,10 @@ class UpdateError(Exception):
 
 class UpdateCancelled(UpdateError):
     """用户取消下载（不是错误，界面不用提示红字）。"""
+
+
+class _RateLimited(UpdateError):
+    """GitHub API 未登录请求被限流（可以退回 Atom 订阅再试一次）。"""
 
 
 @dataclass(frozen=True)
@@ -258,6 +268,21 @@ def _proxy_opener(proxy: str | None):
     return urllib.request.build_opener(handler, urllib.request.ProxyHandler({}))
 
 
+def _is_rate_limited(exc: urllib.error.HTTPError) -> bool:
+    """是否 GitHub API 的未登录请求限流（403 / 429）。"""
+    if getattr(exc, "code", None) not in (403, 429):
+        return False
+    headers = getattr(exc, "headers", None)
+    if headers is not None:
+        try:
+            remaining = headers.get("X-RateLimit-Remaining")
+        except Exception:  # noqa: BLE001 - 假响应 / 怪 headers 一律当作非限流
+            remaining = None
+        if remaining is not None and str(remaining).strip() == "0":
+            return True
+    return "rate limit" in str(exc).lower()
+
+
 def _http_get(
     url: str, *, timeout: float = UPDATE_TIMEOUT, proxy: str | None = None
 ) -> bytes:
@@ -265,7 +290,7 @@ def _http_get(
         url,
         headers={
             "User-Agent": USER_AGENT,
-            "Accept": "application/vnd.github+json, application/json",
+            "Accept": "application/vnd.github+json, application/json, application/atom+xml",
         },
     )
     opener = _proxy_opener(proxy)
@@ -276,6 +301,14 @@ def _http_get(
             handle = opener.open(request, timeout=timeout)
         with handle as response:
             data = response.read(MAX_JSON_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        if _is_rate_limited(exc):
+            logger.warning(
+                "GitHub API 请求被限流：%s（HTTP %s）", url, exc.code, exc_info=exc
+            )
+            raise _RateLimited(tr("GitHub 接口请求过于频繁，请稍后再试")) from exc
+        logger.warning("读取发布信息失败：%s（%s）", url, exc, exc_info=exc)
+        raise UpdateError(tr("检查更新失败：{error}", error=exc)) from exc
     except (urllib.error.URLError, OSError, ValueError) as exc:
         logger.warning("读取发布信息失败：%s（%s）", url, exc, exc_info=exc)
         raise UpdateError(tr("检查更新失败：{error}", error=exc)) from exc
@@ -329,6 +362,83 @@ def parse_release(payload) -> UpdateInfo:
     )
 
 
+def _strip_html(text: str) -> str:
+    """把 Release Atom 里的 HTML 正文转成可读纯文本。"""
+    text = re.sub(r"(?i)<br\s*/?>", "\n", text)
+    text = re.sub(r"(?i)</(p|li|div|h[1-6]|tr|blockquote)>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html.unescape(text)
+    lines = [line.strip() for line in text.splitlines()]
+    return "\n".join(line for line in lines if line).strip()
+
+
+def parse_feed(payload) -> UpdateInfo:
+    """解析 GitHub Release 的 Atom 订阅（API 被限流时的备用来源）。
+
+    订阅里没有资产列表，下载地址按 ``releases/download/<tag>/DesktopPet-…``
+    的固定命名规则拼出来。
+    """
+    raw = payload.encode("utf-8") if isinstance(payload, str) else bytes(payload)
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        logger.warning("Release 订阅不是合法 Atom XML：%s", exc, exc_info=exc)
+        raise UpdateError(tr("检查更新失败：返回内容无法解析")) from exc
+
+    entry = None
+    for child in root:
+        if child.tag.rsplit("}", 1)[-1] == "entry":
+            entry = child
+            break
+    if entry is None:
+        raise UpdateError(tr("检查更新失败：找不到版本号"))
+
+    href = ""
+    ident = ""
+    updated = ""
+    content = ""
+    for child in entry:
+        name = child.tag.rsplit("}", 1)[-1]
+        if name == "link" and not href:
+            if child.attrib.get("rel", "alternate") == "alternate":
+                href = str(child.attrib.get("href") or "")
+        elif name == "id":
+            ident = (child.text or "").strip()
+        elif name == "updated":
+            updated = (child.text or "").strip()
+        elif name in ("content", "summary") and not content:
+            content = child.text or ""
+
+    tag = ""
+    if "/tag/" in href:
+        tag = urllib.parse.unquote(href.rsplit("/tag/", 1)[-1]).strip("/")
+    if not tag and "/" in ident:
+        tag = ident.rsplit("/", 1)[-1]
+    version = tag[1:] if tag[:1] in ("v", "V") else tag
+    if not version or not parse_version(version):
+        raise UpdateError(tr("检查更新失败：找不到版本号"))
+
+    notes = _strip_html(content)
+    if len(notes) > MAX_NOTES_CHARS:
+        notes = notes[:MAX_NOTES_CHARS] + "…"
+    base = f"{PROJECT_URL}/releases/download/{tag}"
+    assets = tuple(
+        UpdateAsset(
+            name=f"{EXECUTABLE_NAME}-{version}-{platform_name}.zip",
+            url=f"{base}/{EXECUTABLE_NAME}-{version}-{platform_name}.zip",
+        )
+        for platform_name in RELEASES_ASSET_PLATFORMS
+    )
+    return UpdateInfo(
+        version=version,
+        tag=tag,
+        notes=notes,
+        page_url=href or f"{RELEASES_URL}/tag/{tag}",
+        assets=assets,
+        published_at=updated,
+    )
+
+
 def fetch_latest(
     fetch=None,
     *,
@@ -337,16 +447,30 @@ def fetch_latest(
 ) -> UpdateInfo:
     """读取 GitHub 最新 Release；离线 / 网络 / 格式问题抛 :class:`UpdateError`。
 
-    ``fetch`` 默认是 :func:`_http_get`（调用时才查，方便测试替换）。
+    ``fetch`` 默认是 :func:`_http_get`（调用时才查，方便测试替换）；
+    GitHub API 未登录限流时自动改用 ``releases.atom`` 订阅（不计入 API 限额）。
     ``proxy`` 只作用于默认实现；传了自定义 ``fetch`` 就由它自己负责网络。
     """
     if os.environ.get(OFFLINE_ENV):
         raise UpdateError(tr("当前离线，无法检查更新"))
+    use_feed_fallback = fetch is None
     if fetch is None:
         def fetch(url, timeout):
             return _http_get(url, timeout=timeout, proxy=proxy)
     try:
         raw = fetch(RELEASES_API_URL, timeout=timeout)
+    except _RateLimited:
+        if not use_feed_fallback:
+            raise
+        logger.info("GitHub API 限流，改用 releases.atom 查询最新版本")
+        try:
+            raw = fetch(RELEASES_FEED_URL, timeout=timeout)
+        except UpdateError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - 网络异常统一成 UpdateError
+            logger.warning("检查更新失败：%s", exc, exc_info=exc)
+            raise UpdateError(tr("检查更新失败：{error}", error=exc)) from exc
+        return parse_feed(raw)
     except UpdateError:
         raise
     except Exception as exc:  # noqa: BLE001 - 测试替换 / 网络异常统一成 UpdateError

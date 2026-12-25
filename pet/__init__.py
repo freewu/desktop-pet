@@ -9,6 +9,8 @@ ISSUES_URL = f"{PROJECT_URL}/issues/new"
 RELEASES_URL = f"{PROJECT_URL}/releases"
 #: GitHub 最新 Release 的 API（更新检测用）。
 RELEASES_API_URL = "https://api.github.com/repos/freewu/desktop-pet/releases/latest"
+#: GitHub Release 的 Atom 订阅（API 被限流时的备用来源，不计入 API 限额）。
+RELEASES_FEED_URL = f"{PROJECT_URL}/releases.atom"
 #: 开发者信息（LICENSE 里的作者）。
 AUTHOR = "bluefrog"
 AUTHOR_EMAIL = "bluefrog.wu@gmail.com"

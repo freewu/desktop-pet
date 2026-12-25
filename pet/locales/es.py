@@ -235,6 +235,7 @@ MESSAGES: dict[str, str] = {
     '检查更新失败：返回内容过大': 'Error al buscar actualizaciones: la respuesta es demasiado grande',
     '检查更新失败：返回内容无法解析': 'Error al buscar actualizaciones: no se pudo analizar la respuesta',
     '检查更新失败：找不到版本号': 'Error al buscar actualizaciones: no se encontró el número de versión',
+    'GitHub 接口请求过于频繁，请稍后再试': 'Se hicieron demasiadas solicitudes a la API de GitHub, inténtalo más tarde',
     '更新包地址不合法': 'La dirección del paquete de actualización no es válida',
     '下载到的更新包不是有效的 zip 文件': 'El paquete descargado no es un archivo zip válido',
     '更新包里没有找到可执行文件': 'No se encontró ningún ejecutable en el paquete de actualización',

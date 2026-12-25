@@ -141,6 +141,81 @@ def test_check_for_update_reports_offline():
     assert "离线" in str(caught.value)
 
 
+_ATOM_FEED = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>tag:github.com,2008:Repository/1340764651/v0.9.6</id>
+    <updated>2026-12-23T06:42:28Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/freewu/desktop-pet/releases/tag/v0.9.6"/>
+    <title>Desktop Pet 0.9.6</title>
+    <content type="html">&lt;h2&gt;本版本改动&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;feat: foo (&lt;code&gt;9d1bc6a&lt;/code&gt;)&lt;/li&gt;
+&lt;/ul&gt;</content>
+  </entry>
+</feed>
+"""
+
+
+def test_parse_feed_extracts_latest_release():
+    info = updater.parse_feed(_ATOM_FEED.encode("utf-8"))
+    assert info.version == "0.9.6"
+    assert info.tag == "v0.9.6"
+    assert "本版本改动" in info.notes and "feat: foo (9d1bc6a)" in info.notes
+    assert "<" not in info.notes
+    assert info.page_url.endswith("/releases/tag/v0.9.6")
+    assert info.published_at == "2026-12-23T06:42:28Z"
+    asset = info.asset_for("windows-x86_64")
+    assert asset is not None
+    assert asset.name == "DesktopPet-0.9.6-windows-x86_64.zip"
+    assert asset.url == (
+        "https://github.com/freewu/desktop-pet/releases/download/v0.9.6/"
+        "DesktopPet-0.9.6-windows-x86_64.zip"
+    )
+
+
+def test_parse_feed_rejects_bad_payload():
+    for payload in (b"not xml", b'<feed xmlns="http://www.w3.org/2005/Atom"></feed>'):
+        with pytest.raises(updater.UpdateError):
+            updater.parse_feed(payload)
+
+
+def test_fetch_latest_falls_back_to_atom_when_rate_limited(monkeypatch):
+    monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
+    calls = []
+
+    def fake_http(url, *, timeout=0, proxy=None):
+        calls.append(url)
+        if url == RELEASES_API_URL:
+            raise updater._RateLimited(tr("GitHub 接口请求过于频繁，请稍后再试"))
+        assert url == updater.RELEASES_FEED_URL
+        return _ATOM_FEED.encode("utf-8")
+
+    monkeypatch.setattr(updater, "_http_get", fake_http)
+    info = updater.check_for_update(current="0.9.5")
+    assert info is not None and info.version == "0.9.6"
+    assert calls == [RELEASES_API_URL, updater.RELEASES_FEED_URL]
+
+
+def test_http_get_reports_friendly_rate_limit_error(monkeypatch):
+    import urllib.error
+
+    def boom(request, timeout=0):
+        raise urllib.error.HTTPError(
+            RELEASES_API_URL,
+            403,
+            "rate limit exceeded",
+            {"X-RateLimit-Remaining": "0"},
+            None,
+        )
+
+    monkeypatch.setattr(updater.urllib.request, "urlopen", boom)
+    with pytest.raises(updater.UpdateError) as caught:
+        updater._http_get(RELEASES_API_URL)
+    assert "频繁" in str(caught.value)
+    assert isinstance(caught.value, updater._RateLimited)
+
+
 def test_check_for_update_wraps_network_error(monkeypatch):
     monkeypatch.delenv(updater.OFFLINE_ENV, raising=False)
 

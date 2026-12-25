@@ -145,8 +145,18 @@ class AppSettings:
         if not path.is_file():
             return cls()
         try:
-            data = json.loads(path.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as exc:
+            text = path.read_text(encoding="utf-8-sig")
+        except OSError as exc:
+            logger.warning("读取配置文件失败，使用默认值：%s（%s）", path, exc, exc_info=exc)
+            _last_load_error = str(exc) or exc.__class__.__name__
+            return cls()
+        if not text.strip():
+            # 空文件（比如被外部工具清空 / 截断）当作还没写过配置，静默用默认值
+            logger.info("配置文件为空，使用默认值：%s", path)
+            return cls()
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
             logger.warning("配置文件损坏，使用默认值：%s（%s）", path, exc, exc_info=exc)
             _last_load_error = str(exc) or exc.__class__.__name__
             return cls()

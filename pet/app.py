@@ -52,7 +52,8 @@ class _UpdateChecker(QObject):
         try:
             info = updater.check_for_update(proxy=self._proxy)
         except Exception as exc:  # noqa: BLE001 - 任何失败都回主线程提示（手动检查时）
-            logger.warning("检查更新失败：%s", exc, exc_info=exc)
+            # UpdateError 的消息自己已经带「检查更新失败：」，这里别再加一层
+            logger.warning("%s", exc, exc_info=exc)
             self.failed.emit(str(exc) or exc.__class__.__name__)
         else:
             self.checked.emit(info)

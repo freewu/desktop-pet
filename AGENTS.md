@@ -110,11 +110,12 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   默认 `~/.codex/pets`）→ `Petdex`（`~/.petdex/pets`）→ 仓库 `pets/` →
   `settings.extra_dirs` 里的自定义目录；同路径去重，先到先得。
 - **配置目录**：`DESKTOP_PET_HOME` 优先；否则 `QStandardPaths.AppConfigLocation`
-  （Windows 为 `%APPDATA%/DesktopPet/DesktopPet`）。`config.json` 写入采用
+  （Windows 为 `%LOCALAPPDATA%/DesktopPet/DesktopPet`）。`config.json` 写入采用
   「临时文件 + 替换」，坏文件（JSON 解析失败或顶层不是对象）自动回退默认值；
   `config.last_load_error()` 记下原因，启动后 `PetApplication._warn_config_error()`
   用 `QMessageBox.warning` 系统弹窗提示（含路径与错误），随后 `switch_pet()` 会把默认
-  配置写回覆盖坏文件，下次启动不再报错。
+  配置写回覆盖坏文件，下次启动不再报错。**空文件**（0 字节或只有空白，例如被外部工具
+  截断 / 清空）当作还没写过配置：静默用默认值、不弹窗（`last_load_error()` 为空）。
 - **找不到宠物时**：回退到第一只可用宠物；一只都没有才用内置宠物 `__builtin__`。
 - **v1 / v2 图集**：按 `rows >= 11` 或文件名含 `v2` 判定为 v2，v2 多两行注视动画。
 - **移动有角度（倾斜 + 斜向散步）**（`pet/petwindow.py`）：
@@ -335,6 +336,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     （GitHub `releases/latest`）查询；`settings.check_updates` 为 False 或
     `DESKTOP_PET_OFFLINE=1` 时不发请求。用守护线程 + `_UpdateChecker(QObject)` 的
     `checked` / `failed` 信号（`QueuedConnection`）把结果送回主线程，不阻塞退出。
+  - **API 限流自动退回 Atom 订阅**：未登录调用 GitHub API 每小时只有 60 次（共享出口 IP
+    很容易 403 `rate limit exceeded`）。`_http_get()` 遇到 403 / 429 限流（`X-RateLimit-Remaining: 0`
+    或消息含 `rate limit`）抛 `_RateLimited`；`fetch_latest()` 默认实现改抓
+    `RELEASES_FEED_URL`（`<PROJECT_URL>/releases.atom`，不计入 API 限额），由 `parse_feed()`
+    解析最新 entry：tag 从 `/releases/tag/<tag>` 链接取、说明把 `<content>` HTML 转纯文本、
+    下载地址按 `releases/download/<tag>/DesktopPet-<version>-<平台>-<架构>.zip` 的命名规则拼
+    （`RELEASES_ASSET_PLATFORMS`，与 `scripts/build.py` 一致，size 未知为 0）。自定义 `fetch`
+    不触发回退；API 与订阅都失败时若原因是限流会给出友好文案（「GitHub 接口请求过于频繁」）。
   - 自动检查（`manual=False`）发现新版本只发托盘通知 `tray.notify_update(version)`；
     点通知（`QSystemTrayIcon.messageClicked` → `updateNotificationClicked`）才打开
     `UpdateDialog` 并开始下载。手动检查（托盘 / 宠物右键菜单「检查更新…」、设置页
@@ -786,6 +795,22 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   徽章同步。`tests/test_import_sources.py` 新增 21 项（路径解析与拒绝 / JSON-LD 解析 /
   页面抓取 / 预览图兜底 / 导入写盘与坏页面），`tests/test_ui.py` 市场断言改成五站，
   全量 428 项；重跑 `just shots` 更新 `settings-market.png`。
+
+#### 修复空配置文件误报 + GitHub API 限流自动改用 Atom 订阅
+
+- **空配置文件不再弹「配置文件损坏」**：`AppSettings.load()` 遇到 0 字节 / 只有空白的
+  `config.json`（被外部工具截断或清空）当作还没写过配置，静默回退默认值、
+  `last_load_error()` 为空；JSON 解析失败 / 顶层不是对象仍然记日志并系统弹窗。
+- **检查更新不再被 GitHub API 限流卡死**：未登录调用 `api.github.com` 每小时 60 次，
+  共享出口 IP 实测长期 403 `rate limit exceeded`。`_http_get()` 识别限流（403/429，
+  `X-RateLimit-Remaining: 0` 或消息含 `rate limit`）抛 `_RateLimited`；`fetch_latest()`
+  默认实现自动改抓 `RELEASES_FEED_URL`（`releases.atom`，不计入 API 限额），
+  `parse_feed()` 解析最新 release 的 tag / 纯文本说明 / 按命名规则拼出的平台下载地址。
+  限流兜底失败时给出友好文案「GitHub 接口请求过于频繁，请稍后再试」（四语言译文 +1，
+  各 253/253）；后台线程日志不再重复拼两层「检查更新失败：」。
+- 测试：`tests/test_config.py` 1 项（空文件 / 空白文件静默回退）、`tests/test_update.py`
+  4 项（Atom 解析 / 限流回退订阅 / 限流友好错误 / 坏订阅拒绝），全量 487 项；三份 README
+  更新检测说明与测试徽章同步到 487。
 
 ### 0.9.5（开机自启隐藏控制台 + 配置文件损坏弹窗 + 更新代理支持 SOCKS）
 
