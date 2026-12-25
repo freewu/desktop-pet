@@ -759,6 +759,25 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
+### 0.9.7（开机自启不再弹终端 + 配置异步加载 + 空配置/限流修复 + codingpets.com）
+
+- **开机自启不再弹出终端窗口**：源码运行的自启改用 GUI 子系统（PE subsystem=2）的
+  `pythonw.exe` + 自动生成的 `<配置目录>/autostart.py`（补 venv 的 `site-packages` /
+  切工作目录后运行 `main.py`）；`sync_autostart_command()` 在 `main.py` 启动后把旧注册表
+  命令自动迁移，登录后不再出现控制台，关闭终端也不影响宠物；`pet/console.py` 保留兜底。
+- **配置后台线程异步加载**：`PetApplication` 先用默认值起界面，守护线程读完配置后经
+  `settingsLoaded` 信号热应用；读完前不写盘防止覆盖用户配置；损坏配置提示改成
+  `QTimer.singleShot(0)` + 非模态 `QMessageBox`，不阻塞主程序。`AppSettings.load/save`
+  把 `config_path()` 的 `OSError` 纳入降级。
+- **空配置文件静默回退默认值**：0 字节 / 仅空白的 `config.json` 视为尚未写入，不再弹
+  「配置文件损坏」；真正解析失败仍记录原因并提示。
+- **检查更新限流自动改用 Atom 订阅**：GitHub API 403/429 限流时改抓 `releases.atom`
+  （不计入 API 限额），解析最新 release tag / 说明并按命名规则拼下载地址；仍失败时
+  给出友好提示「GitHub 接口请求过于频繁，请稍后再试」（四语言译文同步）。
+- 市场与链接导入新增 **codingpets.com** 插件；三份 README 同步说明配置异步加载 / 自启
+  机制，测试徽章更新到 492；全量测试 492 项。
+- **版本号 → 0.9.7**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。
+
 ### 0.9.6（Pet Hub 图库推广 + 官网首屏动画 + 市场新增三站）
 
 - **Pet Hub 图库推广**（`https://pet-hub.bluefrog.vip/`）：三份 README 顶部加橙色
