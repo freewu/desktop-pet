@@ -11,6 +11,7 @@
 ``codexpets.net``            :mod:`.codexpets_net_gallery`：``/gallery/<slug>`` 页面 JSON-LD → R2 图集
 ``codex-pets.org``           :mod:`.codex_pets_org`：``/pets/<slug>`` 内嵌详情 + 来源站图集兜底
 ``codexpets.app``            :mod:`.codexpets_app`：``/pets/<slug>`` RSC 数据 → Firebase 图集
+``codingpets.com``           :mod:`.codingpets`：``/pets/<slug>`` 页面 JSON-LD → Convex 图集
 ``petdex.dev``               :mod:`.petdex`：宠物页 JSON-LD → CDN 图集
 ===========================  ==========================================
 
@@ -52,6 +53,7 @@ from .codexpets_app import CodexPetsApp
 from .codexpets_net import CodexPetsNet
 from .codexpets_net_gallery import CodexPetsNetGallery
 from .codexpets_org import CodexPetsOrg
+from .codingpets import CodingPets
 from .petdex import PetDex
 from .petscodex import (  # noqa: F401 - 兼容旧调用方
     SHEET_ENDPOINT,
@@ -72,6 +74,7 @@ SOURCES: tuple[PetSource, ...] = (
     CodexPetsNetGallery(),
     CodexPetsOrgSite(),
     CodexPetsApp(),
+    CodingPets(),
     PetDex(),
 )
 

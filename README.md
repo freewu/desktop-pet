@@ -17,7 +17,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-464%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-482%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -56,7 +56,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 - **Pet Hub gallery** — [Desktop Pet Hub](https://pet-hub.bluefrog.vip/) indexes 12,000+ Codex desktop pets from seven sites with search and source / category filters; find one there, copy its link and paste it into **Import from link…**.
 - **Codex Pet sprite sheets** — v1 (8×9, 1536×1872) and v2 (8×11, 1536×2288), 192×208 cells, one animation per row, frames cached per package.
 - **Pet library** — scans the imported folder, `~/.codex/pets`, `~/.petdex/pets`, a bundled `pets/` folder and any custom directories, with folder import built in.
-- **Import from a link (pluggable)** — paste a pet-page URL and the sprite sheet plus `pet.json` are downloaded for you. Supports `petscodex.com`, `codex-pets.net`, `codexpets.org`, `codexpets.net`, `codex-pets.org`, `codexpets.app` and `petdex.dev`; adding a site is one small plugin, no UI changes.
+- **Import from a link (pluggable)** — paste a pet-page URL and the sprite sheet plus `pet.json` are downloaded for you. Supports `petscodex.com`, `codex-pets.net`, `codexpets.org`, `codexpets.net`, `codex-pets.org`, `codexpets.app`, `codingpets.com` and `petdex.dev`; adding a site is one small plugin, no UI changes.
 - **Import / export `.zip`** — pack a pet into a single `.zip` to hand to a friend, and unpack one safely (path-traversal checks, size and file-count limits, tolerant of a wrapping folder).
 - **De-duplicated imports** — pets are compared by a sha256 fingerprint of the sprite sheet, so importing the same pet twice never leaves a second copy: identical content reuses the existing entry, same id with new content upgrades it in place.
 - **Desktop window** — frameless, transparent, always-on-top, click-through, free dragging, idle wandering (walks at an angle and tilts its body while moving), click / double-click reactions and scroll-wheel resizing.
@@ -79,7 +79,7 @@ and any local program can make it talk or act through a tiny HTTP API.
     </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-market.png" width="430" alt="Settings dialog, Market tab">
-      <br><sub><b>Market</b> — cards for the seven supported pet sites, click to open</sub>
+      <br><sub><b>Market</b> — cards for the eight supported pet sites, click to open</sub>
     </td>
   </tr>
   <tr>
@@ -182,6 +182,7 @@ mypet/
 | CodexPets.net | `https://codexpets.net/gallery/bankr` | gallery / pet page JSON-LD (`#pet`) + `spritesheet.webp` / `.png` URL from the page (R2) |
 | Codex Pets.org | `https://codex-pets.org/pets/aemeath` | page HTML + embedded JSON-LD / RSC flight data (`source.pageUrls` fallback to supported source sites for the sheet) |
 | CodexPets.app | `https://www.codexpets.app/pets/github-com-stephenqiu30-deepseek` | `/pets/<slug>` RSC flight `pet` object + `spritesheetUrl` on Firebase Storage |
+| Coding Pets | `https://codingpets.com/pets/biscuit-wes` | `/pets/<slug>` page JSON-LD (`SoftwareApplication`) + spritesheet URL on Convex storage |
 | Petdex | `https://petdex.dev/pets/deepseek` | the pet page's JSON-LD (`#pet`) + `sprite.webp` on the `assets.petdex.dev` CDN |
 
 Flow: pick a plugin by host → parse the slug (a pure function, no network) → fetch page / API data

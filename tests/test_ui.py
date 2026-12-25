@@ -293,7 +293,7 @@ def test_market_tab_lists_supported_sites(controller):
     dialog = controller._dialog
 
     sites = market_sites()
-    assert len(sites) == 7
+    assert len(sites) == 8
     assert len(dialog.site_cards) == len(sites)
     for card, source in zip(dialog.site_cards, sites):
         assert card.title_label.text() == source.market_title()
@@ -311,6 +311,7 @@ def test_market_tab_lists_supported_sites(controller):
         "codexpets.net",
         "codex-pets.org",
         "codexpets.app",
+        "codingpets.com",
         "petdex.dev",
     }
 

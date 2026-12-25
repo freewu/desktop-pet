@@ -47,6 +47,7 @@ pet/
     codexpets_org.py    codexpets.org 插件（/pets/<slug>/pet.json 标准包）
     codex_pets_org.py   codex-pets.org 插件（/pets/<slug> 内嵌详情 + 来源站图集兜底）
     codexpets_app.py    codexpets.app 插件（/pets/<slug> RSC 数据 → Firebase 图集）
+    codingpets.py       codingpets.com 插件（/pets/<slug> JSON-LD → Convex 图集）
     petdex.py           petdex.dev 插件（宠物页 JSON-LD + CDN 图集）
   petwindow.py          宠物窗口：无边框透明、置顶、穿透、拖拽、漫游、右键菜单
   settingsdialog.py     设置页：宠物列表、预览、大小、行为开关
@@ -145,7 +146,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   不再关心具体站点。每个插件只实现 `parse()`（链接 → `Target`，**纯函数不联网**）
   与 `fetch_remote()`（→ `RemotePet`）；下载图集、校验格式与尺寸、按实测行数推断
   v1/v2、生成 `pet.json`、写盘全部在 `base.write_pet_folder()` 里，插件之间不重复实现。
-  - 已支持站点：
+  - 已支持站点（八个）：
     - `petscodex.com`（`/pets/<slug>`、`/zh/pets/<slug>`）：抓详情页取名字 / 介绍 /
       `Uploaded by` 作者，图集走 `/pet-image.php?pet=<slug>&image=spritesheet.webp`；
       站点自带的 `/download.php` zip 需要 CSRF ticket + IP 限流，不调用。
@@ -178,6 +179,12 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
       `authorName` / `tags` / `spritesheetUrl` / `manifestUrl` / `packageUrl`），图集
       `spritesheetUrl` 在 Firebase Storage（带 token 直链）；本机网络无法连
       `firebasestorage.googleapis.com`，所以实网导入只在可访问 Google 的网络下可用。
+    - `codingpets.com`（TanStack Start，`https://codingpets.com/pets/<slug>`）：详情页
+      `<script type="application/ld+json">` 里的 `SoftwareApplication` 节点给出
+      `name`（去掉 ` Codex Pet` 后缀）/ `alternateName` / `description` /
+      `author.name` / `keywords`（去掉 `codex pets`、`codex pet` 通用词）与
+      `image`（Convex 存储上的图集直链）；JSON-LD 缺图集地址时退回页面渲染数据里的
+      `spritesheet_url` 字段。`downloadUrl` 是站点打包的 zip，不调用。
     - `petdex.dev`（Next.js，`https://petdex.dev/pets/<slug>`）：没有公开的 `pet.json`
       （`/pets/<slug>/pet.json`、`/pets/<slug>/spritesheet.webp` 都是 404，
       `/api/pets/<slug>` 要登录返回 401），所以只解析页面里的
@@ -725,6 +732,18 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   （`hub.kicker/body/cta` + meta / og 描述）同步；`tests/test_docs.py` 新增 1 项
   校验官网显眼位置与三份 README 均含入口，全量 464 项。
 - **版本号 → 0.9.6**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。
+
+#### 市场 / 导入新增 codingpets.com
+
+- 设置页「市场」新增第 8 张卡片 **Coding Pets**（`codingpets.com`，accent `#2f7445`）；
+  链接导入新增 `pet/importers/codingpets.py`（类 `CodingPets`，`/pets/<slug>`）：
+  解析详情页 JSON-LD `SoftwareApplication`（`alternateName` 名字 / `description` /
+  `author.name` / `image` 图集 / `keywords` 去掉站点通用词），图集在 Convex 存储上；
+  缺 `image` 时退回页面数据里的 `spritesheet_url`。
+- 官网 `docs/index.html` + `docs/i18n.js`（五语言站点列表 / 市场 / 截图说明 / FAQ 同步到八站）、
+  三份 README 同步；`tests/test_import_sources.py` 新增 codingpets.com 用例，
+  `tests/test_ui.py` 市场断言改成八站，`settings-market.png` 重拍；全量测试 482 项，
+  三份 README 测试徽章同步到 482。
 
 #### 市场 / 导入新增 codex-pets.org 与 codexpets.app
 

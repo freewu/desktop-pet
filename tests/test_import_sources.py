@@ -1,4 +1,4 @@
-"""插件式链接导入测试：域名匹配、codex-pets.net、codexpets.net、codexpets.org、codex-pets.org、codexpets.app、petdex.dev（全部离线）。"""
+"""插件式链接导入测试：域名匹配、codex-pets.net、codexpets.net、codexpets.org、codex-pets.org、codexpets.app、codingpets.com、petdex.dev（全部离线）。"""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from pet.importers.codexpets_app import CodexPetsApp  # noqa: E402
 from pet.importers.codexpets_net import CodexPetsNet  # noqa: E402
 from pet.importers.codexpets_net_gallery import CodexPetsNetGallery  # noqa: E402
 from pet.importers.codexpets_org import CodexPetsOrg  # noqa: E402
+from pet.importers.codingpets import CodingPets  # noqa: E402
 from pet.importers.petdex import PetDex, parse_page  # noqa: E402
 
 NET_SLUG = "shockwave-tfp-04-worn-metal"
@@ -62,6 +63,10 @@ CAPP_SHEET = (
     "?alt=media&token=2031d61e-c85c-4315-b804-1606c66c6a22"
 )
 
+CPETS_SLUG = "biscuit-wes"
+CPETS_URL = f"https://codingpets.com/pets/{CPETS_SLUG}"
+CPETS_SHEET = "https://precious-ptarmigan-848.convex.cloud/api/storage/12ca480c-8cae-4831-8c6f-b08adffaf27c"
+
 
 def make_sheet(rows: int = 9) -> bytes:
     """造一张合法的 Codex Pet 图集 PNG（idle 首帧有可见像素）。"""
@@ -94,6 +99,7 @@ def test_supported_hosts_covers_every_site():
     assert "codexpets.org" in hosts
     assert "codex-pets.org" in hosts
     assert "codexpets.app" in hosts
+    assert "codingpets.com" in hosts
     assert "petdex.dev" in hosts
     assert not any(host.startswith("www.") for host in hosts)
 
@@ -113,6 +119,8 @@ def test_supported_hosts_covers_every_site():
         ("https://www.codex-pets.org/pets/aemeath/", "Codex Pets.org"),
         (CAPP_URL, "Codex Pets.app"),
         ("https://codexpets.app/pets/scoomdroll-jimothy/", "Codex Pets.app"),
+        (CPETS_URL, "Coding Pets"),
+        (f"https://www.codingpets.com/pets/{CPETS_SLUG}/", "Coding Pets"),
         (DEX_URL, "Petdex"),
         ("https://www.petdex.dev/pets/deepseek-2/", "Petdex"),
     ],
@@ -149,6 +157,8 @@ def test_find_source_rejects_unknown_host(link):
         "https://codex-pets.org/pets/Upper_Case",
         "https://codexpets.app/pets/",
         "https://codexpets.app/pets/Upper_Case",
+        "https://codingpets.com/pets/",
+        "https://codingpets.com/pets/Upper_Case",
         "https://petdex.dev/pets/",
         "https://petscodex.com/pets/Upper_Case",
     ],
@@ -999,8 +1009,149 @@ def test_codexpets_app_rejects_broken_page_and_missing_sheet(tmp_path):
         )
 
 
+# -- codingpets.com（页面 JSON-LD + Convex 图集） ----------------------
+def cpets_page(
+    slug: str = CPETS_SLUG,
+    *,
+    sheet: str = CPETS_SHEET,
+    name: str = "Biscuit Codex Pet",
+    alternate: str = "Biscuit",
+    description: str = "A cute tiny dog companion for Codex.",
+    author: str = "wes",
+    keywords: str = "codex pets, codex pet, dog, cute",
+) -> bytes:
+    """造一个和 codingpets.com 详情页同构的页面（SoftwareApplication JSON-LD）。"""
+    node = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": name,
+        "alternateName": alternate,
+        "description": description,
+        "image": sheet,
+        "url": f"https://codingpets.com/pets/{slug}",
+        "downloadUrl": "https://precious-ptarmigan-848.convex.cloud/api/storage/zip-id",
+        "keywords": keywords,
+        "author": {"@type": "Person", "name": author},
+    }
+    html = (
+        "<!doctype html><html lang=\"en\"><head><title>Biscuit | Coding Pets</title>"
+        '<script type="application/ld+json">'
+        + json.dumps(node, ensure_ascii=False)
+        + "</script></head><body></body></html>"
+    )
+    return html.encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("link", "slug"),
+    [
+        (CPETS_URL, CPETS_SLUG),
+        (f"https://www.codingpets.com/pets/{CPETS_SLUG}/", CPETS_SLUG),
+        (f"codingpets.com/pets/{CPETS_SLUG}?ref=market", CPETS_SLUG),
+    ],
+)
+def test_codingpets_parse(link, slug):
+    target = CodingPets().parse(link)
+    assert target is not None
+    assert target.slug == slug
+    assert target.page_url == f"https://codingpets.com/pets/{slug}"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://codingpets.com/",
+        "https://codingpets.com/pets/",
+        "https://codingpets.com/pets/a/b",
+        "https://codingpets.com/pets/Upper_Case",
+        "https://example.com/pets/biscuit-wes",
+        CPETS_SLUG,
+    ],
+)
+def test_codingpets_parse_rejects(link):
+    assert CodingPets().parse(link) is None
+
+
+def test_codingpets_fetch_remote_reads_jsonld():
+    fetch = fake_fetch({CPETS_URL: (cpets_page(), "text/html; charset=utf-8")})
+
+    remote = CodingPets().fetch_remote(CodingPets().parse(CPETS_URL), fetch)
+
+    assert remote.slug == CPETS_SLUG
+    assert remote.name == "Biscuit"
+    assert remote.description == "A cute tiny dog companion for Codex."
+    assert remote.author == "wes"
+    assert remote.extra["keywords"] == "dog, cute"
+    assert remote.sheet_url == CPETS_SHEET
+
+
+def test_codingpets_fetch_remote_falls_back_to_page_sheet_field():
+    page = (
+        b'<!doctype html><html><head><script type="application/ld+json">'
+        + json.dumps({
+            "@type": "SoftwareApplication",
+            "name": "Biscuit Codex Pet",
+            "description": "A cute tiny dog companion for Codex.",
+        }).encode()
+        + b"</script></head><body>"
+        + f'spritesheet_url:"{CPETS_SHEET}"'.encode()
+        + b"</body></html>"
+    )
+    fetch = fake_fetch({CPETS_URL: (page, "text/html")})
+
+    remote = CodingPets().fetch_remote(CodingPets().parse(CPETS_URL), fetch)
+
+    assert remote.name == "Biscuit"
+    assert remote.sheet_url == CPETS_SHEET
+
+
+def test_codingpets_import_writes_pet_folder(tmp_path):
+    sheet = make_sheet(rows=9)
+    requested: list[str] = []
+    inner = fake_fetch(
+        {
+            CPETS_URL: (cpets_page(), "text/html"),
+            CPETS_SHEET: (sheet, "image/webp"),
+        }
+    )
+
+    def fetch(url: str, **kwargs):
+        requested.append(url)
+        return inner(url, **kwargs)
+
+    folder = importers.import_from_url(CPETS_URL, tmp_path, fetch=fetch)
+
+    manifest = json.loads((folder / "pet.json").read_text(encoding="utf-8"))
+    assert folder == tmp_path / CPETS_SLUG
+    assert manifest["id"] == CPETS_SLUG
+    assert manifest["displayName"] == "Biscuit"
+    assert manifest["description"] == "A cute tiny dog companion for Codex."
+    assert manifest["author"] == "wes"
+    assert manifest["keywords"] == "dog, cute"
+    assert manifest["spriteVersionNumber"] == 1  # 9 行
+    assert manifest["spritesheetPath"] == "spritesheet.png"
+    assert manifest["source"] == CPETS_URL
+    assert (folder / "spritesheet.png").read_bytes() == sheet
+    assert requested == [CPETS_URL, CPETS_SHEET]
+
+
+def test_codingpets_rejects_broken_page_and_missing_sheet(tmp_path):
+    with pytest.raises(PetImportError):
+        importers.import_from_url(
+            CPETS_URL,
+            tmp_path,
+            fetch=fake_fetch({CPETS_URL: (b"<html>oops</html>", "text/html")}),
+        )
+    with pytest.raises(PetImportError):
+        importers.import_from_url(
+            CPETS_URL,
+            tmp_path,
+            fetch=fake_fetch({CPETS_URL: (cpets_page(sheet=""), "text/html")}),
+        )
+
+
 # -- 设置页 -----------------------------------------------------------
-@pytest.mark.parametrize("link", [NET_URL, ORG_URL, CNET_URL, DORG_URL, CAPP_URL, DEX_URL])
+@pytest.mark.parametrize("link", [NET_URL, ORG_URL, CNET_URL, DORG_URL, CAPP_URL, CPETS_URL, DEX_URL])
 def test_settings_dialog_accepts_new_sites(controller, monkeypatch, link):
     controller.open_settings()
     dialog = controller._dialog

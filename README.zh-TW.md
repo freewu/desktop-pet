@@ -17,7 +17,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-464%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-482%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -60,7 +60,7 @@
 - **寵物庫**：掃描已匯入目錄、`~/.codex/pets`、`~/.petdex/pets`、隨程式附帶的 `pets/`
   以及自訂目錄；支援從資料夾匯入。
 - **連結匯入（外掛式）**：貼上寵物網站連結，自動下載精靈圖並產生 `pet.json`。已支援
-  `petscodex.com`、`codex-pets.net`、`codexpets.org`、`codexpets.net`、`codex-pets.org`、`codexpets.app`、`petdex.dev`；新增網站只要寫一個
+  `petscodex.com`、`codex-pets.net`、`codexpets.org`、`codexpets.net`、`codex-pets.org`、`codexpets.app`、`codingpets.com`、`petdex.dev`；新增網站只要寫一個
   外掛，設定頁與錯誤提示會自動帶上新網域。
 - **.zip 匯入 / 匯出**：把任何一隻寵物打包成 `.zip` 送給別人；解壓有路徑穿越防護、
   大小與檔案數上限，並且相容「外面多包一層資料夾」的壓縮檔。
@@ -72,7 +72,7 @@
   懸停提示與選單最底部都顯示目前版本號。
 - **更新檢查**：啟動時在背景執行緒向 GitHub Releases 查詢新版本（設定頁「基本 → 啟動時自動檢查更新」可關），發現新版本時系統匣彈一則通知；點通知或 **資訊 → 檢查更新…** 會下載目前平台的安裝包、替換程式並重新啟動（原始碼執行時只提供下載頁）。手動檢查會立刻彈出「正在檢查更新…」視窗並在結果回來時原地更新，介面從不等網路。可在**設定頁 → 基本 → 更新代理**裡設定存取 GitHub Release 的 HTTP / HTTPS / SOCKS 代理（支援 http / https / socks4 / socks5）。
 - **五個分頁的設定頁**：「寵物」（清單 + 即時預覽 + 彩色狀態標籤 + 匯入 / 匯出）、
-  「市集」（七個寵物網站卡片）、「基本」（大小、行為、開機自動啟動、更新代理、介面語言）、
+  「市集」（八個寵物網站卡片）、「基本」（大小、行為、開機自動啟動、更新代理、介面語言）、
   「互動」（本機介面、訊息佇列、對話氣泡、動作執行）、「資訊」（版本、專案網址、日誌路徑）。
 - **本機介面 + 對話氣泡**：本機程式 POST 一句話（可臨時指定底色 / 不透明度），寵物頭頂
   彈出卡通氣泡；也能 POST 一個動作（揮手 / 跳躍 / 跑步 / 失敗 / 思考…）讓它動起來。
@@ -96,7 +96,7 @@
     </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-market.png" width="430" alt="設定頁：市集">
-      <br><sub><b>市集</b> — 七個寵物網站卡片，點一下用瀏覽器開啟</sub>
+      <br><sub><b>市集</b> — 八個寵物網站卡片，點一下用瀏覽器開啟</sub>
     </td>
   </tr>
   <tr>
@@ -199,6 +199,7 @@ mypet/
 | CodexPets.net | `https://codexpets.net/gallery/bankr` | 圖庫 / 寵物頁 JSON-LD（`#pet` 節點）+ 頁面裡的 `spritesheet.webp` / `.png` 網址（R2） |
 | Codex Pets.org | `https://codex-pets.org/pets/aemeath` | 頁面 HTML + 內嵌 JSON-LD / RSC flight 資料（圖集走頁面 `source.pageUrls` 裡的來源網站備援） |
 | CodexPets.app | `https://www.codexpets.app/pets/github-com-stephenqiu30-deepseek` | `/pets/<slug>` RSC flight 裡的 `pet` 物件 + Firebase Storage 的 `spritesheetUrl` |
+| Coding Pets | `https://codingpets.com/pets/biscuit-wes` | `/pets/<slug>` 頁面 JSON-LD（`SoftwareApplication`）+ Convex 儲存上的圖集網址 |
 | Petdex | `https://petdex.dev/pets/deepseek` | 寵物頁 JSON-LD（`#pet` 節點）+ `assets.petdex.dev` 上的 `sprite.webp` |
 
 流程：依網域挑選外掛 → 解析 slug（純函式，不連網）→ 抓取網站資料（名稱 / 說明 / 作者 /
