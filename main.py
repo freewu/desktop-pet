@@ -68,6 +68,11 @@ def _run() -> int:
 
     controller = PetApplication(app)
     controller.start()
+    # 老版本注册表里的自启命令指向 venv 里控制台子系统的 pythonw，升级后自动迁移成
+    # GUI 子系统的 pythonw + 启动脚本，重启系统后不再弹出终端窗口
+    from pet.config import sync_autostart_command
+
+    sync_autostart_command()
     guard.activated.connect(controller.show_settings_and_pet)
     return app.exec()
 

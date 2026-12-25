@@ -1807,28 +1807,84 @@ def test_tilt_rotates_rendered_frame(qapp):
     window.deleteLater()
 
 
-def test_corrupt_config_uses_defaults_and_warns_with_popup(qapp, monkeypatch):
-    from pet.app import QMessageBox as AppMessageBox
+def _wait_settings_loaded(controller, qapp, timeout=2.0):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while not controller._settings_loaded and time.monotonic() < deadline:
+        qapp.processEvents()
+        time.sleep(0.005)
+    assert controller._settings_loaded
+
+
+def test_corrupt_config_uses_defaults_and_warns_with_popup(qapp):
     from pet.config import config_path, last_load_error
 
     path = config_path()
     path.write_text("{broken json", encoding="utf-8")
-    warnings: list[tuple] = []
-    monkeypatch.setattr(
-        AppMessageBox, "warning", lambda *args, **kwargs: warnings.append(args)
-    )
     controller = PetApplication(qapp)
     try:
         controller.start()
-        assert len(warnings) == 1
-        assert warnings[0][1] == "配置文件损坏"
-        assert str(path) in warnings[0][2]
+        _wait_settings_loaded(controller, qapp)
+        qapp.processEvents()
+        box = controller._config_warning
+        assert box is not None
+        assert box.windowTitle() == "配置文件损坏"
+        assert str(path) in box.text()
+        # 异步 + 非模态：弹窗不阻塞主程序，宠物照常跑
+        assert box.isModal() is False
         assert controller.settings.pet_height == 168
         assert controller.window.isVisible()
+        box.close()
         # 启动时会用默认值把坏配置写回，下次加载不再报错
+        qapp.processEvents()
         assert AppSettings.load().pet_height == 168
         assert last_load_error() == ""
     finally:
+        if controller._config_warning is not None:
+            controller._config_warning.close()
+        controller._stop_bridge()
+        controller.window.hide()
+        controller.tray.hide()
+
+
+def test_config_load_runs_in_background_without_blocking_startup(qapp, monkeypatch):
+    import threading
+    import time
+
+    from pet.config import config_path
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def slow_load(cls):
+        entered.set()
+        release.wait(3.0)
+        return AppSettings(pet_height=222)
+
+    monkeypatch.setattr(AppSettings, "load", classmethod(slow_load))
+    controller = PetApplication(qapp)
+    try:
+        controller.start()
+        assert entered.wait(1.0)
+        # 配置还在后台读，主程序已经正常起窗口了
+        assert controller._settings_loaded is False
+        assert controller.settings.pet_height == 168
+        assert controller.window.isVisible()
+        # 配置没读完前不能把默认值写盘，免得覆盖真正的用户配置
+        assert not config_path().exists()
+
+        release.set()
+        deadline = time.monotonic() + 2.0
+        while not controller._settings_loaded and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.005)
+        qapp.processEvents()
+        assert controller._settings_loaded
+        assert controller.settings.pet_height == 222
+        assert controller.window.pet_height() == 222
+    finally:
+        release.set()
         controller._stop_bridge()
         controller.window.hide()
         controller.tray.hide()

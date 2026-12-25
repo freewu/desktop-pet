@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import threading
 from collections import deque
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup
@@ -60,14 +61,32 @@ class _UpdateChecker(QObject):
 
 
 class PetApplication(QObject):
+    #: 后台配置加载线程完成后通知主线程（跨线程自动走 QueuedConnection）
+    settingsLoaded = Signal()
+
     def __init__(self, app: QApplication):
         super().__init__(app)
         self.app = app
         self.app.setQuitOnLastWindowClosed(False)
 
-        self.settings = AppSettings.load()
-        # 配置文件损坏时 AppSettings.load() 已经回退默认值，原因留给启动后的系统弹窗
-        self._config_error = last_load_error()
+        # 配置在后台线程里加载，主程序先用默认值把界面起起来；读盘慢 / 出错都不会
+        # 阻塞或影响主程序。正常情况下后台加载线程在窗口构造期间就已完成，
+        # start() 开头会直接应用，和同步加载表现一致。
+        self._settings_ready = threading.Event()
+        self._loaded_settings: AppSettings | None = None
+        self._loaded_config_error = ""
+        self._settings_loaded = False
+        self._config_error = ""
+        self._config_warning: QMessageBox | None = None
+        self._config_warning_scheduled = False
+        self._auto_update_scheduled = False
+        self.settings = AppSettings()
+        self.settingsLoaded.connect(self._on_settings_loaded)
+        threading.Thread(
+            target=self._load_settings_worker,
+            name="desktop-pet-config",
+            daemon=True,
+        ).start()
         # 先把界面语言定下来，后面所有控件、菜单、提示都按这个语言创建
         set_language(self.settings.language)
 
@@ -125,8 +144,69 @@ class PetApplication(QObject):
         self._manual_dismissed = False
         self._update_dialog: UpdateDialog | None = None
 
+    # -- 配置加载（后台线程） ------------------------------------------
+    def _load_settings_worker(self) -> None:
+        try:
+            loaded = AppSettings.load()
+            error = last_load_error()
+        except Exception as exc:  # noqa: BLE001 - 配置加载失败也绝不影响主程序
+            logger.warning("加载配置失败，使用默认值：%s", exc, exc_info=exc)
+            loaded = AppSettings()
+            error = str(exc) or exc.__class__.__name__
+        self._loaded_settings = loaded
+        self._loaded_config_error = error
+        self._settings_ready.set()
+        try:
+            self.settingsLoaded.emit()
+        except RuntimeError:
+            pass
+
+    def _on_settings_loaded(self) -> None:
+        if self._settings_loaded or not self._settings_ready.is_set():
+            return
+        self._apply_loaded_settings()
+
+    def _apply_loaded_if_ready(self) -> bool:
+        if self._settings_loaded:
+            return True
+        if not self._settings_ready.is_set():
+            return False
+        self._apply_loaded_settings()
+        return True
+
+    def _apply_loaded_settings(self) -> None:
+        """把后台线程读到的配置应用到已经建好的界面上（不阻塞事件循环）。"""
+        loaded = self._loaded_settings or AppSettings()
+        self.settings = loaded
+        self._config_error = self._loaded_config_error
+        self._settings_loaded = True
+        extra_dirs = tuple(Path(p).expanduser() for p in loaded.extra_dirs)
+        if extra_dirs != tuple(self.library.extra_dirs):
+            self.library.extra_dirs = extra_dirs
+            self.library.scan()
+        self.window.set_pet_height(loaded.pet_height)
+        self.window.set_always_on_top(loaded.always_on_top)
+        self.window.set_wander(loaded.wander)
+        self.window.set_click_through(loaded.click_through)
+        self._apply_bubble_style()
+        self._apply_language()
+        if not self._started:
+            return
+        if loaded.pos_x >= 0 and loaded.pos_y >= 0:
+            self.window.move(loaded.pos_x, loaded.pos_y)
+        else:
+            self.window.move_to_default_position()
+        self.window.ensure_on_screen()
+        self.switch_pet(loaded.pet_id, notify_errors=False)
+        self._sync_bridge()
+        self._schedule_config_warning()
+        self._maybe_auto_check_update()
+
     # -- 启动 ---------------------------------------------------------
     def start(self) -> None:
+        # 正常情况下后台线程此时早已加载完，直接应用（不会阻塞）；没读完就先用默认值
+        # 启动，等 settingsLoaded 信号到了再异步补上。
+        self._apply_loaded_if_ready()
         self.switch_pet(self.settings.pet_id, notify_errors=True)
 
         if self.settings.pos_x >= 0 and self.settings.pos_y >= 0:
@@ -145,22 +225,35 @@ class PetApplication(QObject):
             self.window.set_quit_on_close(True)
         self._started = True
         self._sync_bridge()
-        self._warn_config_error()
+        self._schedule_config_warning()
         self._maybe_auto_check_update()
 
-    def _warn_config_error(self) -> None:
-        """配置文件损坏时系统弹窗告知用户已按默认配置启动。"""
-        if not self._config_error:
+    def _schedule_config_warning(self) -> None:
+        """配置文件损坏的提示放到事件循环里异步弹，且不阻塞主程序。"""
+        if not self._config_error or self._config_warning_scheduled:
             return
-        QMessageBox.warning(
-            None,
+        self._config_warning_scheduled = True
+        QTimer.singleShot(0, self._warn_config_error)
+
+    def _warn_config_error(self) -> None:
+        """配置文件损坏时用非模态系统弹窗告知用户已按默认配置启动。"""
+        if not self._config_error or self._config_warning is not None:
+            return
+        box = QMessageBox(
+            QMessageBox.Icon.Warning,
             tr("配置文件损坏"),
             tr(
                 "配置文件无法解析，已按默认配置启动。\n{path}\n\n{error}",
                 path=str(config_path()),
                 error=self._config_error,
             ),
+            QMessageBox.StandardButton.Ok,
         )
+        box.setWindowModality(Qt.WindowModality.NonModal)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        box.finished.connect(lambda *_: setattr(self, "_config_warning", None))
+        self._config_warning = box
+        box.show()
 
     # -- 宠物切换 -----------------------------------------------------
     @property
@@ -201,7 +294,7 @@ class PetApplication(QObject):
                 self.window.set_package(package)
 
         self.settings.pet_id = entry.id
-        self.settings.save()
+        self._save_settings()
 
         self.tray.set_icon_from_package(package)
         self.tray.set_tooltip(f"{tr('桌面宠物')} · {entry.name}")
@@ -451,7 +544,8 @@ class PetApplication(QObject):
         changed_pet = new_settings.pet_id != self.current_pet_id
         changed_language = new_settings.language != self.settings.language
         self.settings = new_settings
-        self.settings.save()
+        self._settings_loaded = True
+        self._save_settings()
         if not self.settings.message_queue:
             # 关掉消息队列后不再补播旧消息，避免过一会儿突然冒出气泡
             self._clear_message_queue()
@@ -494,7 +588,7 @@ class PetApplication(QObject):
         if code == self.settings.language:
             return
         self.settings.language = code
-        self.settings.save()
+        self._save_settings()
         self._apply_language()
         # 设置页正开着就把它的下拉拨过去，否则点「确定」会把语言又改回来
         if self._dialog is not None and self._dialog.isVisible():
@@ -546,11 +640,14 @@ class PetApplication(QObject):
 
     # -- 更新检测 -----------------------------------------------------
     def _maybe_auto_check_update(self) -> None:
+        if self._auto_update_scheduled or not self._settings_loaded:
+            return
         if not self.settings.check_updates:
             return
         if os.environ.get(updater.OFFLINE_ENV):
             logger.debug("离线模式（%s），跳过自动检查更新", updater.OFFLINE_ENV)
             return
+        self._auto_update_scheduled = True
         QTimer.singleShot(
             AUTO_UPDATE_DELAY_MS, lambda: self.check_for_updates(manual=False)
         )
@@ -683,14 +780,20 @@ class PetApplication(QObject):
             self._update_dialog = None
 
     # -- 辅助 ---------------------------------------------------------
+    def _save_settings(self) -> None:
+        """配置还没从后台线程读完时绝不写盘，避免默认值覆盖用户配置。"""
+        if not self._settings_loaded:
+            return
+        self.settings.save()
+
     def _remember_position(self) -> None:
         self.settings.pos_x = self.window.x()
         self.settings.pos_y = self.window.y()
-        self.settings.save()
+        self._save_settings()
 
     def _on_pet_resized(self, height: int) -> None:
         self.settings.pet_height = height
-        self.settings.save()
+        self._save_settings()
 
     def _show_pet_menu(self, global_pos: QPoint) -> None:
         menu = self._build_pet_menu()

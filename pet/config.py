@@ -141,7 +141,12 @@ class AppSettings:
     def load(cls) -> "AppSettings":
         global _last_load_error
         _last_load_error = ""
-        path = config_path()
+        try:
+            path = config_path()
+        except OSError as exc:
+            logger.warning("读取配置目录失败，使用默认值（%s）", exc, exc_info=exc)
+            _last_load_error = str(exc) or exc.__class__.__name__
+            return cls()
         if not path.is_file():
             return cls()
         try:
@@ -214,9 +219,9 @@ class AppSettings:
         return settings
 
     def save(self) -> None:
-        path = config_path()
-        tmp = path.with_suffix(".json.tmp")
         try:
+            path = config_path()
+            tmp = path.with_suffix(".json.tmp")
             tmp.write_text(
                 json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8"
             )
@@ -233,12 +238,143 @@ _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _RUN_VALUE = "DesktopPet"
 
 
+#: PE 可执行文件的子系统编号：2 = Windows GUI（不会创建控制台），3 = 控制台
+_IMAGE_SUBSYSTEM_WINDOWS_GUI = 2
+_LAUNCHER_NAME = "autostart.py"
+
+
+def _pe_subsystem(path: Path) -> int | None:
+    """读取 PE 文件的 subsystem 字段（读不到 / 不是 PE 返回 ``None``）。"""
+    try:
+        with path.open("rb") as handle:
+            if handle.read(2) != b"MZ":
+                return None
+            handle.seek(0x3C)
+            raw = handle.read(4)
+            if len(raw) < 4:
+                return None
+            pe_offset = int.from_bytes(raw, "little")
+            handle.seek(pe_offset)
+            if handle.read(4) != b"PE\0\0":
+                return None
+            # PE 签名（4） + COFF 文件头（20）之后是可选头，subsystem 在可选头 +68
+            handle.seek(pe_offset + 24 + 68)
+            value = handle.read(2)
+            return int.from_bytes(value, "little") if len(value) == 2 else None
+    except OSError:
+        return None
+
+
+def _gui_pythonw() -> Path | None:
+    """找一个 GUI 子系统的 pythonw.exe（启动时不会带出控制台窗口）。
+
+    uv 创建的 ``.venv/Scripts/pythonw.exe`` 是个控制台子系统（subsystem=3）的
+    trampoline，还会再拉起控制台子系统的 ``python.exe``，Windows Terminal 接管时
+    仍会弹出终端；真正的 GUI 解释器是基础 Python 目录里的 pythonw.exe。
+    """
+    candidates: list[Path] = []
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe":
+        candidates.append(exe)
+    candidates.append(exe.with_name("pythonw.exe"))
+    base = getattr(sys, "_base_executable", "")
+    if base:
+        candidates.append(Path(base).with_name("pythonw.exe"))
+    base_prefix = getattr(sys, "base_prefix", "")
+    if base_prefix:
+        candidates.append(Path(base_prefix) / "pythonw.exe")
+    seen: set[Path] = set()
+    for candidate in candidates:
+        try:
+            key = candidate.resolve()
+        except OSError:
+            key = candidate
+        if key in seen:
+            continue
+        seen.add(key)
+        if key.is_file() and _pe_subsystem(key) == _IMAGE_SUBSYSTEM_WINDOWS_GUI:
+            return key
+    return None
+
+
+def _venv_site_packages() -> Path | None:
+    """当前运行环境（虚拟环境）的 site-packages 目录。"""
+    candidates: list[Path] = []
+    if sys.prefix != sys.base_prefix:
+        candidates.append(Path(sys.prefix) / "Lib" / "site-packages")
+    for entry in sys.path:
+        path = Path(entry)
+        if path.name.lower() == "site-packages":
+            candidates.append(path)
+    root = Path(__file__).resolve().parent.parent
+    candidates.extend(
+        [
+            root / ".venv" / "Lib" / "site-packages",
+            root / "venv" / "Lib" / "site-packages",
+        ]
+    )
+    for candidate in candidates:
+        if candidate.is_dir() and (candidate / "PySide6").exists():
+            return candidate
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def _write_autostart_launcher(project_root: Path) -> Path:
+    """写一个 GUI pythonw 用的启动脚本：补上虚拟环境的 site-packages 再跑 main.py。
+
+    GUI 的 pythonw.exe 不在 venv 里，直接运行 main.py 找不到 PySide6，所以由这个
+    脚本 ``site.addsitedir`` 指向 venv 的 site-packages，并切到仓库目录（日志位置）。
+    """
+    site_packages = _venv_site_packages()
+    content = (
+        '"""Desktop Pet autostart launcher (generated, do not edit)."""\n'
+        "import os\n"
+        "import runpy\n"
+        "import site\n"
+        "import sys\n"
+        "from pathlib import Path\n"
+        "\n"
+        f"SITE_PACKAGES = {str(site_packages) if site_packages else ''!r}\n"
+        f"PROJECT_ROOT = {str(project_root)!r}\n"
+        "\n"
+        "if SITE_PACKAGES:\n"
+        "    site.addsitedir(SITE_PACKAGES)\n"
+        "if PROJECT_ROOT not in sys.path:\n"
+        "    sys.path.insert(0, PROJECT_ROOT)\n"
+        "try:\n"
+        "    os.chdir(PROJECT_ROOT)\n"
+        "except OSError:\n"
+        "    pass\n"
+        'runpy.run_path(str(Path(PROJECT_ROOT) / "main.py"), run_name="__main__")\n'
+    )
+    launcher = app_data_dir() / _LAUNCHER_NAME
+    try:
+        if launcher.is_file() and launcher.read_text(encoding="utf-8") == content:
+            return launcher
+    except OSError:
+        pass
+    launcher.write_text(content, encoding="utf-8")
+    return launcher
+
+
 def _launch_command() -> str:
     project_root = Path(__file__).resolve().parent.parent
     entry = project_root / "main.py"
-    if getattr(sys, "frozen", False):  # PyInstaller 打包
+    if getattr(sys, "frozen", False):  # PyInstaller 打包（本身已是 GUI 子系统）
         exe = Path(sys.executable)
         return f'"{exe}"'
+    gui_python = _gui_pythonw()
+    if gui_python is not None:
+        try:
+            launcher = _write_autostart_launcher(project_root)
+        except OSError as exc:
+            logger.warning("写自启启动脚本失败：%s", exc, exc_info=exc)
+        else:
+            return f'"{gui_python}" "{launcher}"'
+    # 兜底：没有 GUI 子系统的 pythonw 时仍用原来的命令（运行时 hide_private_console 兜底）
     python = Path(sys.executable)
     pythonw = python.with_name("pythonw.exe")
     if pythonw.is_file():
@@ -265,6 +401,37 @@ def set_autostart(enabled: bool) -> bool:
         return True
     except OSError as exc:
         logger.warning("设置开机自启失败（enabled=%s）：%s", enabled, exc, exc_info=exc)
+        return False
+
+
+def sync_autostart_command() -> bool:
+    """已开启开机自启时把注册表命令刷新成当前推荐（GUI 子系统）的启动方式。
+
+    用户之前装过的旧版命令（指向 venv 里控制台子系统的 pythonw）会在升级后这里
+    自动迁移，不需要用户手动关开一次自启。返回是否真的改写了注册表。
+    """
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+    except ImportError:
+        return False
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE
+        ) as key:
+            try:
+                current, _ = winreg.QueryValueEx(key, _RUN_VALUE)
+            except FileNotFoundError:
+                return False
+            wanted = _launch_command()
+            if str(current) == wanted:
+                return False
+            winreg.SetValueEx(key, _RUN_VALUE, 0, winreg.REG_SZ, wanted)
+            logger.info("已更新开机自启命令：%s", wanted)
+            return True
+    except OSError as exc:
+        logger.warning("刷新开机自启命令失败：%s", exc, exc_info=exc)
         return False
 
 

@@ -34,11 +34,11 @@ pet/
   package.py            宠物包解析（pet.json、spritesheet 定位）、帧缓存、内置宠物
   builtin.py            内置宠物「小团子」的程序化绘制（无资源依赖的兜底）
   library.py            宠物库：扫描 Codex 目录 / 已导入目录 / 自定义目录，导入文件夹
-  config.py             配置读写（AppSettings）、开机自启
+  config.py             配置读写（AppSettings，后台线程加载）、开机自启（GUI pythonw + autostart.py）
   resources.py          静态资源定位（_MEIPASS / 仓库根目录）与 app_icon()
   petzip.py             宠物包 .zip 打包 / 解包（路径穿越防护、大小与文件数上限）
   logs.py               本地日志 logs/<yyyy-mm-dd>.log + 全局异常钩子 / Qt 消息
-  console.py            Windows 控制台窗口辅助：隐藏自启动带出的终端窗口
+  console.py            Windows 控制台窗口辅助：兜底隐藏私有控制台（自启已改用 GUI 子系统）
   importers/            链接导入插件（按域名匹配，一个站点一个模块）
     base.py             插件基类 PetSource、RemotePet、下载 / 校验 / 写盘
     petscodex.py        petscodex.com 插件（详情页 HTML + 固定图集接口）
@@ -112,10 +112,19 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - **配置目录**：`DESKTOP_PET_HOME` 优先；否则 `QStandardPaths.AppConfigLocation`
   （Windows 为 `%LOCALAPPDATA%/DesktopPet/DesktopPet`）。`config.json` 写入采用
   「临时文件 + 替换」，坏文件（JSON 解析失败或顶层不是对象）自动回退默认值；
-  `config.last_load_error()` 记下原因，启动后 `PetApplication._warn_config_error()`
-  用 `QMessageBox.warning` 系统弹窗提示（含路径与错误），随后 `switch_pet()` 会把默认
-  配置写回覆盖坏文件，下次启动不再报错。**空文件**（0 字节或只有空白，例如被外部工具
+  `config.last_load_error()` 记下原因。**空文件**（0 字节或只有空白，例如被外部工具
   截断 / 清空）当作还没写过配置：静默用默认值、不弹窗（`last_load_error()` 为空）。
+  - **配置异步加载**：`PetApplication.__init__` 先用 `AppSettings()` 默认值建界面，
+    守护线程 `_load_settings_worker` 跑 `AppSettings.load()`，完成后 `settingsLoaded`
+    信号回主线程 `_on_settings_loaded` → `_apply_loaded_settings()` 热应用（窗口属性、
+    气泡、语言、`extra_dirs` 重新 scan、位置、`switch_pet`、bridge、自动更新检查）。
+    `start()` 开头若后台已读完就直接应用（正常情况与同步加载表现一致），没读完就先用
+    默认值启动，读完再补；**读完前 `_save_settings()` 不写盘**，防止默认值覆盖用户配置。
+  - 配置损坏的提示在 `_schedule_config_warning()` 里用 `QTimer.singleShot(0)` + **非模态**
+    `QMessageBox`（`_warn_config_error()` / `_config_warning`），不阻塞主程序也不卡宠物；
+    随后 `switch_pet()` 把默认配置写回坏文件，下次启动不再报错。
+  - `AppSettings.load()` / `save()` 把 `config_path()` 的 `OSError` 也纳入降级（记日志 +
+    默认值 / 跳过写盘），后台线程里出现任何异常都回退默认值并带堆栈记日志。
 - **找不到宠物时**：回退到第一只可用宠物；一只都没有才用内置宠物 `__builtin__`。
 - **v1 / v2 图集**：按 `rows >= 11` 或文件名含 `v2` 判定为 v2，v2 多两行注视动画。
 - **移动有角度（倾斜 + 斜向散步）**（`pet/petwindow.py`）：
@@ -137,10 +146,22 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   只显示名字，不再拼 `description` 与「拖动可以移动，单击会招手」提示语；
   切语言时同样只重设名字（宠物名是用户数据，不翻译）。
 - **开机自启**：仅 Windows（注册表 `HKCU\...\Run`），其他平台 `set_autostart` 返回 False。
-  uv 等 venv 里的 `pythonw.exe` 仍是控制台子系统（PE subsystem=3），从 Run 项启动会带出终端
-  窗口、关掉它宠物也退出；`pet/console.py` 在 `main.py` 导入 PySide6 之前调
-  `hide_private_console()`：`GetConsoleProcessList` 里的进程全是 python/pythonw/DesktopPet
-  时才 `ShowWindow(SW_HIDE)` 隐藏窗口；带 cmd/pwsh/bash 之类用户终端则不动。
+  - **根治不再弹出终端窗口**：uv 等 venv 里的 `pythonw.exe` 是控制台子系统（PE subsystem=3）
+    trampoline，会再拉起控制台 `python.exe` 并带出 conhost，关掉终端宠物也跟着退出。
+    `config._gui_pythonw()` 按 `sys.executable` 同目录 → `sys._base_executable` 同目录 →
+    `sys.base_prefix` 找第一个 **PE subsystem=2（GUI）** 的 `pythonw.exe`（uv 的基础 Python
+    是 GUI 子系统，优先选中它）。
+  - `_write_autostart_launcher()` 在 `<配置目录>/autostart.py` 生成启动脚本：
+    `site.addsitedir(<venv>/Lib/site-packages)` + 插入项目根 + `os.chdir(项目根)` +
+    `runpy.run_path(main.py)`（GUI 解释器不在 venv 里，靠脚本补依赖与工作目录）。
+    `_launch_command()` 返回 `"<gui pythonw>" "<autostart.py>"`（打包后仍是 `"<DesktopPet.exe>"`），
+    没有 GUI pythonw 时才退回旧命令。
+  - `sync_autostart_command()` 在 `main.py` 的 `controller.start()` 之后调用，老注册表值
+    （指向 venv pythonw）会自动迁移成新命令（**不要放进 `PetApplication.start()`**，否则测试
+    会误写本机真实 HKCU 注册表）。本机已迁移，重启登录不再出终端。
+  - `pet/console.py` 保留作兜底（`main.py` 导入 PySide6 前调 `hide_private_console()`）：
+    `GetConsoleProcessList` 里的进程全是 python/pythonw/DesktopPet 才 `ShowWindow(SW_HIDE)`，
+    带 cmd/pwsh/bash 之类用户终端则不动。
 - **无托盘环境**：关闭宠物窗口即退出程序（否则用户无法结束进程）。
 - **链接导入（插件式）**（`pet/importers/`）：`SOURCES` 是插件注册表，按**域名**挑插件
   （`find_source()`），`can_import()` 再加一层 slug 校验；设置页只用这两个函数，
@@ -517,6 +538,12 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
    需要测语言探测的用例自己 `monkeypatch` `_qt_locale_name` / 环境变量，会覆盖夹具的设置。
    验证办法：`LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LANGUAGE=en_US python -m pytest -q`
    也要全绿。
+12. **异步配置 / 开机自启测试坑**：测「配置异步加载不阻塞启动」用 `monkeypatch` 把
+   `AppSettings.load` 换成 `threading.Event.wait()` 卡住，断言 `start()` 立刻出窗口、
+   默认值未写盘，`release.set()` 后 `processEvents()` 等 `_settings_loaded`；损坏配置弹窗
+   断言 `controller._config_warning` 是**非模态** `QMessageBox`（`_config_warning` 关了要
+   `close()`，否则 offscreen 下残留）。`sync_autostart_command()` 只在 `main.py` 调，
+   测试用假 `winreg` 模块 + Windows skipif，**绝不能**在 controller 测试里碰真实注册表。
 
 ---
 
@@ -811,6 +838,30 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - 测试：`tests/test_config.py` 1 项（空文件 / 空白文件静默回退）、`tests/test_update.py`
   4 项（Atom 解析 / 限流回退订阅 / 限流友好错误 / 坏订阅拒绝），全量 487 项；三份 README
   更新检测说明与测试徽章同步到 487。
+
+#### 开机自启不再弹终端 + 配置后台线程异步加载
+
+- **开机自启不再弹出终端窗口（根治）**：此前注册表跑 venv 的 `pythonw.exe`（控制台子系统
+  trampoline）会拉起 `python.exe` + conhost，`hide_private_console()` 只是事后隐藏，仍会闪
+  终端且关掉它宠物退出。现在：
+  - `config._pe_subsystem()` 读 PE subsystem；`_gui_pythonw()` 优先选 GUI 子系统（subsystem=2）
+    的 `pythonw.exe`（uv 的基础 Python 解释器）。
+  - `_write_autostart_launcher()` 生成 `<配置目录>/autostart.py`：`site.addsitedir` 指向
+    `.venv/Lib/site-packages`、插入项目根、`chdir` 到项目根再 `runpy` 跑 `main.py`；
+    `_launch_command()` 改为 `"<gui pythonw>" "<autostart.py>"`（打包版仍直接用 exe）。
+  - `sync_autostart_command()` 在 `main.py` `controller.start()` 后把旧注册表值自动迁移到新
+    命令（本机已更新）；登录后没有控制台窗口，关任何终端都不影响宠物。
+  - `pet/console.py` 的私有控制台隐藏保留为兜底（有用户终端时不处理）。
+- **配置加载异步化（不阻塞主程序）**：`PetApplication` 先用默认值建界面，守护线程
+  `_load_settings_worker` 读 `AppSettings.load()`，完成后经 `settingsLoaded` 信号回主线程
+  `_apply_loaded_settings()` 热应用（窗口属性 / 气泡 / 语言 / extra_dirs / 位置 / 切宠物 /
+  接口 / 自动检查更新）。加载完成前 `_save_settings()` 不写盘，避免默认值覆盖用户配置；
+  后台线程异常也回退默认并带堆栈记录；`AppSettings.load/save` 把 `config_path()` 的
+  `OSError` 纳入降级。配置损坏弹窗改为 `QTimer.singleShot(0)` + **非模态** `QMessageBox`，
+  不卡主程序也不卡宠物；空文件仍静默。
+- 测试：`tests/test_config.py` 新增 PE subsystem / GUI pythonw 启动命令 / 冻结路径 /
+  假 winreg 迁移 4 项；`tests/test_ui.py` 新增后台加载不阻塞启动 1 项、改动损坏配置弹窗
+  用例验证非模态；全量 492 项。三份 README 测试徽章 487→492 并同步配置异步加载 / 自启说明。
 
 ### 0.9.5（开机自启隐藏控制台 + 配置文件损坏弹窗 + 更新代理支持 SOCKS）
 

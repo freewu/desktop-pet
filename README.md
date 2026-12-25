@@ -17,7 +17,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-487%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-492%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -65,7 +65,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 - **Five-tab settings dialog** — Pets (list, live preview, coloured animation-state tags, import / export), Market (cards for the supported pet sites), General (size, behaviour, launch at login, update proxy, language), Interaction (local API, optional message queue, speech bubble, action runner) and About.
 - **Local HTTP API and speech bubbles** — any local program can post a line (with optional per-message colour and opacity) and the pet shows it in a cartoon bubble above its head, or post an action (waving, jumping, running, failed, thinking…) to make it move. Binds `127.0.0.1` only, optional access token. Turn on **Settings → Interaction → Enable message queue** and incoming messages wait in a queue instead of overwriting each other.
 - **Five interface languages** — Simplified Chinese, Traditional Chinese, English, Japanese and Spanish. Follows the system by default and can be switched from the settings dialog or straight from the tray menu without restarting.
-- **Built to survive** — single-instance guard, persisted configuration, a procedurally drawn built-in pet when no assets are available, and every swallowed exception (config, pet loading, imports, zip, threads) lands in `logs/<yyyy-mm-dd>.log` with a stack trace.
+- **Built to survive** — single-instance guard, persisted configuration loaded in a background thread so startup never blocks, a procedurally drawn built-in pet when no assets are available, and every swallowed exception (config, pet loading, imports, zip, threads) lands in `logs/<yyyy-mm-dd>.log` with a stack trace.
 
 ## Screenshots
 
@@ -282,8 +282,11 @@ Switching from the tray applies immediately; the settings dialog needs one reope
 
 The configuration directory holds `config.json` (window position, size, current pet, toggles,
 auto update check, update proxy, API port / token, bubble style, language) and the imported pets under `pets/`. Writes are atomic
-(temp file + replace); a corrupt file falls back to default settings and shows a system popup
-with the error, then the defaults are written back so it heals itself.
+(temp file + replace). Configuration is loaded in a background thread: the UI starts with
+defaults and applies the loaded settings when ready, so a slow read never blocks startup. An
+empty file silently uses defaults; a corrupt file falls back to default settings and shows a
+non-modal system popup with the error (without blocking the pet), then the defaults are written
+back so it heals itself.
 
 Logs go to `logs/<yyyy-mm-dd>.log` — next to the repo when running from source, next to the
 executable when packaged. Startup, uncaught exceptions (including threads), Qt warnings and every
@@ -321,7 +324,7 @@ pet/
   updater.py            GitHub release lookup, download, zip staging, self-replace scripts
   updatedialog.py       update dialog (progress, notes, one-click install)
   logs.py               daily log files, exception hooks, Qt message handler
-  console.py            Windows console helper: hides the terminal from launch-at-login
+  console.py            Windows console helper: fallback hiding of any private console
   i18n.py               tr(), language detection and switching
   theme.py              dark menu style, hand-drawn coloured icons, pet idle-frame icons
   locales/              zh_TW / en / ja / es message tables (Simplified Chinese is the source)
@@ -382,8 +385,9 @@ commits since the previous tag plus per-platform install notes, and CI attaches 
 - **An import or switch failed and I want the reason** — check `logs/<yyyy-mm-dd>.log`; the full
   stack trace is there.
 - **Launch at login does nothing** — Windows only (writes `HKCU\...\Run`); other platforms return
-  `False` and the checkbox is disabled. A console window that may appear when starting from a
-  virtualenv (e.g. uv) is hidden automatically right after launch.
+  `False` and the checkbox is disabled. Source runs use a GUI-subsystem `pythonw` with a generated
+  `autostart.py` launcher (and packaged builds use the GUI executable directly), so no console
+  window appears at login; older registry entries are migrated automatically on launch.
 - **Nothing appears on Linux** — a graphical session is required (`DISPLAY` / `WAYLAND_DISPLAY`);
   `just doctor` tells you what is missing.
 - **I enabled click-through and cannot click the pet** — turn it off from the tray menu or the

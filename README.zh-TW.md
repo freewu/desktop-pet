@@ -17,7 +17,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-487%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-492%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -80,7 +80,7 @@
   收到的訊息先排隊逐條顯示，不會互相覆蓋。
 - **五種介面語言**：簡體中文 / 繁體中文 / English / 日本語 / Español，預設跟隨系統，
   設定頁或系統匣選單都能切換，不必重新啟動。
-- **穩健**：單一實例保護、設定自動儲存、沒有資源時用程式化繪製的內建寵物墊底；
+- **穩健**：單一實例保護、設定自動儲存且在背景執行緒非同步載入（不阻塞啟動）、沒有資源時用程式化繪製的內建寵物墊底；
   所有被吞掉的例外（設定、寵物載入、匯入、zip、執行緒）都帶堆疊寫入
   `logs/<yyyy-mm-dd>.log`。
 
@@ -292,8 +292,9 @@ curl -X POST http://127.0.0.1:8765/action \
 ## 設定、日誌與環境變數
 
 設定目錄裡有 `config.json`（視窗位置、大小、目前寵物、各項開關、自動檢查更新、
-更新代理、介面埠 / token、氣泡樣式、介面語言）與匯入的寵物 `pets/`。寫入採「暫存檔 + 取代」，
-壞檔案自動回復預設值並系統彈窗提示錯誤，隨後寫回預設設定自癒。
+更新代理、介面埠 / token、氣泡樣式、介面語言）與匯入的寵物 `pets/`。寫入採「暫存檔 + 取代」。
+設定在背景執行緒載入：介面先用預設值啟動，讀完再套用，不會阻塞啟動。空檔案靜默按預設值處理；
+壞檔案回復預設值並非同步彈出非模態系統視窗提示錯誤（不阻塞寵物），隨後寫回預設設定自癒。
 
 日誌寫在 `logs/<yyyy-mm-dd>.log`（原始碼執行時是儲存庫根目錄，封裝後是 exe 同目錄）：
 啟動版本、未攔截的例外（含執行緒）、Qt 警告，以及所有被吞掉的例外都帶堆疊寫入。
@@ -330,7 +331,7 @@ pet/
   updater.py            GitHub Release 查詢、下載、解壓暫存、替換指令碼
   updatedialog.py       更新對話框（進度、發行說明、一鍵安裝）
   logs.py               按日誌檔、例外鉤子與 Qt 訊息處理
-  console.py            Windows 控制台輔助：隱藏開機啟動帶出的終端機視窗
+  console.py            Windows 控制台輔助：兜底隱藏私有主控台視窗
   i18n.py               tr() / 語言偵測與切換
   theme.py              深色選單樣式、自繪彩色圖示、寵物 idle 首幀選單圖示
   locales/              zh_TW / en / ja / es 譯文（簡體中文即原文）
@@ -389,7 +390,7 @@ HEAD 的提交標題逐條列出，再加上各平台的下載安裝說明，CI 
 - **看不到寵物**：先確認 `~/.codex/pets/<名稱>/` 裡有精靈圖，或在設定頁點「匯入…」。
 - **匯入 / 切換失敗想知道原因**：看 `logs/<yyyy-mm-dd>.log`，裡面有完整堆疊。
 - **開機自動啟動沒生效**：只有 Windows 實作（寫 `HKCU\...\Run`），其他平台回傳 `False`、
-  核取方塊變灰；虛擬環境（如 uv）啟動時可能帶出的終端機視窗會在啟動後自動隱藏。
+  核取方塊變灰；原始碼執行時開機自啟用 GUI 子系統的 `pythonw` 加產生的 `autostart.py` 啟動指令碼（封裝版直接使用 GUI 執行檔），登入時不會彈出終端機視窗；舊版登錄檔啟動項會在啟動後自動遷移。
 - **Linux 上不顯示**：需要圖形環境（`DISPLAY` / `WAYLAND_DISPLAY`），`just doctor` 會提示缺什麼。
 - **開了滑鼠穿透點不到寵物**：從系統匣選單或設定頁取消勾選。
 - **介面埠被佔用**：在設定頁換一個埠（點「確定」後自動重啟介面）；錯誤也會寫日誌，
