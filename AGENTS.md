@@ -781,6 +781,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   截图新增 `settings-leaderboard.png`；测试新增 `tests/test_config.py` 展示时长清洗与往返 1 项、
   `tests/test_ui.py` 展示时长统计 / 排序刷新 / 空状态与统计失败回落 / 格式化 5 项，全量 498 项。
 - **版本号 → 1.0.0**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。
+- 修 macOS CI 红：`QMessageBox` 在 macOS `offscreen` 平台下构造参数里的标题拿不到（`windowTitle()` 为空），
+  配置损坏弹窗改为构造后显式 `setWindowTitle(title)`（真机同样生效）；全量测试仍 498 项。
 
 ### 0.9.7（开机自启不再弹终端 + 配置异步加载 + 空配置/限流修复 + codingpets.com）
 

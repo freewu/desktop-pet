@@ -252,9 +252,10 @@ class PetApplication(QObject):
         """配置文件损坏时用非模态系统弹窗告知用户已按默认配置启动。"""
         if not self._config_error or self._config_warning is not None:
             return
+        title = tr("配置文件损坏")
         box = QMessageBox(
             QMessageBox.Icon.Warning,
-            tr("配置文件损坏"),
+            title,
             tr(
                 "配置文件无法解析，已按默认配置启动。\n{path}\n\n{error}",
                 path=str(config_path()),
@@ -262,6 +263,8 @@ class PetApplication(QObject):
             ),
             QMessageBox.StandardButton.Ok,
         )
+        # macOS 的 offscreen 平台下构造参数里的标题会丢，显式再设一次（真机同样生效）
+        box.setWindowTitle(title)
         box.setWindowModality(Qt.WindowModality.NonModal)
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         box.finished.connect(lambda *_: setattr(self, "_config_warning", None))
