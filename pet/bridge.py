@@ -52,6 +52,9 @@ BIND_HOST = "127.0.0.1"
 #: 请求体上限，防止一次塞进来几 MB 文本把气泡撑爆。
 MAX_BODY_BYTES = 8 * 1024
 
+#: 抽干残留 body 时单次读的超时（秒）：客户端谎报 Content-Length 不能把处理线程挂死。
+BODY_DRAIN_TIMEOUT = 1.0
+
 #: 气泡文本上限（字符）。
 MAX_TEXT_CHARS = 500
 
@@ -377,6 +380,9 @@ class BridgeServer(QObject):
                 logger.debug("bridge: " + fmt, *args)
 
             def _reply(self, status: HTTPStatus, payload: dict) -> None:
+                # 回响应前先把没读完的 body 抽干（见 _drain_body），所有错误分支都受益
+                self._drain_body()
+                self.close_connection = True
                 body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 try:
                     self.send_response(int(status))
@@ -397,33 +403,61 @@ class BridgeServer(QObject):
                 self._reply(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "invalid token"})
                 return False
 
-            def _drain_body(self, limit: int = MAX_BODY_BYTES * 8) -> None:
-                """把没读完的 body 读掉。
-
-                否则「先回 413 再关连接」时客户端还在写，会看到 ConnectionReset 而不是
-                我们的错误码（测试里表现为偶发的 ConnectionAbortedError）。
-                """
+            def _content_length(self) -> int:
                 try:
-                    length = int(self.headers.get("Content-Length") or 0)
+                    return max(0, int(self.headers.get("Content-Length") or 0))
                 except (TypeError, ValueError):
+                    return 0
+
+            def _body_remaining(self) -> int:
+                """还没从 socket 读走的请求体字节数（按已读计数算，避免重复读）。"""
+                return max(0, self._content_length() - getattr(self, "_body_consumed", 0))
+
+            def _drain_body(self, limit: int = MAX_BODY_BYTES * 8) -> None:
+                """把还没读完的 body 读掉。
+
+                ``_reply`` 里会自动调：只要没读完就回错误码（404 / 401 / 400 / 413）并关
+                连接，客户端还在写 body 时就会看到 ConnectionReset / ConnectionAbortedError
+                而不是我们的响应（CI 上偶发，Windows 最明显）。
+                """
+                remaining = min(self._body_remaining(), max(0, limit))
+                if remaining <= 0:
                     return
-                remaining = min(max(0, length), limit)
-                while remaining > 0:
-                    chunk = self.rfile.read(min(65536, remaining))
-                    if not chunk:
-                        break
-                    remaining -= len(chunk)
+                sock = getattr(self, "connection", None)
+                previous: float | None = None
+                if sock is not None:
+                    try:
+                        previous = sock.gettimeout()
+                        sock.settimeout(BODY_DRAIN_TIMEOUT)
+                    except OSError:
+                        sock = None
+                try:
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        remaining -= len(chunk)
+                        self._body_consumed = getattr(self, "_body_consumed", 0) + len(
+                            chunk
+                        )
+                except OSError as exc:
+                    logger.debug("读取请求体失败：%s", exc)
+                finally:
+                    if sock is not None:
+                        try:
+                            sock.settimeout(previous)
+                        except OSError:
+                            pass
 
             def _read_body(self) -> bytes:
-                try:
-                    length = int(self.headers.get("Content-Length") or 0)
-                except (TypeError, ValueError):
-                    length = 0
+                length = self._content_length()
                 if length <= 0:
                     return b""
                 if length > MAX_BODY_BYTES:
                     raise ValueError("请求体太大")
-                return self.rfile.read(length)
+                data = self.rfile.read(length)
+                self._body_consumed = getattr(self, "_body_consumed", 0) + len(data)
+                return data
 
             # -- 路由 --------------------------------------------------
             def do_GET(self) -> None:  # noqa: N802 - 基类命名
@@ -465,7 +499,7 @@ class BridgeServer(QObject):
                 try:
                     raw = self._read_body()
                 except ValueError as exc:
-                    self._drain_body()
+                    # _reply 会自己 _drain_body()，残留的 body 读掉再回 413
                     self._reply(
                         HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                         {"ok": False, "error": str(exc)},

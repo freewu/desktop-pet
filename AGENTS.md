@@ -281,8 +281,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
       只写日志——不把「宠物版本」泄漏成接口错误。
     - `GET /health`（不需要 token）：版本 + `endpoints` + `actions` + `message_types`
       （`["text", "link"]`）。
-  - **413 要先 drain body 再回**：不读完就回错误码并关连接，客户端还在写，会看到
-    `ConnectionReset` 而不是 413（测试里偶发 `ConnectionAbortedError`）。
+  - **回响应前先 drain body**：不读完就回错误码（404 / 401 / 400 / 413）并关连接，
+    客户端还在写 body，会看到 `ConnectionReset` / `ConnectionAbortedError` 而不是我们的
+    响应（CI 上 Windows 偶发，曾卡住 1.0.0 发版）。现在 `Handler._reply()` 开头自动
+    `_drain_body()`，按 `_body_consumed` 只读「还没被 `_read_body()` 读走的那部分」
+    （没读的才读，读完的跳过），上限 64 KB；抽干时单次读超时 `BODY_DRAIN_TIMEOUT`（1 秒），
+    客户端谎报 `Content-Length` 不会把处理线程挂死；`_reply()` 同时把 `close_connection`
+    置 True（因为总是发 `Connection: close`）。
   - 讯号：`messageReceived(str, int, str, int, str, str, str)` = 文本 / 秒数（0=默认）/ 底色
     （空=默认）/ 不透明度（0=默认）/ 链接（空=普通文本消息）/ 链接显示文字（空=显示链接本身）/
     链接颜色（空=按底色自动选）；`actionReceived(str, bool)` = 动作名 / 是否循环。
@@ -788,6 +793,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - 修 macOS CI 红：`QMessageBox` 在 macOS `offscreen` 平台下标题完全读不回来（构造参数与
   `setWindowTitle()` 都留不住，`windowTitle()` 恒为空），弹窗仍显式 `setWindowTitle(title)`
   （真机同样生效），测试改为只在非 macOS 平台断言标题、正文与行为全平台都验；全量测试仍 498 项。
+- 修 Windows CI 偶发红：带 body 的错误请求（`test_bridge_rejects_unknown_path` 的 404）
+  之前不读 body 就回响应并关连接，客户端写 body 时会收到 `ConnectionAbortedError`；
+  现在 `Handler._reply()` 先 `_drain_body()`（按已读计数只补读剩余部分，1 秒读超时，
+  不会卡死），404 / 401 / 400 / 413 所有错误分支都受益；新增 2 项测试（带 body 的 404/401
+  循环、谎报 `Content-Length` 不挂死），全量 500 项。
 
 ### 0.9.7（开机自启不再弹终端 + 配置异步加载 + 空配置/限流修复 + codingpets.com）
 

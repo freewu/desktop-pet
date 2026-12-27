@@ -118,6 +118,50 @@ def test_bridge_rejects_unknown_path(bridge):
     assert excinfo.value.code == 404
 
 
+def test_bridge_drains_body_before_error_replies(bridge):
+    """带 body 的错误请求（404 / 401）要先把 body 读掉再回，否则客户端还在写 body 时
+    连接会被 RST 打断（CI 上 Windows 偶发 ConnectionAbortedError）。"""
+    body = b'{"text": "' + b"x" * (64 * 1024) + b'"}'
+    request = (
+        "POST /nope HTTP/1.1\r\n"
+        f"Host: {BIND_HOST}:{bridge.port}\r\n"
+        "Content-Type: application/json\r\n"
+        f"Content-Length: {len(body)}\r\n"
+        "Connection: close\r\n"
+        "\r\n"
+    ).encode("ascii") + body
+    with socket.create_connection((BIND_HOST, bridge.port), timeout=10) as conn:
+        conn.sendall(request)
+        chunks = []
+        while True:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    reply = b"".join(chunks)
+    assert reply.startswith(b"HTTP/1.1 404")
+
+
+def test_bridge_error_reply_does_not_hang_on_truncated_body(bridge):
+    """Content-Length 报大但客户端只发了一点（甚至不发）时，仍要正常回 404。"""
+    import time
+
+    request = (
+        "POST /nope HTTP/1.1\r\n"
+        f"Host: {BIND_HOST}:{bridge.port}\r\n"
+        "Content-Length: 4096\r\n"
+        "\r\n"
+        "short"
+    ).encode("ascii")
+    with socket.create_connection((BIND_HOST, bridge.port), timeout=10) as conn:
+        conn.sendall(request)
+        started = time.monotonic()
+        conn.shutdown(socket.SHUT_WR)
+        reply = conn.recv(4096)
+    assert reply.startswith(b"HTTP/1.1 404")
+    assert time.monotonic() - started < 5
+
+
 def test_bridge_health_is_public(bridge):
     response = _get(bridge.port)
     payload = json.loads(response.read())
