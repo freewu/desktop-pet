@@ -550,7 +550,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
    `AppSettings.load` 换成 `threading.Event.wait()` 卡住，断言 `start()` 立刻出窗口、
    默认值未写盘，`release.set()` 后 `processEvents()` 等 `_settings_loaded`；损坏配置弹窗
    断言 `controller._config_warning` 是**非模态** `QMessageBox`（`_config_warning` 关了要
-   `close()`，否则 offscreen 下残留）。`sync_autostart_command()` 只在 `main.py` 调，
+   `close()`，否则 offscreen 下残留）。
+   **macOS 的 offscreen 平台下 `QMessageBox` 的标题根本拿不到**（构造参数和 `setWindowTitle()`
+   都留不住，`windowTitle()` 恒为空），所以 `test_corrupt_config_uses_defaults_and_warns_with_popup`
+   只在 `sys.platform != "darwin"` 时断言标题，正文与行为所有平台都验；别为了修 CI 去改
+   产品代码的弹窗构造，也别在 macOS 上断言标题。`sync_autostart_command()` 只在 `main.py` 调，
    测试用假 `winreg` 模块 + Windows skipif，**绝不能**在 controller 测试里碰真实注册表。
 
 ---
@@ -781,8 +785,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   截图新增 `settings-leaderboard.png`；测试新增 `tests/test_config.py` 展示时长清洗与往返 1 项、
   `tests/test_ui.py` 展示时长统计 / 排序刷新 / 空状态与统计失败回落 / 格式化 5 项，全量 498 项。
 - **版本号 → 1.0.0**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。
-- 修 macOS CI 红：`QMessageBox` 在 macOS `offscreen` 平台下构造参数里的标题拿不到（`windowTitle()` 为空），
-  配置损坏弹窗改为构造后显式 `setWindowTitle(title)`（真机同样生效）；全量测试仍 498 项。
+- 修 macOS CI 红：`QMessageBox` 在 macOS `offscreen` 平台下标题完全读不回来（构造参数与
+  `setWindowTitle()` 都留不住，`windowTitle()` 恒为空），弹窗仍显式 `setWindowTitle(title)`
+  （真机同样生效），测试改为只在非 macOS 平台断言标题、正文与行为全平台都验；全量测试仍 498 项。
 
 ### 0.9.7（开机自启不再弹终端 + 配置异步加载 + 空配置/限流修复 + codingpets.com）
 

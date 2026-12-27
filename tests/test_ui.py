@@ -1866,7 +1866,10 @@ def test_corrupt_config_uses_defaults_and_warns_with_popup(qapp):
         qapp.processEvents()
         box = controller._config_warning
         assert box is not None
-        assert box.windowTitle() == "配置文件损坏"
+        if sys.platform != "darwin":
+            # macOS 的 offscreen 平台下 QMessageBox 标题读不回来（setWindowTitle 也不留），
+            # 只在其它平台断言；正文与弹窗行为在所有平台都验。
+            assert box.windowTitle() == "配置文件损坏"
         assert str(path) in box.text()
         # 异步 + 非模态：弹窗不阻塞主程序，宠物照常跑
         assert box.isModal() is False
