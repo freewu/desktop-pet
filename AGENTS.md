@@ -50,7 +50,7 @@ pet/
     codingpets.py       codingpets.com 插件（/pets/<slug> JSON-LD → Convex 图集）
     petdex.py           petdex.dev 插件（宠物页 JSON-LD + CDN 图集）
   petwindow.py          宠物窗口：无边框透明、置顶、穿透、拖拽、漫游、右键菜单
-  settingsdialog.py     设置页：宠物列表、预览、大小、行为开关
+  settingsdialog.py     设置页（六个 tab：宠物 / 排行榜 / 市场 / 基本 / 交互 / 信息）
   tray.py               系统托盘图标与菜单
   app.py                控制器：窗口 + 托盘 + 设置页 + 配置的粘合层
   singleinstance.py     QLocalServer 单实例（重复启动时唤出设置页）
@@ -73,7 +73,7 @@ docs/                  官网（GitHub Pages，纯静态、无外部依赖）
   pets/deepseek/       首屏可播放演示用的 DeepSeek 宠物（pet.json + spritesheet.webp）
 scripts/tasks.py        just doctor / clean / report / manifest / version / release-notes 的实现
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
-scripts/screenshots.py 离屏渲染官网截图（设置页五个 tab + 宠物气泡场景 + 分享封面）
+scripts/screenshots.py 离屏渲染官网截图（设置页六个 tab + 宠物气泡场景 + 分享封面）
 scripts/i18n_check.py 翻译覆盖率检查（just i18n）：缺键 / 多余键 / 占位符写错
 .github/workflows/release.yml  改版本号后自动三平台打包发版
 tests/                  pytest（offscreen）
@@ -475,6 +475,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     「跟随系统（{name}）」里的 name 来自 `language_name(system_language())`。
   - 从托盘换语言时如果设置页正开着，`SettingsDialog.sync_language()` 把它的下拉拨过去，
     否则用户点「确定」会把语言又改回去（页面文字仍不重建）。
+- **排行榜 tab（累计展示时长）**：`AppSettings.pet_display_seconds: dict[str, int]` 记录每只宠物的累计秒数，
+  随 `config.json` 持久化（`load()` 清洗：只接受非空字符串键与正整数值，布尔 / 非整数 / 负数跳过并带堆栈记日志，同 id 累加）。
+  控制器在窗口可见且已启动、配置已加载、未被用户隐藏时累计当前宠物（`DISPLAY_SAVE_INTERVAL_MS = 60_000`
+  定时落盘，`_display_usage_snapshot()` 含尚未落盘的当前会话；切换宠物 / 隐藏 / 停止计时时先结算）。
+  `SettingsDialog(usage_provider=...)` 打开「排行榜」时按 `(-seconds, name.lower(), id)` 排序展示
+  排名、缩略图（失败退回站点字母徽标）、名字和 `format_display_duration()` 格式化时长（小时 / 分 / 秒），
+  该 tab 激活时每秒刷新、离开或关闭对话框时停止计时器；顺序变化才重建行，否则只更新数字。
+  配置异步加载完成前不写盘，`apply_settings()` 用控制器手上最新的展示时长而不是旧配置，避免覆盖统计。
 - **设置页 checkbox 默认全选**：`AppSettings` 默认值 `always_on_top / wander /
   click_through / autostart / check_updates / message_queue` 都是 `True`，`bridge_port` 默认
   `DEFAULT_BRIDGE_PORT`（8765，本地接口默认开启）；「动作」里的「循环」复选框也默认勾上。
@@ -618,11 +626,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     （例如 `file://`）就整个不加，所以本地双击打开也不会出现点了没反应的按钮。
   - 无障碍 / 细节：`:focus-visible` 描边、`prefers-reduced-motion` 关掉过渡与平滑滚动、
     `<img>` 全局 `max-width: 100%`；新增文字请同步 `og:description` / `meta description`。
-  - `docs/images/` **只能由 `scripts/screenshots.py` 生成**（`just shots`）：设置页五个
+  - `docs/images/` **只能由 `scripts/screenshots.py` 生成**（`just shots`）：设置页六个
     tab 各一张 `settings-<tab>.png`、桌面场景 `bubble.png`（渐变底 + 宠物 + 气泡）、
     分享封面 `cover.png`（1200×630，og:image），`logo.png` 是从仓库根目录复制过去的。
     手册替换的截图会和 UI 走偏，所以改完设置页外观就重跑一次 `just shots`。
     `bubble.png` 现在只给 README 首屏用，官网首屏右侧不再是它。
+    - 设置页现在六个 tab，`settings-leaderboard.png` 使用固定样例时长
+      （`[189720, 10020, 3900, 2238, 725, 282, 58, 15]`），不读本机统计，保证每次 md5 一致。
   - **首屏右侧是可播放的 DeepSeek 宠物**（不是静态截图）：`#pet-canvas` 用原生 canvas
     直接播 `docs/pets/deepseek/spritesheet.webp`（v1 8 列 × 9 行、1536×1872；行号与
     帧时长和 `pet/animations.py` 的 `V1_SPECS` 对齐：`idle` 行 0，8 个动作行 1–8）。
@@ -758,6 +768,18 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发布（排行榜 tab：按宠物累计展示时长排序）
+
+- 设置页新增「排行榜」tab（顺序：宠物 / 排行榜 / 市场 / 基本 / 交互 / 信息）：按每只宠物的累计展示时长
+  从高到低展示排名、缩略图、名字和格式化时长（`X 小时 Y 分` / `Y 分 Z 秒` / `Z 秒`）；该 tab 激活时每秒刷新，
+  空列表显示提示；名次相同时按名字小写和 id 稳定排序。
+- `AppSettings` 新增 `pet_display_seconds`（清洗非法值、同 id 累加、随配置持久化）；控制器只在宠物可见、
+  已启动、配置已加载且未被隐藏时累计当前宠物，每 60 秒 / 切换 / 隐藏 / 退出时结算并落盘，
+  配置异步加载完成前不写盘；`SettingsDialog` 新增可选 `usage_provider` 参数（向后兼容旧构造调用）。
+- 四语言各补 8 条排行榜文案，随后空状态再补 1 条（261/261 全部通过）；官网与三份 README 的「五个 tab」同步改成六个，
+  截图新增 `settings-leaderboard.png`；测试新增 `tests/test_config.py` 展示时长清洗与往返 1 项、
+  `tests/test_ui.py` 展示时长统计 / 排序刷新 / 空状态与统计失败回落 / 格式化 5 项，全量 498 项。
 
 ### 0.9.7（开机自启不再弹终端 + 配置异步加载 + 空配置/限流修复 + codingpets.com）
 

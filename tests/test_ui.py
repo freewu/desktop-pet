@@ -256,6 +256,7 @@ def test_settings_split_into_tabs(controller):
 
     assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
         "宠物",
+        "排行榜",
         "市场",
         "基本",
         "交互",
@@ -1306,7 +1307,7 @@ def test_info_links_use_theme_colour(controller):
 
     controller.open_settings()
     dialog = controller._dialog
-    dialog.tabs.setCurrentIndex(4)
+    dialog.tabs.setCurrentIndex(5)
 
     page = dialog.tabs.currentWidget()
     links = [
@@ -1788,6 +1789,42 @@ def test_drag_tilts_with_horizontal_speed_and_resets(qapp):
     window.deleteLater()
 
 
+def test_leaderboard_empty_state_and_provider_fallback(controller, qapp, monkeypatch):
+    _wait_settings_loaded(controller, qapp)
+    controller.settings.pet_display_seconds = {controller.current_pet_id: 120}
+    dialog = SettingsDialog(
+        controller.library,
+        controller.settings,
+        usage_provider=lambda: (_ for _ in ()).throw(RuntimeError("统计坏了")),
+    )
+    try:
+        dialog.tabs.setCurrentWidget(dialog.leaderboard_page)
+        qapp.processEvents()
+        # 统计来源掉链子时只回落配置快照，不拖垮设置页
+        times = [
+            label.text()
+            for label in dialog.leaderboard_page.findChildren(QLabel)
+            if label.objectName() == "leaderTime"
+        ]
+        assert "2 分 0 秒" in times
+        assert not [
+            label
+            for label in dialog.leaderboard_page.findChildren(QLabel)
+            if label.objectName() == "leaderEmpty"
+        ]
+        monkeypatch.setattr(controller.library, "all_entries", lambda: [])
+        dialog._rebuild_leaderboard()
+        qapp.processEvents()
+        empty = [
+            label.text()
+            for label in dialog.leaderboard_page.findChildren(QLabel)
+            if label.objectName() == "leaderEmpty"
+        ]
+        assert empty == ["还没有宠物，导入一只后就会开始统计展示时长。"]
+    finally:
+        dialog.close()
+
+
 def test_tilt_rotates_rendered_frame(qapp):
     """倾斜角度真的画进了画面里：旋转后截的图像和正立时不同。"""
     window = PetWindow(160)
@@ -1843,6 +1880,7 @@ def test_corrupt_config_uses_defaults_and_warns_with_popup(qapp):
     finally:
         if controller._config_warning is not None:
             controller._config_warning.close()
+        controller._stop_display_tracking()
         controller._stop_bridge()
         controller.window.hide()
         controller.tray.hide()
@@ -1885,6 +1923,116 @@ def test_config_load_runs_in_background_without_blocking_startup(qapp, monkeypat
         assert controller.window.pet_height() == 222
     finally:
         release.set()
+        controller._stop_display_tracking()
         controller._stop_bridge()
         controller.window.hide()
         controller.tray.hide()
+
+
+def test_display_duration_format():
+    from pet.settingsdialog import format_display_duration
+
+    assert format_display_duration(0) == "0 秒"
+    assert format_display_duration(40) == "40 秒"
+    assert format_display_duration(65) == "1 分 5 秒"
+    assert format_display_duration(3600) == "1 小时"
+    assert format_display_duration(3661) == "1 小时 1 分"
+
+
+def test_display_time_tracks_visible_pet_and_persists(controller, qapp, tmp_path):
+    import time
+
+    _wait_settings_loaded(controller, qapp)
+    first = controller.current_pet_id
+    entry = controller.library.import_folder(
+        _make_pet_dir(tmp_path / "leader", "leader-second"), pets_dir()
+    )
+    assert controller.switch_pet(entry.id) is True
+    controller._sync_display_tracking()
+    assert controller._display_pet_id == entry.id
+
+    # 模拟这只宠物已经展示了 125 秒，计时器落盘
+    controller._display_started = time.monotonic() - 125
+    controller._flush_display_time()
+    assert controller.settings.pet_display_seconds[entry.id] >= 125
+    assert AppSettings.load().pet_display_seconds[entry.id] >= 125
+
+    # 切回第一只：先结算第二只的 30 秒，再开始给第一只计时
+    controller._display_started = time.monotonic() - 30
+    assert controller.switch_pet(first) is True
+    assert controller.settings.pet_display_seconds[entry.id] >= 155
+    assert controller._display_pet_id == first
+
+    # 隐藏宠物时暂停计时并结算
+    controller._display_started = time.monotonic() - 12
+    controller.toggle_pet_visibility()
+    assert not controller.window.isVisible()
+    assert controller._display_pet_id is None
+    saved_first = controller.settings.pet_display_seconds[first]
+    assert saved_first >= 12
+
+    # 重新显示后从 0 继续累计（隐藏期间不会涨）
+    controller.toggle_pet_visibility()
+    assert controller.window.isVisible()
+    assert controller._display_pet_id == first
+    assert controller._display_usage_snapshot()[first] >= saved_first
+    # 加载完成后的配置应用不会丢掉最新的累计时间
+    stale = controller.settings.copy()
+    stale.pet_display_seconds = {first: 1}
+    controller._display_started = time.monotonic() - 5
+    controller.apply_settings(stale)
+    assert controller.settings.pet_display_seconds[first] >= saved_first + 5
+
+
+def test_leaderboard_tab_orders_by_display_time(controller, qapp, tmp_path):
+    _wait_settings_loaded(controller, qapp)
+    first = controller.current_pet_id
+    entry = controller.library.import_folder(
+        _make_pet_dir(tmp_path / "leader", "leader-top"), pets_dir()
+    )
+    assert controller.switch_pet(entry.id) is True
+    controller.open_settings()
+    dialog = controller._dialog
+
+    dialog._usage_provider = lambda: {first: 65, entry.id: 3725}
+    dialog.tabs.setCurrentWidget(dialog.leaderboard_page)
+    qapp.processEvents()
+    rows = dialog._leaderboard_rows()
+    assert [item.id for _seconds, item in rows] == [entry.id, first]
+    assert dialog._leaderboard_labels[entry.id].text() == "1 小时 2 分"
+    assert dialog._leaderboard_labels[first].text() == "1 分 5 秒"
+    assert dialog._leaderboard_timer.isActive()
+
+    # 排名变化后，每秒刷新会重排行顺序
+    dialog._usage_provider = lambda: {first: 999999, entry.id: 1}
+    dialog._update_leaderboard_times()
+    assert dialog._leaderboard_order == [first, entry.id]
+    assert dialog._leaderboard_labels[first].text() == "277 小时 46 分"
+
+    # 离开排行榜就停止每秒刷新
+    dialog.tabs.setCurrentWidget(dialog.pets_page)
+    assert not dialog._leaderboard_timer.isActive()
+
+
+def test_leaderboard_tab_has_scroll_and_pet_names(controller, qapp):
+    _wait_settings_loaded(controller, qapp)
+    controller.settings.pet_display_seconds = {controller.current_pet_id: 3725}
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.tabs.setCurrentWidget(dialog.leaderboard_page)
+    qapp.processEvents()
+    assert dialog.tabs.tabText(dialog.tabs.indexOf(dialog.leaderboard_page)) == "排行榜"
+    names = [
+        label.text()
+        for label in dialog.leaderboard_page.findChildren(QLabel)
+        if label.objectName() == "leaderName"
+    ]
+    times = [
+        label.text()
+        for label in dialog.leaderboard_page.findChildren(QLabel)
+        if label.objectName() == "leaderTime"
+    ]
+    assert controller.library.builtin.name in names or any(
+        entry.name in names for entry in controller.library.all_entries()
+    )
+    assert any("1 小时" in text for text in times)

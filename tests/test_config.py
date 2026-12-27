@@ -132,3 +132,18 @@ def test_sync_autostart_command_updates_old_entry(monkeypatch):
     assert config.sync_autostart_command() is True
     assert saved["value"] == config._launch_command()
     assert config.sync_autostart_command() is False  # 已是最新：不重复写
+
+
+def test_display_seconds_roundtrip_and_sanitizes_values():
+    settings = AppSettings()
+    settings.pet_display_seconds = {"alpha": 3725, "beta": 42}
+    settings.save()
+    assert AppSettings.load().pet_display_seconds == {"alpha": 3725, "beta": 42}
+
+    config_path().write_text(
+        '{"pet_display_seconds": {"alpha": 120, "beta": -5, "gamma": "oops",'
+        ' "delta": true, "alpha2": "30", "": 9}}',
+        encoding="utf-8",
+    )
+    loaded = AppSettings.load().pet_display_seconds
+    assert loaded == {"alpha": 120, "alpha2": 30}

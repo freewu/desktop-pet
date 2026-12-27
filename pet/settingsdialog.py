@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import secrets
 import shlex
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -178,6 +179,20 @@ def _link(url: str, text: str = "") -> str:
         f'<a href="{url}" style="color:{LINK_COLOR}; text-decoration:none">{label}</a>'
     )
 
+def format_display_duration(seconds: int) -> str:
+    """把累计展示秒数格式化成当前语言的「几小时几分 / 几分几秒」。"""
+    total = max(0, int(seconds))
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        if minutes:
+            return tr("{hours} 小时 {minutes} 分", hours=hours, minutes=minutes)
+        return tr("{hours} 小时", hours=hours)
+    if minutes:
+        return tr("{minutes} 分 {seconds} 秒", minutes=minutes, seconds=secs)
+    return tr("{seconds} 秒", seconds=secs)
+
+
 STYLE = """
 QDialog { background: #1e2228; }
 QWidget { color: #e6e9ef; font-size: 13px; }
@@ -258,6 +273,16 @@ QPushButton#step {
 }
 QPushButton#step:hover { background: rgba(61, 124, 244, 0.28); border-color: rgba(106, 162, 255, 0.75); color: #ffffff; }
 QPushButton#step:pressed { background: rgba(61, 124, 244, 0.44); }
+QFrame#leaderCard {
+    background: #232830; border: 1px solid #333a44; border-radius: 12px;
+}
+QFrame#leaderRow {
+    background: #2a3039; border: 1px solid #343d49; border-radius: 10px;
+}
+QFrame#leaderRow:hover { background: #2f3742; border-color: #465367; }
+QLabel#leaderName { font-size: 14px; font-weight: 600; }
+QLabel#leaderTime { font-size: 14px; font-weight: 600; color: #c3d8ff; }
+QLabel#leaderEmpty { color: #8b95a5; padding: 22px 8px; }
 QLabel#version { color: #6b7280; font-size: 12px; }
 QFrame#siteCard {
     background: #262b33; border: 1px solid #333a44; border-radius: 12px;
@@ -645,6 +670,7 @@ class SettingsDialog(QDialog):
         settings: AppSettings,
         parent: QWidget | None = None,
         bridge_status: str = "",
+        usage_provider: Callable[[], dict[str, int]] | None = None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("桌面宠物 · 设置"))
@@ -657,6 +683,13 @@ class SettingsDialog(QDialog):
         self._settings = settings.copy()
         # 本地接口的现状（启动失败原因 / 正在监听的地址），显示在「交互」tab
         self._bridge_status = bridge_status
+        # 排行榜的实时展示时长来源（不给就用配置快照；控制器会给带当前会话的实时值）
+        self._usage_provider = usage_provider
+        self._leaderboard_labels: dict[str, QLabel] = {}
+        self._leaderboard_order: list[str] = []
+        self._leaderboard_timer = QTimer(self)
+        self._leaderboard_timer.setInterval(1000)
+        self._leaderboard_timer.timeout.connect(self._update_leaderboard_times)
         self._current_package: PetPackage | None = None
         self._previous_entry = None
         self._icon_queue: list[QListWidgetItem] = []
@@ -680,15 +713,18 @@ class SettingsDialog(QDialog):
 
         self.tabs = QTabWidget()
         self.pets_page = self._build_pets_tab()
+        self.leaderboard_page = self._scrollable(self._build_leaderboard_tab())
         self.market_page = self._build_market_tab()
         self.basic_page = self._scrollable(self._build_basic_tab())
         self.interaction_page = self._build_interaction_tab()
         self.info_page = self._build_info_tab()
         self.tabs.addTab(self.pets_page, tr("宠物"))
+        self.tabs.addTab(self.leaderboard_page, tr("排行榜"))
         self.tabs.addTab(self.market_page, tr("市场"))
         self.tabs.addTab(self.basic_page, tr("基本"))
         self.tabs.addTab(self.interaction_page, tr("交互"))
         self.tabs.addTab(self.info_page, tr("信息"))
+        self.tabs.currentChanged.connect(self._on_tab_changed)
         root.addWidget(self.tabs, 1)
 
         # 底部：版本号 + 确定 / 取消（三个 tab 共用）
@@ -880,6 +916,153 @@ class SettingsDialog(QDialog):
         if worker in self._favicon_workers:
             self._favicon_workers.remove(worker)
         worker.deleteLater()
+
+    # -- tab：排行榜 ---------------------------------------------------
+    def _build_leaderboard_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
+
+        title = QLabel(tr("宠物展示时长排行榜"))
+        title.setObjectName("infoTitle")
+        layout.addWidget(title)
+
+        hint = QLabel(
+            tr(
+                "统计每只宠物在桌面上实际展示的时长（隐藏宠物时暂停计时），"
+                "按累计时长从高到低排列。"
+            )
+        )
+        hint.setObjectName("infoText")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        layout.addSpacing(4)
+
+        card = QFrame(page)
+        card.setObjectName("leaderCard")
+        self._leaderboard_layout = QVBoxLayout(card)
+        self._leaderboard_layout.setContentsMargins(10, 10, 10, 10)
+        self._leaderboard_layout.setSpacing(6)
+        layout.addWidget(card)
+        layout.addStretch(1)
+        return page
+
+    def _leaderboard_usage(self) -> dict[str, int]:
+        """当前展示时长（秒）：优先用控制器的实时快照，否则用设置快照。"""
+        raw: object = self._settings.pet_display_seconds
+        if self._usage_provider is not None:
+            try:
+                raw = self._usage_provider()
+            except Exception as exc:  # noqa: BLE001 - 统计出错只该降级显示，不该拖垮设置页
+                logger.warning("读取展示时长失败：%s", exc, exc_info=exc)
+                raw = self._settings.pet_display_seconds
+        usage: dict[str, int] = {}
+        if not isinstance(raw, dict):
+            return usage
+        for pet_id, seconds in raw.items():
+            if isinstance(seconds, bool):
+                continue
+            try:
+                value = int(seconds)
+            except (TypeError, ValueError):
+                continue
+            if value > 0:
+                usage[str(pet_id)] = value
+        return usage
+
+    def _leaderboard_rows(self) -> list[tuple[int, PetEntry]]:
+        """按累计时长从高到低排（时长相同时按名字稳定排序）。"""
+        usage = self._leaderboard_usage()
+        rows = [(usage.get(entry.id, 0), entry) for entry in self._library.all_entries()]
+        rows.sort(key=lambda item: (-item[0], item[1].name.lower(), item[1].id))
+        return rows
+
+    def _rebuild_leaderboard(self, rows: list[tuple[int, PetEntry]] | None = None) -> None:
+        """重建排行榜行（切到这一页 / 宠物列表变化时调用）。"""
+        layout = self._leaderboard_layout
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        self._leaderboard_labels = {}
+        self._leaderboard_order = []
+        if rows is None:
+            rows = self._leaderboard_rows()
+        if not rows:
+            empty = QLabel(tr("还没有宠物，导入一只后就会开始统计展示时长。"))
+            empty.setObjectName("leaderEmpty")
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setWordWrap(True)
+            layout.addWidget(empty)
+            return
+        for rank, (seconds, entry) in enumerate(rows, 1):
+            row = QFrame()
+            row.setObjectName("leaderRow")
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(12, 8, 12, 8)
+            row_layout.setSpacing(12)
+
+            palette = {
+                1: ("#f6c453", "rgba(246, 196, 83, 0.18)"),
+                2: ("#c7d2e0", "rgba(199, 210, 224, 0.16)"),
+                3: ("#d79a6b", "rgba(215, 154, 107, 0.18)"),
+            }
+            fg, bg = palette.get(rank, ("#8b95a5", "rgba(139, 149, 165, 0.12)"))
+            rank_label = QLabel(str(rank))
+            rank_label.setObjectName("leaderRank")
+            rank_label.setFixedSize(26, 26)
+            rank_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            rank_label.setStyleSheet(
+                f"QLabel#leaderRank {{ background: {bg}; color: {fg};"
+                f" border: 1px solid {fg}; border-radius: 13px; font-weight: 700; }}"
+            )
+            row_layout.addWidget(rank_label)
+
+            icon_label = QLabel()
+            icon_label.setFixedSize(36, 40)
+            icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            thumb = entry.thumbnail(40)
+            if thumb is not None and not thumb.isNull():
+                icon_label.setPixmap(thumb)
+            else:
+                icon_label.setPixmap(site_icon(entry.name, "#3d7cf4", 36))
+            row_layout.addWidget(icon_label)
+
+            name_label = QLabel(entry.name)
+            name_label.setObjectName("leaderName")
+            name_label.setToolTip(str(entry.meta.folder or tr("内置宠物")))
+            row_layout.addWidget(name_label, 1)
+
+            time_label = QLabel(format_display_duration(seconds))
+            time_label.setObjectName("leaderTime")
+            time_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            time_label.setMinimumWidth(110)
+            row_layout.addWidget(time_label)
+            layout.addWidget(row)
+            self._leaderboard_labels[entry.id] = time_label
+            self._leaderboard_order.append(entry.id)
+
+    def _update_leaderboard_times(self) -> None:
+        """每秒刷新时长数字；排名变了就重排整页。"""
+        rows = self._leaderboard_rows()
+        order = [entry.id for _seconds, entry in rows]
+        if order != self._leaderboard_order:
+            self._rebuild_leaderboard(rows)
+            return
+        for seconds, entry in rows:
+            label = self._leaderboard_labels.get(entry.id)
+            if label is not None:
+                label.setText(format_display_duration(seconds))
+
+    def _on_tab_changed(self, index: int) -> None:
+        if self.tabs.widget(index) is self.leaderboard_page:
+            self._rebuild_leaderboard()
+            self._leaderboard_timer.start()
+        else:
+            self._leaderboard_timer.stop()
 
     # -- tab：基本 -----------------------------------------------------
     def _build_basic_tab(self) -> QWidget:
@@ -1586,6 +1769,7 @@ class SettingsDialog(QDialog):
         self.list_widget.blockSignals(False)
         if self.list_widget.currentItem() is not None:
             self._on_item_changed(self.list_widget.currentItem(), None)
+        self._rebuild_leaderboard()
         if self._icon_queue:
             self._icon_timer.start()
 
@@ -1849,6 +2033,7 @@ class SettingsDialog(QDialog):
                 icon_worker.wait(5_000)
 
     def done(self, result: int) -> None:
+        self._leaderboard_timer.stop()
         self._wait_for_import()
         super().done(result)
 

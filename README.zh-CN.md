@@ -17,7 +17,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-492%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-498%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -71,7 +71,8 @@
   每项都有彩色图标，切换列表里的每只宠物用自己的 idle 首帧当预览（当前那只带对勾）；
   悬停提示与菜单最底部都显示当前版本号。
 - **更新检测**：启动时在后台子线程向 GitHub Releases 查询新版本（设置页「基本 → 启动时自动检查更新」可关），发现新版本时托盘弹一条通知；点通知或 **信息 → 检查更新…** 会下载当前平台的安装包、替换程序并重启（源码运行时只提供下载页）。手动检查会立刻弹出「正在检查更新…」窗口并在结果回来时原地更新，界面从不等网络。可在**设置页 → 基本 → 更新代理**里配置访问 GitHub Release 的 HTTP / HTTPS / SOCKS 代理（支持 http / https / socks4 / socks5）。GitHub API 未登录限流时会自动改用 `releases.atom` 订阅查询。
-- **五 tab 设置页**：「宠物」（列表 + 实时预览 + 彩色状态标签 + 导入 / 导出）、
+- **六 tab 设置页**：「宠物」（列表 + 实时预览 + 彩色状态标签 + 导入 / 导出）、
+  「排行榜」（每只宠物的累计展示时长，实时刷新，按从高到低排列）、
   「市场」（八个宠物站点卡片）、「基本」（大小、行为、开机自启、更新代理、界面语言）、
   「交互」（本地接口、消息队列、对话气泡、动作执行）、「信息」（版本、项目地址、日志路径）。
 - **本地接口 + 对话气泡**：本机程序 POST 一句话（可选临时底色 / 不透明度），宠物头顶弹出
@@ -95,22 +96,26 @@
       <br><sub><b>宠物</b> — 列表、实时预览与彩色状态标签、导入 / 导出</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/images/settings-market.png" width="430" alt="设置页：市场">
-      <br><sub><b>市场</b> — 八个宠物站点卡片，点一下用浏览器打开</sub>
+      <img src="docs/images/settings-leaderboard.png" width="430" alt="设置页：排行榜">
+      <br><sub><b>排行榜</b> — 每只宠物的累计展示时长，从高到低排列</sub>
     </td>
   </tr>
   <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/settings-market.png" width="430" alt="设置页：市场">
+      <br><sub><b>市场</b> — 八个宠物站点卡片，点一下用浏览器打开</sub>
+    </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-basic.png" width="430" alt="设置页：基本">
       <br><sub><b>基本</b> — 大小（±1 px 微调）、置顶 / 漫游 / 穿透、开机自启、更新代理</sub>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="50%">
       <img src="docs/images/settings-interaction.png" width="430" alt="设置页：交互">
       <br><sub><b>交互</b> — 接口端口与 token、消息队列、气泡时长 / 底色 / 不透明度、命令下拉选一条现成 curl、选动作立刻执行并生成 curl</sub>
     </td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2">
+    <td align="center" width="50%">
       <img src="docs/images/settings-info.png" width="430" alt="设置页：信息">
       <br><sub><b>信息</b> — 版本、项目地址、提交 Issue、日志路径</sub>
     </td>
@@ -290,7 +295,7 @@ curl -X POST http://127.0.0.1:8765/action \
 
 ## 配置、日志与环境变量
 
-配置目录里有 `config.json`（窗口位置、大小、当前宠物、各项开关、自动检查更新、
+配置目录里有 `config.json`（窗口位置、大小、当前宠物、各宠物累计展示时长、各项开关、自动检查更新、
 更新代理、接口端口 / token、气泡样式、界面语言）与导入的宠物 `pets/`。写入采用「临时文件 + 替换」。
 配置在后台线程加载：界面先用默认值启动，读完再热应用，不会阻塞启动。空文件静默按默认值处理；
 坏文件回退默认值并异步弹出非模态系统窗口提示错误（不阻塞宠物），随后写回默认配置自愈。
@@ -321,7 +326,7 @@ pet/
   petwindow.py          宠物窗口：透明、置顶、拖拽、漫游、动画
   bubble.py             宠物头顶的卡通对话气泡（圆角 + 尾巴、自动淡出、鼠标穿透）
   bridge.py             本地 HTTP 接口（127.0.0.1 + access token）→ 信号
-  settingsdialog.py     五 tab 设置页
+  settingsdialog.py     六 tab 设置页（含展示时长排行榜）
   tray.py               系统托盘图标与菜单
   app.py                控制器：窗口 / 托盘 / 设置页 / 配置的粘合层
   singleinstance.py     QLocalServer 单实例保护

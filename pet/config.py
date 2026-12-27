@@ -135,6 +135,8 @@ class AppSettings:
     check_updates: bool = True
     # 检查更新 / 下载 Release 用的代理（空 = 直连或跟随系统环境变量）
     proxy: str = ""
+    # 每只宠物在桌面上实际展示过的累计秒数（排行榜，按宠物 id 记录）
+    pet_display_seconds: dict[str, int] = field(default_factory=dict)
 
     # -- 读写 ---------------------------------------------------------
     @classmethod
@@ -189,6 +191,30 @@ class AppSettings:
             elif isinstance(current, list):
                 if isinstance(value, list):
                     setattr(settings, key, [str(v) for v in value])
+            elif isinstance(current, dict):
+                if isinstance(value, dict):
+                    cleaned: dict[str, int] = {}
+                    for raw_id, raw_seconds in value.items():
+                        pet_id = str(raw_id).strip()
+                        if not pet_id or isinstance(raw_seconds, bool):
+                            continue
+                        try:
+                            seconds = int(raw_seconds)
+                        except (TypeError, ValueError) as exc:
+                            logger.warning(
+                                "配置项 %s[%s] 的取值非法：%r（%s）",
+                                key,
+                                pet_id,
+                                raw_seconds,
+                                exc,
+                            )
+                            continue
+                        if seconds <= 0:
+                            continue
+                        cleaned[pet_id] = cleaned.get(pet_id, 0) + seconds
+                    setattr(settings, key, cleaned)
+                else:
+                    logger.warning("配置项 %s 的取值非法（应为对象）：%r", key, value)
             else:
                 setattr(settings, key, str(value))
         settings.pet_height = max(MIN_PET_HEIGHT, min(MAX_PET_HEIGHT, settings.pet_height))
@@ -219,6 +245,7 @@ class AppSettings:
         return settings
 
     def save(self) -> None:
+        path: Path | None = None
         try:
             path = config_path()
             tmp = path.with_suffix(".json.tmp")
@@ -227,7 +254,9 @@ class AppSettings:
             )
             tmp.replace(path)
         except OSError as exc:
-            logger.warning("保存配置失败：%s（%s）", path, exc, exc_info=exc)
+            logger.warning(
+                "保存配置失败：%s（%s）", path if path is not None else "config.json", exc, exc_info=exc
+            )
 
     def copy(self) -> "AppSettings":
         return AppSettings(**asdict(self))

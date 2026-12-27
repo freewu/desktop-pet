@@ -261,4 +261,13 @@ MESSAGES: dict[str, str] = {
     "配置文件损坏": "Settings file corrupted",
     "配置文件无法解析，已按默认配置启动。\n{path}\n\n{error}": "The settings file could not be parsed; started with default settings.\n{path}\n\n{error}",
     '缺少 PySocks 依赖，无法使用 SOCKS 代理': 'PySocks is missing; SOCKS proxy is unavailable',
+    '排行榜': 'Leaderboard',
+    '宠物展示时长排行榜': 'Pet Display-Time Leaderboard',
+    '统计每只宠物在桌面上实际展示的时长（隐藏宠物时暂停计时），按累计时长从高到低排列。': 'Actual time each pet has spent visible on the desktop (paused while hidden), ranked from most to least.',
+    '{hours} 小时': '{hours} h',
+    '{hours} 小时 {minutes} 分': '{hours} h {minutes} min',
+    '{minutes} 分 {seconds} 秒': '{minutes} min {seconds} s',
+    '还没有宠物，导入一只后就会开始统计展示时长。': 'No pets yet — import one and its display time will start adding up.',
+    '{seconds} 秒': '{seconds} s',
+
 }

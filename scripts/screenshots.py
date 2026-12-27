@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "images"
 
-TABS = ("pets", "market", "basic", "interaction", "info")
+TABS = ("pets", "leaderboard", "market", "basic", "interaction", "info")
 # 每切一次 tab 处理多少轮事件：太少会抓到还没布局完的上一页
 _PUMP = 30
 
@@ -189,11 +189,29 @@ def _grab_scaled(widget, scale: int = SCALE):
 
 
 def shoot_settings(payload) -> list[Path]:
-    """设置页五个 tab 各截一张。"""
+    """设置页六个 tab 各截一张。"""
     saved: list[Path] = []
     dialog = payload["dialog"]
     dialog.show()
     for index, name in enumerate(TABS):
+        if name == "leaderboard":
+            # 排行榜截图用固定的示例时长，避免每次跑都因为本机累计时长不同而变图
+            sample_times = [
+                189720,  # 52 小时 42 分
+                10020,   # 2 小时 47 分
+                3900,    # 1 小时 5 分
+                2238,    # 37 分 18 秒
+                725,     # 12 分 5 秒
+                282,     # 4 分 42 秒
+                58,
+                15,
+            ]
+            mapping = {
+                entry.id: sample_times[min(i, len(sample_times) - 1)]
+                for i, entry in enumerate(dialog._library.all_entries())
+            }
+            dialog._usage_provider = lambda mapping=mapping: dict(mapping)
+            dialog._rebuild_leaderboard()
         dialog.tabs.setCurrentIndex(index)
         # 切完 tab 要等布局真正落地，否则抓到的是上一页（还会悄悄改变「哪张图对应哪个 tab」）
         for _ in range(_PUMP):
@@ -333,6 +351,10 @@ def main() -> int:
     set_language("zh_CN")
     controller = PetApplication(app)
     controller.start()
+    # 截图是开发工具，不改本机真实累计的展示时长
+    controller._display_timer.stop()
+    controller._display_pet_id = None
+    controller._display_started = None
     try:
         controller.open_settings()
         dialog = controller._dialog

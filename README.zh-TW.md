@@ -17,7 +17,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-492%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-498%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -71,7 +71,8 @@
   每項都有彩色圖示，切換清單裡的每隻寵物用自己的 idle 首幀當預覽（目前那隻帶勾）；
   懸停提示與選單最底部都顯示目前版本號。
 - **更新檢查**：啟動時在背景執行緒向 GitHub Releases 查詢新版本（設定頁「基本 → 啟動時自動檢查更新」可關），發現新版本時系統匣彈一則通知；點通知或 **資訊 → 檢查更新…** 會下載目前平台的安裝包、替換程式並重新啟動（原始碼執行時只提供下載頁）。手動檢查會立刻彈出「正在檢查更新…」視窗並在結果回來時原地更新，介面從不等網路。可在**設定頁 → 基本 → 更新代理**裡設定存取 GitHub Release 的 HTTP / HTTPS / SOCKS 代理（支援 http / https / socks4 / socks5）。GitHub API 未登入限流時會自動改用 `releases.atom` 訂閱查詢。
-- **五個分頁的設定頁**：「寵物」（清單 + 即時預覽 + 彩色狀態標籤 + 匯入 / 匯出）、
+- **六個分頁的設定頁**：「寵物」（清單 + 即時預覽 + 彩色狀態標籤 + 匯入 / 匯出）、
+  「排行榜」（每隻寵物的累計展示時長，即時刷新，按由高到低排列）、
   「市集」（八個寵物網站卡片）、「基本」（大小、行為、開機自動啟動、更新代理、介面語言）、
   「互動」（本機介面、訊息佇列、對話氣泡、動作執行）、「資訊」（版本、專案網址、日誌路徑）。
 - **本機介面 + 對話氣泡**：本機程式 POST 一句話（可臨時指定底色 / 不透明度），寵物頭頂
@@ -95,22 +96,26 @@
       <br><sub><b>寵物</b> — 清單、即時預覽與彩色狀態標籤、匯入 / 匯出</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/images/settings-market.png" width="430" alt="設定頁：市集">
-      <br><sub><b>市集</b> — 八個寵物網站卡片，點一下用瀏覽器開啟</sub>
+      <img src="docs/images/settings-leaderboard.png" width="430" alt="設定頁：排行榜">
+      <br><sub><b>排行榜</b> — 每隻寵物的累計展示時長，由高到低排列</sub>
     </td>
   </tr>
   <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/settings-market.png" width="430" alt="設定頁：市集">
+      <br><sub><b>市集</b> — 八個寵物網站卡片，點一下用瀏覽器開啟</sub>
+    </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-basic.png" width="430" alt="設定頁：基本">
       <br><sub><b>基本</b> — 大小（±1 px 微調）、置頂 / 散步 / 穿透、開機自動啟動、更新代理</sub>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="50%">
       <img src="docs/images/settings-interaction.png" width="430" alt="設定頁：互動">
       <br><sub><b>互動</b> — 介面埠與 token、訊息佇列、氣泡停留時間 / 底色 / 不透明度、指令下拉選一則現成 curl、選動作立刻執行並產生 curl</sub>
     </td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2">
+    <td align="center" width="50%">
       <img src="docs/images/settings-info.png" width="430" alt="設定頁：資訊">
       <br><sub><b>資訊</b> — 版本、專案網址、回報問題、日誌路徑</sub>
     </td>
@@ -291,7 +296,7 @@ curl -X POST http://127.0.0.1:8765/action \
 
 ## 設定、日誌與環境變數
 
-設定目錄裡有 `config.json`（視窗位置、大小、目前寵物、各項開關、自動檢查更新、
+設定目錄裡有 `config.json`（視窗位置、大小、目前寵物、各寵物累計展示時長、各項開關、自動檢查更新、
 更新代理、介面埠 / token、氣泡樣式、介面語言）與匯入的寵物 `pets/`。寫入採「暫存檔 + 取代」。
 設定在背景執行緒載入：介面先用預設值啟動，讀完再套用，不會阻塞啟動。空檔案靜默按預設值處理；
 壞檔案回復預設值並非同步彈出非模態系統視窗提示錯誤（不阻塞寵物），隨後寫回預設設定自癒。
@@ -322,7 +327,7 @@ pet/
   petwindow.py          寵物視窗：透明、置頂、拖曳、散步、動畫
   bubble.py             寵物頭頂的卡通對話氣泡（圓角 + 尾巴、自動淡出、滑鼠穿透）
   bridge.py             本機 HTTP 介面（127.0.0.1 + access token）→ 訊號
-  settingsdialog.py     五個分頁的設定頁
+  settingsdialog.py     六個分頁的設定頁（含展示時長排行榜）
   tray.py               系統匣圖示與選單
   app.py                控制器：視窗 / 系統匣 / 設定頁 / 設定的黏合層
   singleinstance.py     QLocalServer 單一實例保護

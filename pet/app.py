@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from collections import deque
 from pathlib import Path
 
@@ -32,6 +33,9 @@ AUTO_UPDATE_DELAY_MS = 4000
 
 #: 消息队列相邻两条之间的额外间隔（留给气泡 180ms 淡出动画）。
 QUEUE_GAP_MS = 250
+
+#: 每隔多久把当前宠物的展示时长落盘一次（异常退出最多丢 1 分钟）
+DISPLAY_SAVE_INTERVAL_MS = 60_000
 
 
 class _UpdateChecker(QObject):
@@ -131,6 +135,13 @@ class PetApplication(QObject):
         self._queue_timer.setSingleShot(True)
         self._queue_timer.timeout.connect(self._on_queue_timer)
 
+        # 展示时长统计：窗口可见时累计当前宠物的时间，隐藏 / 切换时结算
+        self._display_pet_id: str | None = None
+        self._display_started: float | None = None
+        self._display_timer = QTimer(self)
+        self._display_timer.setInterval(DISPLAY_SAVE_INTERVAL_MS)
+        self._display_timer.timeout.connect(self._flush_display_time)
+
         self._dialog: SettingsDialog | None = None
         # 设置页拖动大小滑块时的「原高度」，取消 / 关闭时回滚用
         self._preview_base_height: int | None = None
@@ -198,6 +209,7 @@ class PetApplication(QObject):
             self.window.move_to_default_position()
         self.window.ensure_on_screen()
         self.switch_pet(loaded.pet_id, notify_errors=False)
+        self._sync_display_tracking()
         self._sync_bridge()
         self._schedule_config_warning()
         self._maybe_auto_check_update()
@@ -224,6 +236,7 @@ class PetApplication(QObject):
             self.tray.hide()
             self.window.set_quit_on_close(True)
         self._started = True
+        self._sync_display_tracking()
         self._sync_bridge()
         self._schedule_config_warning()
         self._maybe_auto_check_update()
@@ -254,6 +267,69 @@ class PetApplication(QObject):
         box.finished.connect(lambda *_: setattr(self, "_config_warning", None))
         self._config_warning = box
         box.show()
+
+    # -- 展示时长统计（排行榜） ---------------------------------------
+    def _add_display_elapsed(self) -> None:
+        """把当前这段可见时间结算进配置，并把起点挪到当下（继续计时）。"""
+        if self._display_started is None or not self._display_pet_id:
+            return
+        now = time.monotonic()
+        elapsed = int(now - self._display_started)
+        if elapsed <= 0:
+            return
+        usage = self.settings.pet_display_seconds
+        usage[self._display_pet_id] = max(0, int(usage.get(self._display_pet_id, 0))) + elapsed
+        self._display_started = now
+        if self._settings_loaded:
+            self._save_settings()
+
+    def _flush_display_time(self) -> None:
+        """计时器兜底落盘 / 打开设置页前结算当前宠物已展示的时间。"""
+        self._add_display_elapsed()
+
+    def _display_usage_snapshot(self) -> dict[str, int]:
+        """排行榜要显示的实时秒数（包含尚未落盘的当前会话，不写盘）。"""
+        usage = {
+            str(pet_id): max(0, int(seconds))
+            for pet_id, seconds in self.settings.pet_display_seconds.items()
+        }
+        if self._display_pet_id and self._display_started is not None:
+            elapsed = int(time.monotonic() - self._display_started)
+            if elapsed > 0:
+                usage[self._display_pet_id] = usage.get(self._display_pet_id, 0) + elapsed
+        return usage
+
+    def _sync_display_tracking(self) -> None:
+        """按窗口可见性与当前宠物开始 / 暂停 / 切换展示计时。"""
+        active = (
+            self._started
+            and self._settings_loaded
+            and self.window.isVisible()
+            and not self._hidden_by_user
+        )
+        target = self.current_pet_id if active else ""
+        if target == (self._display_pet_id or ""):
+            if not target:
+                self._display_timer.stop()
+            elif self._display_started is None:
+                self._display_started = time.monotonic()
+                self._display_timer.start()
+            return
+        self._add_display_elapsed()
+        self._display_pet_id = target or None
+        if target:
+            self._display_started = time.monotonic()
+            self._display_timer.start()
+        else:
+            self._display_started = None
+            self._display_timer.stop()
+
+    def _stop_display_tracking(self) -> None:
+        """退出前结算最后一段展示时间并停掉计时器。"""
+        self._add_display_elapsed()
+        self._display_pet_id = None
+        self._display_started = None
+        self._display_timer.stop()
 
     # -- 宠物切换 -----------------------------------------------------
     @property
@@ -300,6 +376,7 @@ class PetApplication(QObject):
         self.tray.set_tooltip(f"{tr('桌面宠物')} · {entry.name}")
         self.tray.sync_pets(entry.id)
         self._refresh_window()
+        self._sync_display_tracking()
         return True
 
     def _loadable_package(self, entry: PetEntry) -> tuple[PetPackage | None, str]:
@@ -496,7 +573,12 @@ class PetApplication(QObject):
             self._dialog.raise_()
             self._dialog.activateWindow()
             return
-        dialog = SettingsDialog(self.library, self.settings, bridge_status=self._bridge_status)
+        dialog = SettingsDialog(
+            self.library,
+            self.settings,
+            bridge_status=self._bridge_status,
+            usage_provider=self._display_usage_snapshot,
+        )
         dialog.accepted.connect(lambda: self.apply_settings(dialog.result_settings()))
         dialog.bubblePreview.connect(self._on_bubble_preview)
         dialog.bubbleStylePreview.connect(self._on_bubble_style_preview)
@@ -543,6 +625,9 @@ class PetApplication(QObject):
     def apply_settings(self, new_settings: AppSettings) -> None:
         changed_pet = new_settings.pet_id != self.current_pet_id
         changed_language = new_settings.language != self.settings.language
+        # 设置页的配置快照里没有最新统计：先结算当前会话再把累计时长带过去
+        self._add_display_elapsed()
+        new_settings.pet_display_seconds = dict(self.settings.pet_display_seconds)
         self.settings = new_settings
         self._settings_loaded = True
         self._save_settings()
@@ -567,6 +652,7 @@ class PetApplication(QObject):
         else:
             self.tray.sync_pets(self.current_pet_id)
             self.tray.set_pet_visible(self.window.isVisible())
+        self._sync_display_tracking()
 
     def _apply_language(self) -> None:
         """切换界面语言：托盘菜单、宠物右键菜单、悬停提示下一帧就跟着变。
@@ -603,18 +689,21 @@ class PetApplication(QObject):
             self._hidden_by_user = False
             self._show_pet()
         self.tray.set_pet_visible(self.window.isVisible())
+        self._sync_display_tracking()
 
     def _show_pet(self) -> None:
         """把宠物显示出来并保持置顶（不会因为标志变更而留在隐藏状态）。"""
         self.window.ensure_on_screen()
         self.window.refresh_native_window()
         self.tray.set_pet_visible(True)
+        self._sync_display_tracking()
 
     def _on_window_hidden(self) -> None:
         self._clear_message_queue()
         self.bubble.hide_now()
         self._hidden_by_user = True
         self.tray.set_pet_visible(False)
+        self._sync_display_tracking()
 
     def reset_position(self) -> None:
         self.window.move_to_default_position()
@@ -624,6 +713,7 @@ class PetApplication(QObject):
             self._show_pet()
 
     def quit(self) -> None:
+        self._stop_display_tracking()
         self._remember_position()
         self._clear_message_queue()
         self._stop_bridge()

@@ -261,4 +261,13 @@ MESSAGES: dict[str, str] = {
     "配置文件损坏": "Archivo de configuración dañado",
     "配置文件无法解析，已按默认配置启动。\n{path}\n\n{error}": "No se pudo analizar el archivo de configuración; se inició con la configuración predeterminada.\n{path}\n\n{error}",
     '缺少 PySocks 依赖，无法使用 SOCKS 代理': 'Falta PySocks; no se puede usar el proxy SOCKS',
+    '排行榜': 'Clasificación',
+    '宠物展示时长排行榜': 'Clasificación por tiempo de visualización',
+    '统计每只宠物在桌面上实际展示的时长（隐藏宠物时暂停计时），按累计时长从高到低排列。': 'Tiempo real que cada mascota ha estado visible en el escritorio (se pausa mientras está oculta), ordenado de mayor a menor.',
+    '{hours} 小时': '{hours} h',
+    '{hours} 小时 {minutes} 分': '{hours} h {minutes} min',
+    '{minutes} 分 {seconds} 秒': '{minutes} min {seconds} s',
+    '还没有宠物，导入一只后就会开始统计展示时长。': 'Aún no hay mascotas: importa una y su tiempo de visualización empezará a contar.',
+    '{seconds} 秒': '{seconds} s',
+
 }

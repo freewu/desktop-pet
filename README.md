@@ -17,7 +17,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-492%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-498%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -62,10 +62,10 @@ and any local program can make it talk or act through a tiny HTTP API.
 - **Desktop window** — frameless, transparent, always-on-top, click-through, free dragging, idle wandering (walks at an angle and tilts its body while moving), click / double-click reactions and scroll-wheel resizing.
 - **Tray menu** — show / hide, switch pet, settings, reset position, interface language and quit, with the version pinned in the tooltip and at the bottom of the menu. Every entry carries a coloured icon, and each pet in the switch list is previewed by its own idle frame (the current one has a tick badge).
 - **Update detection** — checks GitHub Releases on startup in a background thread (can be turned off in **General → Check for updates on startup**) and posts a tray notification when a newer version exists; clicking the notification or **About → Check for Updates…** downloads the release package for your platform, replaces the app and restarts (running from source just offers the download page). A manual check opens a “Checking for updates…” window right away and swaps in the result in place, so the UI never waits on the network. An optional HTTP / HTTPS / SOCKS proxy (http / https / socks4 / socks5) for GitHub Releases can be set in **General → Update proxy**. When the anonymous GitHub API rate limit is hit it automatically falls back to the `releases.atom` feed.
-- **Five-tab settings dialog** — Pets (list, live preview, coloured animation-state tags, import / export), Market (cards for the supported pet sites), General (size, behaviour, launch at login, update proxy, language), Interaction (local API, optional message queue, speech bubble, action runner) and About.
+- **Six-tab settings dialog** — Pets (list, live preview, coloured animation-state tags, import / export), Leaderboard (cumulative display time per pet, refreshed live and ranked from most to least), Market (cards for the supported pet sites), General (size, behaviour, launch at login, update proxy, language), Interaction (local API, optional message queue, speech bubble, action runner) and About.
 - **Local HTTP API and speech bubbles** — any local program can post a line (with optional per-message colour and opacity) and the pet shows it in a cartoon bubble above its head, or post an action (waving, jumping, running, failed, thinking…) to make it move. Binds `127.0.0.1` only, optional access token. Turn on **Settings → Interaction → Enable message queue** and incoming messages wait in a queue instead of overwriting each other.
 - **Five interface languages** — Simplified Chinese, Traditional Chinese, English, Japanese and Spanish. Follows the system by default and can be switched from the settings dialog or straight from the tray menu without restarting.
-- **Built to survive** — single-instance guard, persisted configuration loaded in a background thread so startup never blocks, a procedurally drawn built-in pet when no assets are available, and every swallowed exception (config, pet loading, imports, zip, threads) lands in `logs/<yyyy-mm-dd>.log` with a stack trace.
+- **Built to survive** — single-instance guard, persisted configuration (including per-pet display time totals) loaded in a background thread so startup never blocks, a procedurally drawn built-in pet when no assets are available, and every swallowed exception (config, pet loading, imports, zip, threads) lands in `logs/<yyyy-mm-dd>.log` with a stack trace.
 
 ## Screenshots
 
@@ -78,22 +78,26 @@ and any local program can make it talk or act through a tiny HTTP API.
       <br><sub><b>Pets</b> — list, live preview with coloured state tags, import / export</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/images/settings-market.png" width="430" alt="Settings dialog, Market tab">
-      <br><sub><b>Market</b> — cards for the eight supported pet sites, click to open</sub>
+      <img src="docs/images/settings-leaderboard.png" width="430" alt="Settings dialog, Leaderboard tab">
+      <br><sub><b>Leaderboard</b> — cumulative display time for every pet, ranked from most to least</sub>
     </td>
   </tr>
   <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/settings-market.png" width="430" alt="Settings dialog, Market tab">
+      <br><sub><b>Market</b> — cards for the eight supported pet sites, click to open</sub>
+    </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-basic.png" width="430" alt="Settings dialog, General tab">
       <br><sub><b>General</b> — size (±1 px nudge), always on top / wander / click-through, launch at login, update proxy</sub>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="50%">
       <img src="docs/images/settings-interaction.png" width="430" alt="Settings dialog, Interaction tab">
       <br><sub><b>Interaction</b> — API port and token, message queue, bubble duration / colour / opacity, a command picker, run an action and get the matching curl</sub>
     </td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2">
+    <td align="center" width="50%">
       <img src="docs/images/settings-info.png" width="430" alt="Settings dialog, About tab">
       <br><sub><b>About</b> — version, project URL, issue tracker, log path</sub>
     </td>
@@ -315,7 +319,7 @@ pet/
   petwindow.py          the pet window: transparent, on top, drag, wander, animation
   bubble.py             cartoon speech bubble (rounded tail, fade out, click-through)
   bridge.py             local HTTP API (127.0.0.1 + access token) → signals
-  settingsdialog.py     five-tab settings dialog
+  settingsdialog.py     six-tab settings dialog (with display-time leaderboard)
   tray.py               tray icon and menu
   app.py                controller gluing window / tray / dialog / config together
   singleinstance.py     QLocalServer single-instance guard
