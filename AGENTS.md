@@ -769,7 +769,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发布（排行榜 tab：按宠物累计展示时长排序）
+### 1.0.0（排行榜 tab：按宠物累计展示时长排序）
 
 - 设置页新增「排行榜」tab（顺序：宠物 / 排行榜 / 市场 / 基本 / 交互 / 信息）：按每只宠物的累计展示时长
   从高到低展示排名、缩略图、名字和格式化时长（`X 小时 Y 分` / `Y 分 Z 秒` / `Z 秒`）；该 tab 激活时每秒刷新，
@@ -780,6 +780,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 - 四语言各补 8 条排行榜文案，随后空状态再补 1 条（261/261 全部通过）；官网与三份 README 的「五个 tab」同步改成六个，
   截图新增 `settings-leaderboard.png`；测试新增 `tests/test_config.py` 展示时长清洗与往返 1 项、
   `tests/test_ui.py` 展示时长统计 / 排序刷新 / 空状态与统计失败回落 / 格式化 5 项，全量 498 项。
+- **版本号 → 1.0.0**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。
 
 ### 0.9.7（开机自启不再弹终端 + 配置异步加载 + 空配置/限流修复 + codingpets.com）
 
