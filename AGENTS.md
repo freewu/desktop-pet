@@ -858,7 +858,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发版（宠物列表置顶改为每行右侧图钉）
+### 1.1.0（设置页即时生效、宠物编辑与图钉置顶、右键 / 托盘快捷操作、官网双态主题）
+
+- **版本号 → 1.1.0**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。
 
 - 去掉设置页「宠物」页的「在宠物列表里置顶」复选框（`pin_check` 及专属信号/回填全部删除），
   改为在**每个宠物行最右侧画置顶图钉**：`_PetListWidget` 捕获右侧 `PIN_HIT_WIDTH` 区域点击并发
@@ -870,7 +872,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   设置页截图同步；`tests/test_ui.py` 的置顶用例改为点图钉验证排序 / 持久化 / 不改当前宠物，
   全量 516 项。
 
-### 未发版（官网配色改为太阳 / 月亮图标双态切换）
+#### 官网配色改为太阳 / 月亮图标双态切换
 
 - 官网去掉「跟随系统」配色选项，改为只有浅色 / 深色两态：顶栏按钮只显示图标（浅色 = 太阳、
   深色 = 月亮，内联 SVG），提示 / `aria-label` 随语言与状态更新（`theme.toLight` /
@@ -878,7 +880,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   `localStorage.theme`；深色 CSS 变量只保留 `html[data-theme="dark"]` 一份，去掉
   `prefers-color-scheme` 媒体块与三态文案；FAQ / 页脚五语言同步，新增官网结构测试 1 项（全量 516 项）。
 
-### 未发版（宠物列表置顶 + 单击预览 / 双击切换桌面宠物）
+#### 宠物列表置顶 + 单击预览 / 双击切换桌面宠物
 
 - 设置页「宠物」页新增「在宠物列表里置顶」复选框（`pin_check`，随后改成每行右侧图钉、去掉复选框）：置顶的宠物按置顶顺序排在
   列表最前面，未置顶的保持扫描顺序；配置新增 `pinned_pets: list[str]`（加载时清洗、保序去重），
@@ -891,7 +893,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   `pinned_pets` 读写清洗 / 列表图钉置顶与持久化 / 单击预览双击切换 3 项，全量 515 项。
   （随后置顶入口改成每行最右侧的图钉图标、去掉复选框，见上一条。）
 
-### 未发版（设置页所有改动即时生效，移除确定 / 取消按钮）
+#### 设置页所有改动即时生效，移除确定 / 取消按钮
 
 - 设置页底部不再有「确定 / 取消」按钮：所有设置改动即时生效并写入配置——
   `SettingsDialog` 新增 `settingsChanged = Signal(object)`（完整 `AppSettings` 快照），
@@ -911,10 +913,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   的置顶排序后来改成每行最右侧的图钉图标，见上一条。）
 - 四语言译文删掉失效的「确定」等旧提示、新增即时生效文案与置顶 tooltip（当前 266/266）；
   三份 README、官网五语言（`f.tray.body` / `shots.sub` / `shot.basic` / `faq.a2`）同步说明；
-  测试徽章当前 515；新增 1 项设置开关即时生效用例，原有取消回滚 / 确定保存用例改成
+  测试徽章当前 516；新增 1 项设置开关即时生效用例，原有取消回滚 / 确定保存用例改成
   即时生效断言；重跑 `just shots` 更新 `settings-*.png`。
 
-### 未发版（右键 / 托盘直接切换置顶 + 打开宠物所在目录）
+#### 右键 / 托盘直接切换置顶 + 打开宠物所在目录
 
 - 宠物右键菜单与托盘菜单新增「始终显示在最前面」开关（`always_on_top`）：点一下立刻让
   桌面宠物置顶 / 取消置顶并写入配置，托盘图标和已打开的设置页复选框同步；`PetWindow`
@@ -925,7 +927,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   （设置页按钮与内置禁用 / 右键菜单切换置顶与打开目录 / 托盘入口跟随当前宠物），
   全量 511 项；三份 README、官网五语言与截图同步，测试徽章 508 → 511。
 
-### 未发版（设置页编辑宠物名称 / 介绍并写回 pet.json）
+#### 设置页编辑宠物名称 / 介绍并写回 pet.json
 
 - 设置页「宠物」页的名称 / 介绍改为可编辑控件（`QLineEdit` + `QPlainTextEdit`）：点「确定」
   把 `displayName` / `description` 写回宠物目录里的 `pet.json`（`name` 键同步、其它字段保留、
