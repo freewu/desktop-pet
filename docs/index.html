@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>桌面宠物 Desktop Pet · Codex Pet 桌宠</title>
 <meta name="description" content="桌面宠物：在桌面上养一只会走动的小宠物。支持 Codex Pet 图集、托盘切换、市场一键导入、本地 HTTP 接口说话与做动作。还可在 Desktop Pet Hub 浏览 12,000+ 桌宠图库。Windows / macOS / Linux 单文件，双击即用。">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#1E90FF">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10151c">
+<meta name="theme-color" id="theme-color" content="#1E90FF">
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
 <meta property="og:title" content="桌面宠物 Desktop Pet">
@@ -18,15 +17,19 @@
 <!-- 官网多语言：键 → 译文，缺译文回落简体中文（先加载，下面的内联脚本要用） -->
 <script src="i18n.js"></script>
 <script>
-// 配色：默认跟随系统，手动切过就记在 localStorage 里（auto / light / dark）。
+// 配色只有浅色 / 深色两种：首次打开按系统偏好初始化，手动切过就记在 localStorage 里。
 // 放在 head 里同步执行，避免深色下先闪一下白屏。
 (function () {
+  var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  var dark = prefersDark;
   try {
     var mode = localStorage.getItem('theme');
-    if (mode === 'light' || mode === 'dark') {
-      document.documentElement.dataset.theme = mode;
-    }
-  } catch (e) { /* 隐私模式下 localStorage 可能不可用，跟随系统即可 */ }
+    if (mode === 'dark') dark = true;
+    else if (mode === 'light') dark = false;
+  } catch (e) { /* 隐私模式下 localStorage 可能不可用，按系统偏好初始化即可 */ }
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  var meta = document.getElementById('theme-color');
+  if (meta) meta.setAttribute('content', dark ? '#10151c' : '#1E90FF');
 })();
 </script>
 </head>
@@ -52,8 +55,15 @@
       <option value="ja" lang="ja">日本語</option>
       <option value="es" lang="es">Español</option>
     </select>
-    <button type="button" class="theme-btn" id="theme-toggle" aria-live="polite"
-            data-i18n-title="nav.theme.tip" title="配色：跟随系统 → 浅色 → 深色，点一下换一个"><span id="theme-label" data-i18n="theme.auto">跟随系统</span></button>
+    <button type="button" class="theme-btn" id="theme-toggle" aria-label="切换到深色模式" title="切换到深色模式">
+      <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2"/>
+        <path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/>
+      </svg>
+      <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a.6.6 0 0 0-.8-.8A9.6 9.6 0 1 0 21.3 15.3a.6.6 0 0 0-.8-.8Z"/>
+      </svg>
+    </button>
   </nav>
 </header>
 
@@ -486,9 +496,9 @@ await fetch("http://127.0.0.1:8765/say", {
     <dd data-i18n-html="faq.a13">目前一次一只（文件夹 / 单个 .zip / 一条链接）。链接导入支持八个站点，
     想加新站点是写一个 <code>PetSource</code> 子类的事，不用改界面。</dd>
 
-    <dt data-i18n="faq.q14">官网为什么有时是深色？</dt>
-    <dd data-i18n-html="faq.a14">配色默认跟随系统。顶栏右边的按钮可以在「跟随系统 → 浅色 → 深色」之间切，
-    选择会记在本机；截图都在浅色下拍的，所以用浅色看还原度最高。</dd>
+    <dt data-i18n="faq.q14">官网怎么切换深色 / 浅色？</dt>
+    <dd data-i18n-html="faq.a14">顶栏右边的太阳 / 月亮按钮在浅色与深色之间切换，选择会记在本机；
+    首次打开按系统配色初始化。截图都在浅色下拍的，所以用浅色看还原度最高。</dd>
   </dl>
 </section>
 
@@ -508,7 +518,7 @@ await fetch("http://127.0.0.1:8765/say", {
       <a href="https://github.com/freewu/desktop-pet/blob/main/LICENSE" data-i18n="foot.license">MIT 许可</a>
     </p>
     <p class="fine" data-i18n="foot.fine">宠物素材版权归各站点原作者所有；本项目只负责播放与导入。
-    配色跟随系统，右上角可手动切换。</p>
+    右上角可切换浅色 / 深色配色。</p>
   </div>
 </footer>
 
@@ -551,45 +561,41 @@ await fetch("http://127.0.0.1:8765/say", {
   i18n.apply(code, false);
 })();
 
-// 配色切换：跟随系统 → 浅色 → 深色，循环；选择存 localStorage。
+// 配色切换：浅色 / 深色两态；浅色显示太阳图标，深色显示月亮图标。
 (function () {
   var root = document.documentElement;
   var button = document.getElementById('theme-toggle');
   if (!button) return;
-  var modes = ['auto', 'light', 'dark'];
-
-  // 文案从 i18n 取（theme.auto / theme.light / theme.dark），没表就退回中文
-  function label(mode) {
-    var i18n = window.SITE_I18N;
-    var code = i18n ? i18n.current() : 'zh_CN';
-    var text = i18n ? i18n.t(code, 'theme.' + mode) : null;
-    if (text) return text;
-    return { auto: '跟随系统', light: '浅色', dark: '深色' }[mode];
-  }
 
   function current() {
-    var mode = root.dataset.theme;
-    return mode === 'light' || mode === 'dark' ? mode : 'auto';
+    return root.dataset.theme === 'dark' ? 'dark' : 'light';
+  }
+
+  function label(key, fallback) {
+    var i18n = window.SITE_I18N;
+    var code = i18n ? i18n.current() : 'zh_CN';
+    var text = i18n ? i18n.t(code, key) : null;
+    return text || fallback;
   }
 
   function render() {
     var mode = current();
-    var span = document.getElementById('theme-label');
-    if (span) span.textContent = label(mode);
     button.dataset.mode = mode;
-    button.title = label(mode);
+    var tip = mode === 'dark'
+      ? label('theme.toLight', '切换到浅色模式')
+      : label('theme.toDark', '切换到深色模式');
+    button.title = tip;
+    button.setAttribute('aria-label', tip);
   }
 
   document.addEventListener('langchange', render);
 
   button.addEventListener('click', function () {
-    var next = modes[(modes.indexOf(current()) + 1) % modes.length];
-    if (next === 'auto') delete root.dataset.theme;
-    else root.dataset.theme = next;
-    try {
-      if (next === 'auto') localStorage.removeItem('theme');
-      else localStorage.setItem('theme', next);
-    } catch (e) { /* 忽略：不影响当前页面的切换 */ }
+    var next = current() === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (e) { /* 忽略：不影响当前页面的切换 */ }
+    var meta = document.getElementById('theme-color');
+    if (meta) meta.setAttribute('content', next === 'dark' ? '#10151c' : '#1E90FF');
     render();
   });
 

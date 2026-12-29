@@ -1,7 +1,7 @@
-/* Desktop Pet 官网样式：单文件、无外部依赖，浅色为主并支持系统深色模式 */
+/* Desktop Pet 官网样式：单文件、无外部依赖，浅色为主并支持手动深色模式 */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #ffffff;
   --bg-alt: #f6f8fc;
   --fg: #1f2a37;
@@ -16,24 +16,7 @@
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
-/* 深色变量写两遍：一份给「跟随系统」（:not 排除用户手选的浅色），
-   一份给顶栏按钮手动切到的深色。 */
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #10151c;
-    --bg-alt: #151c26;
-    --fg: #e8eef7;
-    --fg-soft: #a8b3c4;
-    --line: #24303e;
-    --accent: #58a6ff;
-    --accent-soft: #16283c;
-    --code-bg: #0b1119;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .35);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
-  }
-}
-
+/* 深色变量只给顶栏按钮切换到的深色（head 里的脚本总会在首屏前设好 data-theme）。 */
 html[data-theme="dark"] {
   color-scheme: dark;
   --bg: #10151c;
@@ -47,8 +30,6 @@ html[data-theme="dark"] {
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .35);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
 }
-
-html[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
 
@@ -133,23 +114,26 @@ code {
 }
 .nav nav a.hub:hover { color: #fff; text-decoration: none; filter: brightness(1.08); }
 
-/* 配色切换按钮：低干扰，跟 GitHub 的胶囊按钮同一排 */
+/* 配色切换按钮：低干扰，跟 GitHub 的胶囊按钮同一排；只显示太阳 / 月亮图标 */
 .theme-btn {
-  font: inherit;
-  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 30px;
+  padding: 0;
   color: var(--fg-soft);
   background: transparent;
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 4px 12px;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .theme-btn:hover { color: var(--accent); border-color: var(--accent); }
-.theme-btn[data-mode="dark"]::before { content: "☾ "; }
-.theme-btn[data-mode="light"]::before { content: "☀ "; }
-.theme-btn[data-mode="auto"]::before { content: "◐ "; }
+.theme-icon { display: none; width: 16px; height: 16px; }
+.theme-btn[data-mode="light"] .theme-icon-sun { display: block; }
+.theme-btn[data-mode="dark"] .theme-icon-moon { display: block; }
 
 /* 语言下拉：与主题按钮同款的胶囊，原生 select 免得自己实现下拉 */
 .lang-select {
@@ -631,7 +615,8 @@ footer {
   .nav nav { flex-wrap: wrap; gap: 6px; }
   .nav nav a.ghost { display: none; }
   .nav nav a.hub { padding: 4px 10px; font-size: 13px; }
-  .lang-select, .theme-btn { padding: 4px 8px; font-size: 12.5px; }
+  .lang-select { padding: 4px 8px; font-size: 12.5px; }
+  .theme-btn { width: 30px; height: 26px; }
   .hub-banner a { flex-wrap: wrap; gap: 8px 12px; }
   .hub-text { flex-basis: 100%; order: 3; }
   .hub-go { margin-left: auto; }

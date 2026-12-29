@@ -37,10 +37,8 @@ window.SITE_I18N = (function () {
       'nav.download': '下載',
       'nav.api': '本機介面',
       'nav.faq': '常見問題',
-      'nav.theme.tip': '配色：跟隨系統 → 淺色 → 深色，點一下換一個',
-      'theme.auto': '跟隨系統',
-      'theme.light': '淺色',
-      'theme.dark': '深色',
+      'theme.toLight': '切換到淺色模式',
+      'theme.toDark': '切換到深色模式',
       // 首屏
       'hero.title': '在桌面上養一隻<br><em>會走動的小寵物</em>',
       'hero.lead':
@@ -279,17 +277,17 @@ window.SITE_I18N = (function () {
       'faq.a13':
         '目前一次一隻（資料夾 / 單一 .zip / 一條連結）。連結匯入支援八個站點，\n' +
         '    想加新站點是寫一個 <code>PetSource</code> 子類的事，不用改介面。',
-      'faq.q14': '官網為什麼有時是深色？',
+      'faq.q14': '官網怎麼切換深色 / 淺色？',
       'faq.a14':
-        '配色預設跟隨系統。頂欄右邊的按鈕可以在「跟隨系統 → 淺色 → 深色」之間切，\n' +
-        '    選擇會記在本機；截圖都在淺色下拍的，所以用淺色看還原度最高。',
+        '頂欄右邊的太陽 / 月亮按鈕在淺色與深色之間切換，選擇會記在本機；\n' +
+        '    首次開啟按系統配色初始化。截圖都在淺色下拍的，所以用淺色看還原度最高。',
       // 頁尾
       'foot.source': '原始碼',
       'foot.releases': '發行版',
       'foot.issues': '回報問題',
       'foot.license': 'MIT 授權',
       'foot.fine':
-        '寵物素材版權歸各站點原作者所有；本專案只負責播放與匯入。\n    配色跟隨系統，右上角可手動切換。',
+        '寵物素材版權歸各站點原作者所有；本專案只負責播放與匯入。\n    右上角可切換淺色 / 深色配色。',
       'lightbox.close': '關閉',
       // 動態文字（截圖放大 / 複製按鈕）
       'ui.copy': '複製',
@@ -307,10 +305,8 @@ window.SITE_I18N = (function () {
       'nav.download': 'Download',
       'nav.api': 'Local API',
       'nav.faq': 'FAQ',
-      'nav.theme.tip': 'Colour scheme: follow the system → light → dark; click to cycle',
-      'theme.auto': 'System',
-      'theme.light': 'Light',
-      'theme.dark': 'Dark',
+      'theme.toLight': 'Switch to light mode',
+      'theme.toDark': 'Switch to dark mode',
       'hero.title': 'Keep a tiny pet<br><em>that walks around your desktop</em>',
       'hero.lead':
         'A desktop pet built with Python + PySide6. It plays idle, waving, jumping and running\n' +
@@ -564,17 +560,17 @@ window.SITE_I18N = (function () {
       'faq.a13':
         'One at a time for now (a folder / a single .zip / a single link). Link importing covers eight\n' +
         '    sites; adding another is a matter of writing a <code>PetSource</code> subclass, no UI changes.',
-      'faq.q14': 'Why is the site sometimes dark?',
+      'faq.q14': 'How do I switch the site between dark and light?',
       'faq.a14':
-        'The colour scheme follows the system by default. The button in the top bar cycles\n' +
-        '    「system → light → dark」 and your choice is remembered locally; the screenshots were taken in\n' +
-        '    light mode, so light matches them best.',
+        'The sun / moon button in the top bar toggles between light and dark, and your choice is\n' +
+        '    remembered locally; the first visit starts from your system colour scheme. The screenshots\n' +
+        '    were taken in light mode, so light matches them best.',
       'foot.source': 'Source',
       'foot.releases': 'Releases',
       'foot.issues': 'Report an issue',
       'foot.license': 'MIT license',
       'foot.fine':
-        'Pet artwork belongs to its original authors; this project only plays and imports it.\n    The colour scheme follows the system and can be switched in the top-right corner.',
+        'Pet artwork belongs to its original authors; this project only plays and imports it.\n    Switch between light and dark in the top-right corner.',
       'lightbox.close': 'Close',
       'ui.copy': 'Copy',
       'ui.copied': 'Copied',
@@ -592,10 +588,8 @@ window.SITE_I18N = (function () {
       'nav.download': 'ダウンロード',
       'nav.api': 'ローカル API',
       'nav.faq': 'よくある質問',
-      'nav.theme.tip': '配色：システムに合わせる → ライト → ダーク（クリックで切り替え）',
-      'theme.auto': 'システム',
-      'theme.light': 'ライト',
-      'theme.dark': 'ダーク',
+      'theme.toLight': 'ライトモードに切り替え',
+      'theme.toDark': 'ダークモードに切り替え',
       'hero.title': 'デスクトップに<br><em>歩き回る小さなペットを</em>',
       'hero.lead':
         'Python + PySide6 製のデスクトップペット。Codex Pet のスプライトシートから待機・手を振る・\n' +
@@ -841,16 +835,16 @@ window.SITE_I18N = (function () {
       'faq.a13':
         '現状は 1 回に 1 匹（フォルダー / 単一の .zip / 1 本のリンク）。リンク取り込みは 8 サイト対応で、\n' +
         '    サイトを増やすのは <code>PetSource</code> サブクラスを書くだけ、UI の変更は不要です。',
-      'faq.q14': '公式サイトがときどき暗いのはなぜ？',
+      'faq.q14': '公式サイトのダーク / ライトはどう切り替える？',
       'faq.a14':
-        '配色は既定でシステムに従います。上部バーのボタンで「システム → ライト → ダーク」を切り替えられ、\n' +
-        '    選択はこの端末に記憶されます。スクリーンショットはライトで撮っているので、ライトが一番近い見た目です。',
+        '上部バー右の太陽 / 月アイコンのボタンでライトとダークを切り替えられ、選択はこの端末に記憶されます。\n' +
+        '    初回表示はシステムの配色に合わせて初期化されます。スクリーンショットはライトで撮っているので、ライトが一番近い見た目です。',
       'foot.source': 'ソース',
       'foot.releases': 'リリース',
       'foot.issues': '問題を報告',
       'foot.license': 'MIT ライセンス',
       'foot.fine':
-        'ペット素材の著作権は各サイトの原作者に帰属します。本プロジェクトは再生と取り込みのみを担います。\n    配色はシステムに従い、右上で手動切り替えもできます。',
+        'ペット素材の著作権は各サイトの原作者に帰属します。本プロジェクトは再生と取り込みのみを担います。\n    右上でライト / ダーク配色を切り替えられます。',
       'lightbox.close': '閉じる',
       'ui.copy': 'コピー',
       'ui.copied': 'コピーしました',
@@ -868,10 +862,8 @@ window.SITE_I18N = (function () {
       'nav.download': 'Descargar',
       'nav.api': 'API local',
       'nav.faq': 'Preguntas',
-      'nav.theme.tip': 'Colores: seguir el sistema → claro → oscuro (un clic para cambiar)',
-      'theme.auto': 'Sistema',
-      'theme.light': 'Claro',
-      'theme.dark': 'Oscuro',
+      'theme.toLight': 'Cambiar al modo claro',
+      'theme.toDark': 'Cambiar al modo oscuro',
       'hero.title': 'Ten en el escritorio<br><em>una mascota que camina</em>',
       'hero.lead':
         'Una mascota de escritorio hecha con Python + PySide6. Reproduce las animaciones de espera,\n' +
@@ -1126,17 +1118,17 @@ window.SITE_I18N = (function () {
       'faq.a13':
         'De momento una cada vez (una carpeta / un .zip / un enlace). La importación por enlace cubre ocho\n' +
         '    sitios; añadir otro es escribir una subclase de <code>PetSource</code>, sin tocar la interfaz.',
-      'faq.q14': '¿Por qué el sitio a veces está oscuro?',
+      'faq.q14': '¿Cómo se cambia el sitio entre oscuro y claro?',
       'faq.a14':
-        'El esquema de colores sigue al sistema por defecto. El botón de la barra superior alterna\n' +
-        '    「sistema → claro → oscuro」 y la elección se guarda en este equipo; las capturas están hechas en\n' +
-        '    modo claro, así que en claro se parecen más.',
+        'El botón del sol / la luna en la barra superior alterna entre claro y oscuro, y la elección se\n' +
+        '    guarda en este equipo; la primera visita parte del esquema del sistema. Las capturas están\n' +
+        '    hechas en modo claro, así que en claro se parecen más.',
       'foot.source': 'Código',
       'foot.releases': 'Versiones',
       'foot.issues': 'Informar de un problema',
       'foot.license': 'Licencia MIT',
       'foot.fine':
-        'El arte de las mascotas pertenece a sus autores originales; este proyecto solo lo reproduce e importa.\n    El esquema de colores sigue al sistema y se puede cambiar arriba a la derecha.',
+        'El arte de las mascotas pertenece a sus autores originales; este proyecto solo lo reproduce e importa.\n    Cambia entre claro y oscuro arriba a la derecha.',
       'lightbox.close': 'Cerrar',
       'ui.copy': 'Copiar',
       'ui.copied': 'Copiado',

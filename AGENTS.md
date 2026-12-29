@@ -697,12 +697,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - `docs/index.html` + `docs/style.css` 是纯静态页（无 CDN、无框架、无依赖，
     只有内联 `script`：首屏桌宠动画、截图点击放大、配色切换、代码块「复制」按钮）；
     `.nojekyll` 关掉 Jekyll，避免 `_` 开头的文件被吞；`404.html` 一行跳回首页。
-  - **配色三态**：默认跟随系统（`@media (prefers-color-scheme: dark)`），顶栏按钮在
-    「跟随系统 → 浅色 → 深色」之间循环，选择存 `localStorage.theme`；`<head>` 里那段
-    同步脚本先给 `<html>` 加 `data-theme`，避免深色下先闪白。深色变量写两遍：
-    一份给 `html:not([data-theme="light"])`（跟随系统），一份给 `html[data-theme="dark"]`
-    （手动切换），改配色时两边都要改；`:root` 的 `color-scheme: light dark` 让滚动条 /
-    表单控件也跟主题。`<meta name="theme-color">` 也按 `media` 分成浅/深两条。
+  - **配色双态（太阳 / 月亮图标）**：没有「跟随系统」选项，只有浅色 / 深色两种；顶栏
+    `#theme-toggle` 是纯图标按钮（浅色显示太阳 `theme-icon-sun`，深色显示月亮
+    `theme-icon-moon`，无文字），`title` / `aria-label` 用 `theme.toLight` / `theme.toDark`
+    随语言与当前态更新；点一下切换并写 `localStorage.theme`。`<head>` 里那段同步脚本先按
+    `localStorage.theme` 决定，首次打开按系统偏好初始化，并给 `<html>` 设 `data-theme` +
+    同步 `<meta id="theme-color">` 的 `content`，避免深色下先闪白。深色变量只写一份
+    `html[data-theme="dark"]`，`:root` 的 `color-scheme: light` 让滚动条 / 表单控件跟主题。
   - 代码块的「复制」按钮是脚本注入的（HTML 里只写 `<pre>`），没有 `navigator.clipboard`
     （例如 `file://`）就整个不加，所以本地双击打开也不会出现点了没反应的按钮。
   - 无障碍 / 细节：`:focus-visible` 描边、`prefers-reduced-motion` 关掉过渡与平滑滚动、
@@ -851,6 +852,14 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发版（官网配色改为太阳 / 月亮图标双态切换）
+
+- 官网去掉「跟随系统」配色选项，改为只有浅色 / 深色两态：顶栏按钮只显示图标（浅色 = 太阳、
+  深色 = 月亮，内联 SVG），提示 / `aria-label` 随语言与状态更新（`theme.toLight` /
+  `theme.toDark`）；首次打开仍按系统偏好初始化并写入 `data-theme`，之后切换记在
+  `localStorage.theme`；深色 CSS 变量只保留 `html[data-theme="dark"]` 一份，去掉
+  `prefers-color-scheme` 媒体块与三态文案；FAQ / 页脚五语言同步，新增官网结构测试 1 项（全量 516 项）。
 
 ### 未发版（宠物列表置顶 + 单击预览 / 双击切换桌面宠物）
 

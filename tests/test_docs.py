@@ -75,3 +75,22 @@ def test_pet_hub_promo_is_prominent_on_site_and_in_all_readmes():
         assert hub in text, name
         assert "Desktop Pet Hub" in text, name
         assert text.index(hub) < text.index("shields.io/badge/Python"), name
+
+
+def test_theme_toggle_uses_two_state_sun_and_moon_icons():
+    html = _html()
+    css = (DOCS / "style.css").read_text(encoding="utf-8")
+    js = I18N_JS.read_text(encoding="utf-8")
+    start = html.index('id="theme-toggle"')
+    toggle = html[start:html.index("</button>", start)]
+    assert "theme-icon-sun" in toggle
+    assert "theme-icon-moon" in toggle
+    assert "跟随系统" not in toggle
+    assert 'data-i18n="theme.' not in toggle
+    assert "modes = ['auto'" not in html
+    assert "theme.auto" not in html
+    assert "theme.auto" not in js
+    assert 'data-mode="auto"' not in css
+    assert 'html:not([data-theme="light"])' not in css
+    for key in ("theme.toLight", "theme.toDark"):
+        assert js.count(f"'{key}':") == 4
