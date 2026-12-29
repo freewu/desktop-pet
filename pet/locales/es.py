@@ -274,8 +274,5 @@ MESSAGES: dict[str, str] = {
     "改完立刻生效（会重启接口）": "Se aplica al instante (la API se reinicia)",
     "修改名称 / 介绍会立刻写回宠物目录里的 pet.json。": "Los cambios en el nombre / la descripción se guardan al instante en el pet.json de la carpeta de la mascota.",
     '也可在宠物右键菜单或托盘菜单里切换置顶': 'También puedes cambiarlo en el menú contextual de la mascota o en el menú de la bandeja',
-    '在宠物列表里置顶': 'Fijar arriba en la lista de mascotas',
-    '把选中的宠物固定显示在列表最前面（再点一次取消）': 'Mantiene la mascota seleccionada arriba de la lista (desmarca para quitar)',
-    '{label}（置顶）': '{label} (fijada)',
-    '单击预览，双击切换桌面上的宠物': 'Haz clic para previsualizar; doble clic para cambiar la mascota del escritorio',
+    '单击预览，双击切换桌面上的宠物；点右侧图钉置顶': 'Haz clic para previsualizar; doble clic para cambiar la mascota del escritorio; haz clic en el alfiler de la derecha para fijarla',
 }

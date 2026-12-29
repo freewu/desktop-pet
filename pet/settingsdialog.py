@@ -55,6 +55,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QSpinBox,
+    QStyledItemDelegate,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -99,8 +100,80 @@ from .library import PetLibrary
 from .logs import get_logger, log_file
 from .package import PetError, PetPackage
 from .resources import app_icon
+from .theme import menu_icon
 
 PET_ROLE = Qt.ItemDataRole.UserRole
+#: 宠物列表每行是否置顶（由右侧图钉图标显示，不写进标签文字）
+PIN_ROLE = Qt.ItemDataRole.UserRole + 1
+#: 列表行最右侧图钉的可点击宽度
+PIN_HIT_WIDTH = 34
+#: 图钉图标边长（逻辑像素）
+PIN_ICON_SIZE = 18
+
+
+def _pin_icon_rect(item_rect: QRect) -> QRect:
+    """列表行最右侧图钉图标的绘制区域。"""
+    rect = QRect(0, 0, PIN_ICON_SIZE, PIN_ICON_SIZE)
+    rect.moveCenter(item_rect.center())
+    rect.moveRight(item_rect.right() - (PIN_HIT_WIDTH - PIN_ICON_SIZE) // 2)
+    return rect
+
+
+class _PetItemDelegate(QStyledItemDelegate):
+    """在每行最右侧画置顶图钉：已置顶橙色，未置顶灰色。"""
+
+    def __init__(self, icons: dict[bool, QIcon], parent=None) -> None:
+        super().__init__(parent)
+        self._icons = icons
+
+    def paint(self, painter, option, index) -> None:
+        super().paint(painter, option, index)
+        pinned = bool(index.data(PIN_ROLE))
+        painter.save()
+        self._icons[pinned].paint(painter, _pin_icon_rect(option.rect))
+        painter.restore()
+
+
+class _PetListWidget(QListWidget):
+    """宠物列表：最右侧图钉点一下置顶 / 取消置顶，不影响预览与当前宠物。"""
+
+    pinClicked = Signal(str)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setMouseTracking(True)
+
+    def _pin_item_at(self, pos: QPoint) -> QListWidgetItem | None:
+        item = self.itemAt(pos)
+        if item is None:
+            return None
+        rect = self.visualItemRect(item)
+        hit = QRect(
+            rect.right() - PIN_HIT_WIDTH + 1, rect.top(), PIN_HIT_WIDTH, rect.height()
+        )
+        return item if hit.contains(pos) else None
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            item = self._pin_item_at(event.position().toPoint())
+            if item is not None:
+                pet_id = item.data(PET_ROLE)
+                if pet_id:
+                    self.pinClicked.emit(str(pet_id))
+                    event.accept()
+                    return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._pin_item_at(event.position().toPoint()) is not None:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            self.unsetCursor()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.unsetCursor()
+        super().leaveEvent(event)
 
 #: 「大小」两侧 − / + 按钮每次调整的像素数（滑块键盘方向键也是这个步长）。
 #: 一次只走 1 px，方便精细微调；按住按钮可以连续调。
@@ -203,7 +276,7 @@ QListWidget {
 QListWidget { outline: 0; }
 /* 交互页套了滚动区：跟对话框同底色，不要默认的灰底板 */
 QScrollArea#tabScroll, QScrollArea#tabScroll > QWidget > QWidget { background: transparent; }
-QListWidget::item { padding: 6px 4px; border-radius: 8px; border: none; outline: 0; }
+QListWidget::item { padding: 6px 36px 6px 4px; border-radius: 8px; border: none; outline: 0; }
 QListWidget::item:selected {
     background: #333c48; color: #e6e9ef; border: none; outline: 0;
 }
@@ -692,6 +765,10 @@ class SettingsDialog(QDialog):
 
         self._library = library
         self._settings = settings.copy()
+        self._pin_icons: dict[bool, QIcon] = {
+            False: menu_icon("pin", "#64748b"),
+            True: menu_icon("pin"),
+        }
         # 初始化 / 程序内回填控件时不要触发即时生效信号
         self._initializing = True
         # 名称 / 介绍的输入用单次定时器合并，避免每敲一个字就写一次 pet.json
@@ -769,9 +846,15 @@ class SettingsDialog(QDialog):
         left = QVBoxLayout()
         left.setSpacing(8)
 
-        self.list_widget = QListWidget()
+        self.list_widget = _PetListWidget()
         self.list_widget.setIconSize(QSize(40, 44))
-        self.list_widget.setToolTip(tr("单击预览，双击切换桌面上的宠物"))
+        self.list_widget.setToolTip(
+            tr("单击预览，双击切换桌面上的宠物；点右侧图钉置顶")
+        )
+        self.list_widget.setItemDelegate(
+            _PetItemDelegate(self._pin_icons, self.list_widget)
+        )
+        self.list_widget.pinClicked.connect(self._on_pin_clicked)
         self.list_widget.currentItemChanged.connect(self._on_item_changed)
         self.list_widget.itemDoubleClicked.connect(self._on_item_double_clicked)
         left.addWidget(self.list_widget, 1)
@@ -811,17 +894,6 @@ class SettingsDialog(QDialog):
         buttons.addWidget(self.open_folder_button)
         buttons.addStretch(1)
         left.addLayout(buttons)
-
-        # 宠物列表操作：把选中的宠物置顶显示在列表最前面
-        self.pin_check = QCheckBox(tr("在宠物列表里置顶"))
-        self.pin_check.setToolTip(
-            tr("把选中的宠物固定显示在列表最前面（再点一次取消）")
-        )
-        options_row = QHBoxLayout()
-        options_row.setSpacing(8)
-        options_row.addWidget(self.pin_check)
-        options_row.addStretch(1)
-        left.addLayout(options_row)
         body.addLayout(left, 3)
 
         # 右：预览卡片 + 名称 / 介绍
@@ -1787,6 +1859,7 @@ class SettingsDialog(QDialog):
         for entry in self._ordered_entries():
             item = QListWidgetItem(self._entry_label(entry, self._settings.pet_id))
             item.setData(PET_ROLE, entry.id)
+            item.setData(PIN_ROLE, entry.id in self._settings.pinned_pets)
             item.setToolTip(str(entry.meta.folder or tr("内置宠物")))
             self.list_widget.addItem(item)
             self._icon_queue.append(item)
@@ -1806,23 +1879,6 @@ class SettingsDialog(QDialog):
         if self._icon_queue:
             self._icon_timer.start()
 
-    def _ordered_entries(self):
-        """宠物列表顺序：置顶的宠物按置顶顺序排最前，其余保持扫描顺序。"""
-        entries = self._library.all_entries()
-        pinned = self._settings.pinned_pets
-        if not pinned:
-            return entries
-        order = {pet_id: index for index, pet_id in enumerate(pinned)}
-        return sorted(entries, key=lambda entry: order.get(entry.id, len(order)))
-
-    def _entry_label(self, entry, current_id: str = "") -> str:
-        label = entry.name
-        if entry.id in self._settings.pinned_pets:
-            label = tr("{label}（置顶）", label=label)
-        if entry.id == current_id:
-            label = tr("{label}（当前）", label=label)
-        return label
-
     def _load_next_icon(self) -> None:
         """逐个补齐缩略图，避免一次性解码几百张精灵图卡住界面。"""
         if not self._icon_queue:
@@ -1841,6 +1897,33 @@ class SettingsDialog(QDialog):
         item = self.list_widget.currentItem()
         return item.data(PET_ROLE) if item else ""
 
+    def _ordered_entries(self):
+        """宠物列表顺序：置顶的宠物按置顶顺序排最前，其余保持扫描顺序。"""
+        entries = self._library.all_entries()
+        pinned = self._settings.pinned_pets
+        if not pinned:
+            return entries
+        order = {pet_id: index for index, pet_id in enumerate(pinned)}
+        return sorted(entries, key=lambda entry: order.get(entry.id, len(order)))
+
+    def _entry_label(self, entry, current_id: str = "") -> str:
+        if entry.id == current_id:
+            return tr("{label}（当前）", label=entry.name)
+        return entry.name
+
+    def _on_pin_clicked(self, pet_id: str) -> None:
+        """点列表行最右侧的图钉：置顶 / 取消置顶，立即重排并写盘。"""
+        if not pet_id:
+            return
+        pinned = [pid for pid in self._settings.pinned_pets if pid != pet_id]
+        if pet_id not in self._settings.pinned_pets:
+            pinned.append(pet_id)
+        self._settings.pinned_pets = pinned
+        keep_id = self._selected_id() or pet_id
+        self._reload_pets(select_id=keep_id)
+        if not self._initializing:
+            self._emit_settings()
+
     def _fill_meta_editor(self, entry) -> None:
         """把选中宠物的名称 / 介绍填进编辑框；内置宠物没有 pet.json，设为只读。"""
         editable = not entry.meta.builtin and entry.meta.folder is not None
@@ -1853,9 +1936,6 @@ class SettingsDialog(QDialog):
         self.desc_edit.blockSignals(False)
         self.name_edit.setEnabled(editable)
         self.desc_edit.setEnabled(editable)
-        self.pin_check.blockSignals(True)
-        self.pin_check.setChecked(entry.id in self._settings.pinned_pets)
-        self.pin_check.blockSignals(False)
         if entry.meta.builtin:
             self.meta_hint.setText(tr("内置宠物没有 pet.json，无法修改名称与介绍"))
         else:
@@ -1877,7 +1957,7 @@ class SettingsDialog(QDialog):
         self.top_check.blockSignals(False)
 
     def _refresh_entry_label(self, entry) -> None:
-        """保存名称后同步列表里那一行的文字（保持「置顶 / 当前」后缀）。"""
+        """保存名称后同步列表里那一行的文字（保持「（当前）」后缀）。"""
         for row in range(self.list_widget.count()):
             item = self.list_widget.item(row)
             if item.data(PET_ROLE) != entry.id:
@@ -1885,7 +1965,7 @@ class SettingsDialog(QDialog):
             item.setText(self._entry_label(entry, self._settings.pet_id))
 
     def _refresh_list_labels(self) -> None:
-        """刷新所有列表行的名字与「置顶 / 当前」后缀。"""
+        """按当前宠物 id 刷新所有列表行的名字与「（当前）」后缀。"""
         for row in range(self.list_widget.count()):
             item = self.list_widget.item(row)
             entry = self._library.get(item.data(PET_ROLE))
@@ -2184,21 +2264,6 @@ class SettingsDialog(QDialog):
         self.bubble_seconds.valueChanged.connect(lambda _value: self._emit_settings())
         self.name_edit.textChanged.connect(lambda _text: self._meta_timer.start())
         self.desc_edit.textChanged.connect(self._meta_timer.start)
-        self.pin_check.toggled.connect(self._on_pin_toggled)
-
-    def _on_pin_toggled(self, checked: bool) -> None:
-        """把当前选中的宠物加入 / 移出置顶列表，重排列表并立刻写盘。"""
-        if self._initializing:
-            return
-        pet_id = self._selected_id()
-        if not pet_id:
-            return
-        pinned = [pid for pid in self._settings.pinned_pets if pid != pet_id]
-        if checked:
-            pinned.append(pet_id)
-        self._settings.pinned_pets = pinned
-        self._reload_pets(select_id=pet_id)
-        self._emit_settings()
 
     def _emit_settings(self) -> None:
         if self._initializing:

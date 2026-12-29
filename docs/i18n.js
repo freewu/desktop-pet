@@ -84,7 +84,7 @@ window.SITE_I18N = (function () {
       'f.tray.title': '🧺 托盤與設定頁',
       'f.tray.body':
         '托盤單擊顯示 / 隱藏，右鍵切換寵物、開關置頂、開啟目前寵物所在目錄、開啟設定、重設位置、結束。設定頁六個頁籤：\n' +
-        '寵物、排行榜、市集、基本、互動、資訊，所有改動即時生效並寫入設定，底部不再有「確定 / 取消」按鈕；改完名稱 / 介紹會自動寫回 pet.json，「寵物」頁也能直接開啟所選寵物目錄；寵物清單單擊預覽、雙擊切換桌面寵物，還能把選中的寵物置頂到清單最前面（視窗置頂在「基本」頁）。',
+        '寵物、排行榜、市集、基本、互動、資訊，所有改動即時生效並寫入設定，底部不再有「確定 / 取消」按鈕；改完名稱 / 介紹會自動寫回 pet.json，「寵物」頁也能直接開啟所選寵物目錄；寵物清單單擊預覽、雙擊切換桌面寵物，每行最右側的圖釘圖示可以把寵物置頂到清單最前面（視窗置頂在「基本」頁）。',
       'f.market.title': '🛒 八個站點一鍵匯入',
       'f.market.body':
         '市集頁列出 Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、Coding Pets、PetDex 八家站點（帶真實 favicon），\n' +
@@ -114,8 +114,8 @@ window.SITE_I18N = (function () {
       // 截圖
       'shots.title': '截圖',
       'shots.sub':
-        '設定頁六個頁籤，所有改動即時生效並儲存——拖動大小、換色、改語言馬上套用，名稱 / 介紹也在「寵物」頁直接改；寵物清單單擊預覽、雙擊切換桌面寵物，還能置頂到清單最前面，不再有「確定 / 取消」按鈕。',
-      'shot.pets': '<strong>寵物</strong>：清單（置頂、單擊預覽 / 雙擊切換）、可編輯的名稱 / 介紹、預覽與彩色狀態標籤、匯入 / 匯出 / 開啟所在目錄',
+        '設定頁六個頁籤，所有改動即時生效並儲存——拖動大小、換色、改語言馬上套用，名稱 / 介紹也在「寵物」頁直接改；寵物清單單擊預覽、雙擊切換桌面寵物，每行最右側的圖釘可置頂到清單最前面，不再有「確定 / 取消」按鈕。',
+      'shot.pets': '<strong>寵物</strong>：清單（每行最右側圖釘置頂、單擊預覽 / 雙擊切換）、可編輯的名稱 / 介紹、預覽與彩色狀態標籤、匯入 / 匯出 / 開啟所在目錄',
       'shot.leaderboard': '<strong>排行榜</strong>：每隻寵物的累計展示時長，由高到低排列',
       'shot.market': '<strong>市集</strong>：八個寵物站點卡片，點一下開站點',
       'shot.basic': '<strong>基本</strong>：大小（±1 px 微調）、永遠顯示在最上層、漫遊 / 穿透、開機自啟、更新代理',
@@ -358,8 +358,8 @@ window.SITE_I18N = (function () {
         'six tabs — pets, leaderboard, market, general, interaction and about — and every change\n' +
         'applies and is saved immediately (no OK / Cancel buttons); editing a pet name / description\n' +
         'writes back to pet.json automatically, the Pets tab can open the selected pet’s folder, and the\n' +
-        'pet list previews on a single click, switches the desktop pet on a double-click and can pin\n' +
-        'favourites to the top (always-on-top lives in the General tab).',
+        'pet list previews on a single click, switches the desktop pet on a double-click and has a pin\n' +
+        'icon at the right of every row to keep favourites on top (always-on-top lives in the General tab).',
       'f.market.title': '🛒 One-click import from eight sites',
       'f.market.body':
         'The market tab lists Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app, Coding Pets and PetDex (with\n' +
@@ -393,8 +393,8 @@ window.SITE_I18N = (function () {
         'stack trace under <code>logs/</code>.',
       'shots.title': 'Screenshots',
       'shots.sub':
-        'Six settings tabs where every change applies and saves immediately — resize, recolour and switch language on the fly; names / descriptions are edited right in the Pets tab, single-click previews and double-click switches the pet list, and pins keep favourites on top — no OK / Cancel buttons.',
-      'shot.pets': '<strong>Pets</strong>: list (pin to top, click to preview / double-click to switch), editable name / description, preview with coloured state tags, import / export / open folder',
+        'Six settings tabs where every change applies and saves immediately — resize, recolour and switch language on the fly; names / descriptions are edited right in the Pets tab, single-click previews and double-click switches the pet list, and the pin icon at the right of each row keeps favourites on top — no OK / Cancel buttons.',
+      'shot.pets': '<strong>Pets</strong>: list (pin icon at the far right to pin to top, click to preview / double-click to switch), editable name / description, preview with coloured state tags, import / export / open folder',
       'shot.leaderboard': '<strong>Leaderboard</strong>: cumulative display time for every pet, ranked from most to least',
       'shot.market': '<strong>Market</strong>: cards for the eight pet sites, click to open',
       'shot.basic': '<strong>General</strong>: size (±1 px), always on top, wander / click-through, launch at login, update proxy',
@@ -637,7 +637,7 @@ window.SITE_I18N = (function () {
       'f.tray.body':
         'トレイをクリックで表示 / 非表示、右クリックでペット切り替え・最前面の切り替え・現在のペットのフォルダーを開く・設定・位置リセット・終了。\n' +
         '設定画面は 6 つのタブ（ペット・ランキング・マーケット・基本・連携・情報）で、すべての設定は変更するとすぐ反映・保存されます（OK / キャンセルボタンはありません）。\n' +
-        'ペット名 / 説明を編集すると自動で pet.json に書き戻され、「ペット」タブから選択中のペットのフォルダーを開けます。ペット一覧はクリックでプレビュー、ダブルクリックでデスクトップのペットを切り替え、お気に入りを先頭に固定できます（最前面表示は「基本」タブ）。',
+        'ペット名 / 説明を編集すると自動で pet.json に書き戻され、「ペット」タブから選択中のペットのフォルダーを開けます。ペット一覧はクリックでプレビュー、ダブルクリックでデスクトップのペットを切り替え、各行の右端にあるピンアイコンで先頭に固定できます（最前面表示は「基本」タブ）。',
       'f.market.title': '🛒 8 サイトからワンクリック取り込み',
       'f.market.body':
         'マーケットタブに Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、Coding Pets、PetDex の 8 サイト（本物の favicon つき）を\n' +
@@ -669,8 +669,8 @@ window.SITE_I18N = (function () {
         '設定が壊れれば既定値に戻し、図集が壊れれば現在のペットを維持し、ペットが 1 匹もなければ\n' +
         '内蔵の「小团子」を使います。握りつぶした例外はすべてスタック付きで <code>logs/</code> に残ります。',
       'shots.title': 'スクリーンショット',
-      'shots.sub': '設定画面の 6 つのタブ。変更はすべてすぐ反映・保存されます——サイズ変更・色変更・言語切り替えもその場で適用。名前 / 説明も「ペット」タブで直接編集でき、ペット一覧はクリックでプレビュー・ダブルクリックでデスクトップのペットを切り替え、先頭固定もできます（OK / キャンセルボタンはありません）。',
-      'shot.pets': '<strong>ペット</strong>：一覧（先頭固定、クリックでプレビュー / ダブルクリックで切り替え）、編集できる名前 / 説明、色付き状態タグ付きプレビュー、取り込み / 書き出し / 保存先を開く',
+      'shots.sub': '設定画面の 6 つのタブ。変更はすべてすぐ反映・保存されます——サイズ変更・色変更・言語切り替えもその場で適用。名前 / 説明も「ペット」タブで直接編集でき、ペット一覧はクリックでプレビュー・ダブルクリックでデスクトップのペットを切り替え、各行の右端のピンで先頭固定もできます（OK / キャンセルボタンはありません）。',
+      'shot.pets': '<strong>ペット</strong>：一覧（各行右端のピンで先頭固定、クリックでプレビュー / ダブルクリックで切り替え）、編集できる名前 / 説明、色付き状態タグ付きプレビュー、取り込み / 書き出し / 保存先を開く',
       'shot.leaderboard': '<strong>ランキング</strong>：ペットごとの累計表示時間を長い順に表示',
       'shot.market': '<strong>マーケット</strong>：8 つのペットサイトのカード、押すとサイトが開く',
       'shot.basic': '<strong>基本</strong>：サイズ（±1 px）、最前面表示、散歩 / マウス透過、ログイン時に自動起動、更新プロキシ',
@@ -916,8 +916,8 @@ window.SITE_I18N = (function () {
         'general, interacción e información — y todo cambio se aplica y guarda al instante (sin\n' +
         'botones Aceptar / Cancelar); al editar el nombre / la descripción se escriben en pet.json\n' +
         'automáticamente, la pestaña Mascotas también abre la carpeta de la mascota seleccionada, y la\n' +
-        'lista previsualiza con un clic, cambia la mascota del escritorio con doble clic y fija\n' +
-        'favoritas arriba (siempre encima está en la pestaña General).',
+        'lista previsualiza con un clic, cambia la mascota del escritorio con doble clic y tiene un\n' +
+        'alfiler a la derecha de cada fila para fijar favoritas arriba (siempre encima está en la pestaña General).',
       'f.market.title': '🛒 Importación en un clic desde ocho sitios',
       'f.market.body':
         'La pestaña de mercado lista Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app, Coding Pets y PetDex (con su\n' +
@@ -950,8 +950,8 @@ window.SITE_I18N = (function () {
         'la mascota actual y si no hay ninguna usa la integrada 「小团子」. Toda excepción silenciada se\n' +
         'registra con su traza en <code>logs/</code>.',
       'shots.title': 'Capturas',
-      'shots.sub': 'Seis pestañas de ajustes donde todo cambio se aplica y guarda al instante: tamaño, colores e idioma se aplican al momento; el nombre / la descripción se editan en la pestaña Mascotas, un clic previsualiza y el doble clic cambia la mascota de la lista, y se pueden fijar favoritas arriba, sin botones Aceptar / Cancelar.',
-      'shot.pets': '<strong>Mascotas</strong>: lista (fijar arriba, clic para previsualizar / doble clic para cambiar), nombre / descripción editables, previsualización con etiquetas de estado de colores, importar / exportar / abrir carpeta',
+      'shots.sub': 'Seis pestañas de ajustes donde todo cambio se aplica y guarda al instante: tamaño, colores e idioma se aplican al momento; el nombre / la descripción se editan en la pestaña Mascotas, un clic previsualiza y el doble clic cambia la mascota de la lista, y el alfiler a la derecha de cada fila mantiene las favoritas arriba, sin botones Aceptar / Cancelar.',
+      'shot.pets': '<strong>Mascotas</strong>: lista (alfiler al final de cada fila para fijar arriba, clic para previsualizar / doble clic para cambiar), nombre / descripción editables, previsualización con etiquetas de estado de colores, importar / exportar / abrir carpeta',
       'shot.leaderboard': '<strong>Clasificación</strong>: tiempo acumulado de visualización de cada mascota, de mayor a menor',
       'shot.market': '<strong>Mercado</strong>: tarjetas de los ocho sitios, un clic para abrirlos',
       'shot.basic': '<strong>General</strong>: tamaño (±1 px), siempre encima, pasear / paso del ratón, inicio automático, proxy de actualizaciones',

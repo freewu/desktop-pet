@@ -162,21 +162,25 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   保留字段 / 双键名 / 兜底清单 / 坏清单）、`tests/test_library.py`（`update_pet_meta` 写回
   并更新条目）与 `tests/test_ui.py`（实时写回 + 悬停提示刷新 / 空名拒绝 / 关闭时落盘 /
   内置宠物只读）。
-- **设置页宠物列表：列表内置顶排序 + 单击预览 / 双击切换桌面宠物**（`pet/settingsdialog.py`）：
+- **设置页宠物列表：每行右侧图钉置顶 + 单击预览 / 双击切换桌面宠物**（`pet/settingsdialog.py`）：
   - 配置 `AppSettings.pinned_pets: list[str]`（有序，顺序即列表顺序）；`load()` 清洗非字符串项
     （记 warning 跳过）、strip、去空、保序去重，非 list 回退 `[]`。
-  - `_ordered_entries()` 按 `pinned_pets` 的索引排序（未置顶条目键为 `len(order)`，保持扫描顺序），
-    `_reload_pets()` 用 `_entry_label(entry, self._settings.pet_id)` 生成标签，后缀顺序为先
-    `（置顶）` 再 `（当前）`（`_refresh_entry_label()` / `_refresh_list_labels()` 复用）。
-  - 宠物页列表操作区是 `pin_check`（「在宠物列表里置顶」）：`_on_pin_toggled()` 更新
-    `_settings.pinned_pets` → `_reload_pets(select_id=pet_id)` → `_emit_settings()` 即时写盘；
-    `_fill_meta_editor()` 用 `blockSignals` 回填勾选状态。
+  - 列表每行最右侧画置顶图钉：`_PetListWidget`（`QListWidget` 子类）在 `PIN_HIT_WIDTH` 区域捕获
+    左键点击、发 `pinClicked(pet_id)`（不改变当前选中项 / 预览 / 桌面宠物）；`_PetItemDelegate`
+    在 `_pin_icon_rect()` 处画图钉（已置顶橙色 `menu_icon("pin")` / 未置顶灰色），状态存在
+    `item.setData(PIN_ROLE, bool)`；`QListWidget::item` 右侧留 36px padding 避免图钉压住名字。
+  - `_ordered_entries()` 按 `pinned_pets` 索引排序（未置顶键为 `len(order)`，保持扫描顺序），
+    `_entry_label()` 只在当前宠物名字后加「（当前）」（置顶用图标表达，不再加文字后缀），
+    `_refresh_entry_label()` / `_refresh_list_labels()` 复用。
+  - 点图钉走 `_on_pin_clicked(pet_id)`：更新 `_settings.pinned_pets`（移除 / 追加）→
+    `_reload_pets(select_id=原选中)` 重排并刷新图钉 → `_emit_settings()` 即时写盘；
+    **没有 `pin_check` 复选框**（「宠物」页列表操作区只剩刷新 / 导入 / 导出 / 打开所在目录）。
   - **单击列表项只预览**（`currentItemChanged → _on_item_changed()`：刷新预览 / 状态标签 / 名称介绍
     编辑器，不再改 `_settings.pet_id`、不再发 `petChanged`；仅在初始化且 `pet_id` 为空时把它当作
     默认值）；**双击列表项**（`itemDoubleClicked → _on_item_double_clicked()`）才改
     `_settings.pet_id`、刷新「（当前）」标签、发 `petChanged` 并 `_emit_settings()` 切换桌面宠物。
-    列表 tooltip 提示「单击预览，双击切换桌面上的宠物」。导入宠物仍由 `_report_import()` →
-    `_mark_current()` 立刻设为当前并切换。
+    列表 tooltip 提示「单击预览，双击切换桌面上的宠物；点右侧图钉置顶」。导入宠物仍由
+    `_report_import()` → `_mark_current()` 立刻设为当前并切换。
 - **宠物上的悬停提示（tooltip）= 宠物名称**（`PetWindow.set_package()` / `retranslate()` 里 `setToolTip(package.meta.name)`）：
   只显示名字，不再拼 `description` 与「拖动可以移动，单击会招手」提示语；
   切语言时同样只重设名字（宠物名是用户数据，不翻译）。
@@ -551,18 +555,19 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     不再有取消回滚。
   - `_build_ui()` + `_reload_pets()` 期间 `self._initializing = True`，`_emit_settings()` 短路；
     初始化完成后才 `_connect_live_settings()` 接线，避免程序内回填控件触发写盘。
-  - 接线控件：`pin_check` / `top_check` / `wander_check` / `through_check` / `update_check` /
+  - 接线控件：`top_check` / `wander_check` / `through_check` / `update_check` /
     `bridge_check` / `message_queue_check`、`language_combo`、`bridge_port` / `bridge_token` /
     `bubble_seconds`、气泡颜色 / 不透明度（`_preview_style()`）、大小滑块与 `−` / `+`
     （`_on_size_changed()`）、代理输入（合法时）都调 `_emit_settings()`；开机自启
     `autostart_check.toggled → _on_autostart_toggled()` 先 `set_autostart(checked)` 再发信号。
+    列表每行右侧图钉的 `pinClicked` → `_on_pin_clicked()` 不在复选框列表里，单独即时写盘。
     `preview` 状态标签、气泡预览（`bubblePreview`）、动作试演（`actionPreviewed`）仍只做预览
     不写配置。
   - 列表选中项变化（`_on_item_changed`）：先 flush 上一只宠物的名称编辑，再切预览 / 状态标签 /
     名称介绍编辑器，**不切换桌面宠物**（初始化时若 `pet_id` 为空才填默认值）；切换桌面宠物要
     **双击**列表项（`_on_item_double_clicked`）：改 `_settings.pet_id`、`_refresh_list_labels()`
     重画「（当前）」后缀、`petChanged.emit(entry.id)` + `_emit_settings()`。
-    `pin_check` 的 `_on_pin_toggled()` 只改 `pinned_pets`、重排列表并 `_emit_settings()`。
+    `_on_pin_clicked()` 只改 `pinned_pets`、重排列表（保留选中项）并 `_emit_settings()`。
   - 名称 / 介绍防抖 400ms（`_meta_timer`），`done()` 与换宠前都会 `_flush_meta_edit()`，
     保证关闭设置页时未落盘的输入也写回。
   - 接口起停后 `PetApplication._sync_bridge_status_to_dialog()` 把状态推给
@@ -853,6 +858,18 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
+### 未发版（宠物列表置顶改为每行右侧图钉）
+
+- 去掉设置页「宠物」页的「在宠物列表里置顶」复选框（`pin_check` 及专属信号/回填全部删除），
+  改为在**每个宠物行最右侧画置顶图钉**：`_PetListWidget` 捕获右侧 `PIN_HIT_WIDTH` 区域点击并发
+  `pinClicked(pet_id)`，`_PetItemDelegate` 按 `PIN_ROLE` 画图钉（已置顶橙色、未置顶灰色）；点一下
+  置顶 / 再点取消，立即重排并写盘（`pinned_pets` 配置与清洗保留，标签不再加「（置顶）」文字，
+  仅保留当前宠物的「（当前）」后缀；点图钉不改选中项 / 预览 / 桌面宠物）。
+- 列表 tooltip 更新为「单击预览，双击切换桌面上的宠物；点右侧图钉置顶」，四语言同步（删掉
+  复选框与「（置顶）」标签 3 条旧译文，现 266/266 全部通过）；三份 README、官网五语言与
+  设置页截图同步；`tests/test_ui.py` 的置顶用例改为点图钉验证排序 / 持久化 / 不改当前宠物，
+  全量 516 项。
+
 ### 未发版（官网配色改为太阳 / 月亮图标双态切换）
 
 - 官网去掉「跟随系统」配色选项，改为只有浅色 / 深色两态：顶栏按钮只显示图标（浅色 = 太阳、
@@ -863,21 +880,22 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ### 未发版（宠物列表置顶 + 单击预览 / 双击切换桌面宠物）
 
-- 设置页「宠物」页新增「在宠物列表里置顶」复选框（`pin_check`）：置顶的宠物按置顶顺序排在
+- 设置页「宠物」页新增「在宠物列表里置顶」复选框（`pin_check`，随后改成每行右侧图钉、去掉复选框）：置顶的宠物按置顶顺序排在
   列表最前面，未置顶的保持扫描顺序；配置新增 `pinned_pets: list[str]`（加载时清洗、保序去重），
   勾选后即时写盘；列表标签先加「（置顶）」再加「（当前）」。
 - 宠物列表**单击只预览**（刷新右侧预览、状态标签、名称 / 介绍编辑器），**双击才切换桌面上的
   宠物**（发 `petChanged` 并写配置）；列表 tooltip 提示双击切换；导入宠物仍立刻成为当前。
 - 上一版把窗口置顶 `top_check` 移到「宠物」页的做法改回：`top_check` 回到「基本 → 行为」组，
-  「宠物」页列表操作区放的是列表置顶 `pin_check`，两类「置顶」互不混淆。
+  「宠物」页列表每行右侧是列表置顶图钉（后来取代 `pin_check`），两类「置顶」互不混淆。
 - 四语言各补 4 条译文（269/269 全部通过）；三份 README、官网五语言与截图同步；测试新增
-  `pinned_pets` 读写清洗 / 列表置顶与持久化 / 单击预览双击切换 3 项，全量 515 项。
+  `pinned_pets` 读写清洗 / 列表图钉置顶与持久化 / 单击预览双击切换 3 项，全量 515 项。
+  （随后置顶入口改成每行最右侧的图钉图标、去掉复选框，见上一条。）
 
 ### 未发版（设置页所有改动即时生效，移除确定 / 取消按钮）
 
 - 设置页底部不再有「确定 / 取消」按钮：所有设置改动即时生效并写入配置——
   `SettingsDialog` 新增 `settingsChanged = Signal(object)`（完整 `AppSettings` 快照），
-  开关（宠物页的列表置顶 `pin_check`、基本页的窗口置顶 `top_check` / 漫游 / 穿透 /
+  开关（基本页的窗口置顶 `top_check` / 漫游 / 穿透 /
   自动检查更新、交互页的本地接口 /
   消息队列）、界面语言、
   接口端口与 token、气泡时长 / 底色 / 不透明度、大小滑块与 `−` / `+`、更新代理（合法时）
@@ -889,9 +907,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   不再弹窗阻塞；内置宠物仍只读。
 - 接口起停 / 端口变化后控制器把最新状态推回设置页（`sync_bridge_status`）；
   从托盘切语言时设置页下拉 `blockSignals` 同步。（随后列表切换宠物改为双击才生效，见上一条。）
-- （本条目最初把窗口置顶 `top_check` 移到「宠物」页，随后已改回「基本 → 行为」并把宠物列表
-  的置顶排序做成独立的 `pin_check`，见上一条。）
-- 四语言译文删掉失效的「确定」等旧提示、新增即时生效文案与置顶 tooltip（当前 269/269）；
+- （本条目最初把窗口置顶 `top_check` 移到「宠物」页，随后已改回「基本 → 行为」；宠物列表
+  的置顶排序后来改成每行最右侧的图钉图标，见上一条。）
+- 四语言译文删掉失效的「确定」等旧提示、新增即时生效文案与置顶 tooltip（当前 266/266）；
   三份 README、官网五语言（`f.tray.body` / `shots.sub` / `shot.basic` / `faq.a2`）同步说明；
   测试徽章当前 515；新增 1 项设置开关即时生效用例，原有取消回滚 / 确定保存用例改成
   即时生效断言；重跑 `just shots` 更新 `settings-*.png`。

@@ -86,11 +86,9 @@ def test_settings_checkboxes_default_checked(controller):
     dialog = SettingsDialog(controller.library, controller.settings)
     boxes = dialog.findChildren(QCheckBox)
     assert len(boxes) >= 8
-    assert all(box.isChecked() for box in boxes if box is not dialog.pin_check), [
-        b.text() for b in boxes if b is not dialog.pin_check and not b.isChecked()
+    assert all(box.isChecked() for box in boxes), [
+        b.text() for b in boxes if not b.isChecked()
     ]
-    # 置顶是每只宠物各自的状态：默认没有宠物被置顶
-    assert not dialog.pin_check.isChecked()
     dialog.close()
 
 
@@ -270,13 +268,12 @@ def test_settings_split_into_tabs(controller):
         "交互",
         "信息",
     ]
-    # 宠物：列表 + 预览 + 导入导出 + 列表操作（打开目录 / 置顶）
+    # 宠物：列表 + 预览 + 导入导出 + 列表操作（打开目录）
     for widget in (
         dialog.list_widget,
         dialog.import_button,
         dialog.export_button,
         dialog.open_folder_button,
-        dialog.pin_check,
         dialog.preview,
         dialog.name_edit,
         dialog.desc_edit,
@@ -293,8 +290,7 @@ def test_settings_split_into_tabs(controller):
         dialog.autostart_check,
     ):
         assert dialog.basic_page.isAncestorOf(widget), widget
-    # 列表内置顶属于宠物页，不在「基本」页；窗口置顶不在「宠物」页
-    assert not dialog.basic_page.isAncestorOf(dialog.pin_check)
+    # 窗口置顶属于「基本」页，不在「宠物」页
     assert not dialog.pets_page.isAncestorOf(dialog.top_check)
     # 信息页只有说明与按钮
     buttons = [b.text() for b in dialog.info_page.findChildren(QPushButton)]
@@ -2242,64 +2238,6 @@ def test_settings_open_pet_folder_button(controller, tmp_path, monkeypatch):
     assert dialog.open_folder_button in dialog.pets_page.findChildren(type(dialog.open_folder_button))
 
 
-def test_settings_pet_list_pin_moves_to_top_and_persists(controller, tmp_path):
-    """宠物列表里的「置顶」把选中的宠物排到最前面，并立即写进配置。"""
-    alpha = controller.library.import_folder(
-        _make_pet_dir(tmp_path / "alpha", "alpha", color="#ff8800"), pets_dir()
-    )
-    zeta = controller.library.import_folder(
-        _make_pet_dir(tmp_path / "zeta", "zeta", color="#00aa55"), pets_dir()
-    )
-    controller.open_settings()
-    dialog = controller._dialog
-
-    def ids():
-        return [
-            dialog.list_widget.item(row).data(PET_ROLE)
-            for row in range(dialog.list_widget.count())
-        ]
-
-    def select(pet_id):
-        for row in range(dialog.list_widget.count()):
-            item = dialog.list_widget.item(row)
-            if item.data(PET_ROLE) == pet_id:
-                dialog.list_widget.setCurrentItem(item)
-                return
-        raise AssertionError(pet_id)
-
-    assert ids()[:3] == [controller.library.builtin.id, alpha.id, zeta.id]
-    select(zeta.id)
-    assert not dialog.pin_check.isChecked()
-    dialog.pin_check.setChecked(True)
-    assert ids()[0] == zeta.id
-    assert dialog.list_widget.item(0).text() == "zeta（置顶）"
-    assert dialog.pin_check.isChecked()
-    assert AppSettings.load().pinned_pets == [zeta.id]
-
-    # 再置顶一只：按置顶顺序排在最前面，其它宠物顺延
-    select(alpha.id)
-    dialog.pin_check.setChecked(True)
-    assert ids()[:2] == [zeta.id, alpha.id]
-    assert AppSettings.load().pinned_pets == [zeta.id, alpha.id]
-
-    # 取消置顶后回到普通顺序
-    select(zeta.id)
-    dialog.pin_check.setChecked(False)
-    assert ids()[0] == alpha.id
-    assert AppSettings.load().pinned_pets == [alpha.id]
-
-    # 关闭再打开，置顶状态和排序都在
-    dialog.close()
-    controller.open_settings()
-    dialog = controller._dialog
-    assert ids()[0] == alpha.id
-    select(alpha.id)
-    assert dialog.pin_check.isChecked()
-    dialog.pin_check.setChecked(False)
-    assert ids()[0] == controller.library.builtin.id
-    assert AppSettings.load().pinned_pets == []
-
-
 def test_settings_list_click_previews_and_double_click_switches_pet(
     controller, tmp_path
 ):
@@ -2333,6 +2271,84 @@ def test_settings_list_click_previews_and_double_click_switches_pet(
     assert AppSettings.load().pet_id == entry.id
     assert dialog._settings.pet_id == entry.id
     assert item.text() == "other-pet（当前）"
+
+
+def test_settings_pet_list_pin_icon_moves_to_top_and_persists(controller, tmp_path):
+    """列表每行最右侧的图钉点一下置顶 / 取消置顶，立即写盘并支持重开恢复。"""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from pet.config import AppSettings
+    from pet.settingsdialog import PIN_ROLE, PET_ROLE
+
+    alpha = controller.library.import_folder(
+        _make_pet_dir(tmp_path / "alpha", "alpha", color="#ff8800"), pets_dir()
+    )
+    zeta = controller.library.import_folder(
+        _make_pet_dir(tmp_path / "zeta", "zeta", color="#00aa55"), pets_dir()
+    )
+    controller.open_settings()
+    dialog = controller._dialog
+    assert not hasattr(dialog, "pin_check")
+
+    def ids():
+        return [
+            dialog.list_widget.item(row).data(PET_ROLE)
+            for row in range(dialog.list_widget.count())
+        ]
+
+    def item_for(pet_id):
+        for row in range(dialog.list_widget.count()):
+            item = dialog.list_widget.item(row)
+            if item.data(PET_ROLE) == pet_id:
+                return item
+        raise AssertionError(pet_id)
+
+    def click_pin(pet_id):
+        item = item_for(pet_id)
+        rect = dialog.list_widget.visualItemRect(item)
+        pos = QPoint(rect.right() - 4, rect.center().y())
+        QTest.mouseClick(
+            dialog.list_widget.viewport(),
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            pos,
+        )
+
+    assert ids()[:3] == [controller.library.builtin.id, alpha.id, zeta.id]
+    assert item_for(zeta.id).data(PIN_ROLE) is False
+    assert item_for(zeta.id).text() == "zeta"
+
+    # 点未选中那行的图钉：只置顶，不改选中项 / 桌面宠物，标签也不加文字后缀
+    before_current = controller.current_pet_id
+    click_pin(zeta.id)
+    assert ids()[0] == zeta.id
+    assert item_for(zeta.id).data(PIN_ROLE) is True
+    assert item_for(zeta.id).text() == "zeta"
+    assert controller.current_pet_id == before_current
+    assert AppSettings.load().pinned_pets == [zeta.id]
+
+    # 再置顶一只：按置顶顺序排在最前面，其它宠物顺延
+    click_pin(alpha.id)
+    assert ids()[:2] == [zeta.id, alpha.id]
+    assert item_for(alpha.id).data(PIN_ROLE) is True
+    assert AppSettings.load().pinned_pets == [zeta.id, alpha.id]
+
+    # 再点一次取消置顶，回到普通顺序
+    click_pin(zeta.id)
+    assert ids()[0] == alpha.id
+    assert item_for(zeta.id).data(PIN_ROLE) is False
+    assert AppSettings.load().pinned_pets == [alpha.id]
+
+    # 关闭再打开，置顶状态和排序都在
+    dialog.close()
+    controller.open_settings()
+    dialog = controller._dialog
+    assert ids()[0] == alpha.id
+    assert item_for(alpha.id).data(PIN_ROLE) is True
+    click_pin(alpha.id)
+    assert ids()[0] == controller.library.builtin.id
+    assert item_for(alpha.id).data(PIN_ROLE) is False
+    assert AppSettings.load().pinned_pets == []
 
 
 def test_pet_menu_toggles_always_on_top_and_opens_folder(
