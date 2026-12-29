@@ -17,7 +17,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-511%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-512%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -71,7 +71,7 @@
   每项都有彩色图标，切换列表里的每只宠物用自己的 idle 首帧当预览（当前那只带对勾）；
   悬停提示与菜单最底部都显示当前版本号。
 - **更新检测**：启动时在后台子线程向 GitHub Releases 查询新版本（设置页「基本 → 启动时自动检查更新」可关），发现新版本时托盘弹一条通知；点通知或 **信息 → 检查更新…** 会下载当前平台的安装包、替换程序并重启（源码运行时只提供下载页）。手动检查会立刻弹出「正在检查更新…」窗口并在结果回来时原地更新，界面从不等网络。可在**设置页 → 基本 → 更新代理**里配置访问 GitHub Release 的 HTTP / HTTPS / SOCKS 代理（支持 http / https / socks4 / socks5）。GitHub API 未登录限流时会自动改用 `releases.atom` 订阅查询。
-- **六 tab 设置页**：「宠物」（列表 + 实时预览 + 可直接编辑名称 / 介绍并写回 `pet.json` + 彩色状态标签 + 导入 / 导出 + 打开所选宠物目录）、
+- **六 tab 设置页**：所有改动即时生效并写入配置，底部不再有「确定 / 取消」按钮；「宠物」（列表 + 实时预览 + 可直接编辑名称 / 介绍并写回 `pet.json` + 彩色状态标签 + 导入 / 导出 + 打开所选宠物目录）、
   「排行榜」（每只宠物的累计展示时长，实时刷新，按从高到低排列）、
   「市场」（八个宠物站点卡片）、「基本」（大小、行为、开机自启、更新代理、界面语言）、
   「交互」（本地接口、消息队列、对话气泡、动作执行）、「信息」（版本、项目地址、日志路径）。
@@ -168,9 +168,9 @@ Windows 上也可以直接双击 `run.bat` 或执行 `run.ps1`（走 `pythonw`�
 | 右键 / 托盘 → 置顶 | 立刻切换是否始终显示在最前面并写配置 |
 | 右键 / 托盘 / 设置页 → 宠物 → 打开所在目录 | 用文件管理器打开当前宠物所在目录（内置宠物置灰） |
 | 托盘单击 | 显示或隐藏宠物 |
-| 设置页 → 宠物 → 名称 / 介绍 | 编辑后点「确定」写回宠物目录里的 `pet.json`（内置宠物只读） |
+| 设置页 → 宠物 → 名称 / 介绍 | 编辑时自动写回宠物目录里的 `pet.json`（输入停顿后保存，内置宠物只读） |
 | 设置页 → 宠物 → 彩色标签 | 预览任意动画状态，不影响桌面上的宠物 |
-| 设置页 → 基本 → 大小滑块 | 桌面宠物实时缩放，点「确定」才保存，取消会回滚 |
+| 设置页 → 基本 → 大小滑块 | 桌面宠物实时缩放并立刻保存 |
 | 设置页 → 基本 → `−` / `+` | 每次微调 1 px，按住连续调 |
 | 设置页 → 交互 → 预览气泡 | 立刻在宠物头顶显示一条示例气泡（不改配置、不占端口） |
 | 设置页 → 交互 → 消息队列 | 开启后接口消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示 |
@@ -399,7 +399,7 @@ HEAD 的提交标题逐条列出来，再加上各平台的下载安装说明，
 - **开机自启没生效**：仅 Windows 实现（写 `HKCU\...\Run`），其他平台返回 `False`、复选框置灰；源码运行时自启用 GUI 子系统的 `pythonw` 加生成的 `autostart.py` 启动脚本（打包版直接用 GUI 可执行文件），登录时不会弹出终端窗口；旧版注册表启动项会在启动后自动迁移。
 - **Linux 上不显示**：需要图形环境（`DISPLAY` / `WAYLAND_DISPLAY`），`just doctor` 会提示缺什么。
 - **开了鼠标穿透点不到宠物**：从托盘菜单或设置页取消勾选。
-- **接口端口被占用**：在设置页换一个端口（点「确定」后自动重启接口）；错误也会写日志，
+- **接口端口被占用**：在设置页换一个端口（改完立刻重启接口）；错误也会写日志，
   其余功能照常。
 
 ## 许可

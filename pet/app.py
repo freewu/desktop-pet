@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices
-from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 
 from . import __version__, updater
 from .bridge import BridgeError, BridgeServer
@@ -146,8 +146,6 @@ class PetApplication(QObject):
         self._display_timer.timeout.connect(self._flush_display_time)
 
         self._dialog: SettingsDialog | None = None
-        # 设置页拖动大小滑块时的「原高度」，取消 / 关闭时回滚用
-        self._preview_base_height: int | None = None
         self._current_entry: PetEntry | None = None
         self._started = False
         self._hidden_by_user = False
@@ -416,6 +414,7 @@ class PetApplication(QObject):
         self._stop_bridge()
         if port <= 0:
             self._bridge_status = ""
+            self._sync_bridge_status_to_dialog()
             return
         bridge = BridgeServer(token=token, port=port, parent=self)
         bridge.messageReceived.connect(self._on_bridge_message)
@@ -426,20 +425,23 @@ class PetApplication(QObject):
             self._bridge_status = tr("启动失败：{error}", error=exc)
             logger.warning("本地接口没起来：%s", exc, exc_info=exc)
             bridge.deleteLater()
+            self._sync_bridge_status_to_dialog()
             return
         self._bridge = bridge
         self._bridge_status = tr("运行中：127.0.0.1:{port}", port=bridge.port)
         logger.info("本地接口监听 127.0.0.1:%s", bridge.port)
+        self._sync_bridge_status_to_dialog()
+
+    def _sync_bridge_status_to_dialog(self) -> None:
+        """接口状态变化时同步给打开着的设置页。"""
+        if self._dialog is not None and self._dialog.isVisible():
+            self._dialog.sync_bridge_status(self._bridge_status)
 
     def _stop_bridge(self) -> None:
         bridge, self._bridge = self._bridge, None
         if bridge is not None:
             bridge.stop()
             bridge.deleteLater()
-
-    def _on_bubble_style_preview(self, background: str, opacity: int) -> None:
-        """设置页调气泡颜色 / 透明度：立刻生效（不写配置）。"""
-        self.bubble.set_style(background, opacity)
 
     def _apply_bubble_style(self) -> None:
         """把配置里的底色 / 不透明度同步给气泡。"""
@@ -586,16 +588,13 @@ class PetApplication(QObject):
             bridge_status=self._bridge_status,
             usage_provider=self._display_usage_snapshot,
         )
-        dialog.accepted.connect(lambda: self.apply_settings(dialog.result_settings()))
+        dialog.settingsChanged.connect(self.apply_settings)
         dialog.bubblePreview.connect(self._on_bubble_preview)
-        dialog.bubbleStylePreview.connect(self._on_bubble_style_preview)
         dialog.actionPreviewed.connect(self._on_action_previewed)
         dialog.petChanged.connect(self._on_pet_changed)
         dialog.petMetaChanged.connect(self._on_pet_meta_changed)
-        dialog.heightPreviewed.connect(self._on_height_previewed)
         dialog.checkUpdateRequested.connect(lambda: self.check_for_updates(manual=True))
         dialog.finished.connect(self._on_dialog_finished)
-        self._preview_base_height = self.window.pet_height()
         self._dialog = dialog
         dialog.show()
         dialog.raise_()
@@ -625,24 +624,8 @@ class PetApplication(QObject):
             self.tray.set_tooltip(f"{tr('桌面宠物')} · {entry.name}")
         self.tray.sync_pets(self.current_pet_id)
 
-    def _on_height_previewed(self, height: int) -> None:
-        """设置页拖动滑块时实时缩放桌宠（仅预览，不写配置）。"""
-        if self._preview_base_height is None:
-            return
-        self.window.set_pet_height(height)
-        self.window.ensure_on_screen()
-
-    def _on_dialog_finished(self, result: int) -> None:
-        if (
-            result != int(QDialog.DialogCode.Accepted.value)
-            and self._preview_base_height is not None
-        ):
-            # 取消 / 直接关闭：把预览期间的尺寸退回去
-            self.window.set_pet_height(self._preview_base_height)
-            self.window.ensure_on_screen()
-        self._preview_base_height = None
-        # 气泡颜色 / 透明度也是预览；取消或直接关闭时按配置回滚
-        self._apply_bubble_style()
+    def _on_dialog_finished(self, _result: int) -> None:
+        """设置页关闭：所有改动都是即时生效的，这里只负责收尾。"""
         if self._dialog is not None:
             self._dialog.deleteLater()
             self._dialog = None
@@ -667,7 +650,8 @@ class PetApplication(QObject):
         self.window.set_click_through(new_settings.click_through)
         self._apply_bubble_style()
         self.window.ensure_on_screen()
-        self.window.show()
+        if not self._hidden_by_user:
+            self.window.show()
 
         self._sync_bridge()
         if changed_language:
@@ -702,7 +686,7 @@ class PetApplication(QObject):
         self.settings.language = code
         self._save_settings()
         self._apply_language()
-        # 设置页正开着就把它的下拉拨过去，否则点「确定」会把语言又改回来
+        # 设置页正开着就把它的下拉拨过去（不触发回写，保持两处一致）
         if self._dialog is not None and self._dialog.isVisible():
             self._dialog.sync_language(code)
 

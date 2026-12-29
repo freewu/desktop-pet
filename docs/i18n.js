@@ -86,7 +86,7 @@ window.SITE_I18N = (function () {
       'f.tray.title': '🧺 托盤與設定頁',
       'f.tray.body':
         '托盤單擊顯示 / 隱藏，右鍵切換寵物、開關置頂、開啟目前寵物所在目錄、開啟設定、重設位置、結束。設定頁六個頁籤：\n' +
-        '寵物、排行榜、市集、基本、互動、資訊，改大小是即時的；寵物名稱 / 介紹改完點「確定」會寫回 pet.json，「寵物」頁也能直接開啟所選寵物目錄。',
+        '寵物、排行榜、市集、基本、互動、資訊，所有改動即時生效並寫入設定，底部不再有「確定 / 取消」按鈕；改完名稱 / 介紹會自動寫回 pet.json，「寵物」頁也能直接開啟所選寵物目錄。',
       'f.market.title': '🛒 八個站點一鍵匯入',
       'f.market.body':
         '市集頁列出 Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、Coding Pets、PetDex 八家站點（帶真實 favicon），\n' +
@@ -116,7 +116,7 @@ window.SITE_I18N = (function () {
       // 截圖
       'shots.title': '截圖',
       'shots.sub':
-        '設定頁六個頁籤，改完點「確定」才儲存——拖動大小、換色都是即時預覽，取消會還原，名稱 / 介紹也在「寵物」頁直接改。',
+        '設定頁六個頁籤，所有改動即時生效並儲存——拖動大小、換色、改語言馬上套用，名稱 / 介紹也在「寵物」頁直接改，不再有「確定 / 取消」按鈕。',
       'shot.pets': '<strong>寵物</strong>：清單、可編輯的名稱 / 介紹、預覽與彩色狀態標籤、匯入 / 匯出 / 開啟所在目錄',
       'shot.leaderboard': '<strong>排行榜</strong>：每隻寵物的累計展示時長，由高到低排列',
       'shot.market': '<strong>市集</strong>：八個寵物站點卡片，點一下開站點',
@@ -229,7 +229,7 @@ window.SITE_I18N = (function () {
         '或者從托盤右鍵選單 / 設定頁操作。',
       'faq.q2': '寵物被我拖到看不見的地方了？',
       'faq.a2':
-        '托盤右鍵 →「重設位置」，或者開啟設定頁點「確定」，寵物會被拉回螢幕內。\n' +
+        '托盤右鍵 →「重設位置」，或者開啟設定頁改一下任意設定（立刻生效），寵物會被拉回螢幕內。\n' +
         '拔掉副螢幕、改過解析度之後也走這條路：每次顯示 / 換寵物都會做一次螢幕內校正。',
       'faq.q3': '換了一隻寵物，桌面上突然什麼都沒有了？',
       'faq.a3':
@@ -359,9 +359,9 @@ window.SITE_I18N = (function () {
       'f.tray.body':
         'Click the tray icon to show / hide; right-click to switch pets, toggle always on top, open\n' +
         'the current pet’s folder, open settings, reset the position or quit. The settings page has\n' +
-        'six tabs — pets, leaderboard, market, general, interaction and about — and resizing is\n' +
-        'live; editing a pet name / description writes back to pet.json when you press OK, and\n' +
-        'the Pets tab can open the selected pet’s folder too.',
+        'six tabs — pets, leaderboard, market, general, interaction and about — and every change\n' +
+        'applies and is saved immediately (no OK / Cancel buttons); editing a pet name / description\n' +
+        'writes back to pet.json automatically, and the Pets tab can open the selected pet’s folder too.',
       'f.market.title': '🛒 One-click import from eight sites',
       'f.market.body':
         'The market tab lists Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app, Coding Pets and PetDex (with\n' +
@@ -395,7 +395,7 @@ window.SITE_I18N = (function () {
         'stack trace under <code>logs/</code>.',
       'shots.title': 'Screenshots',
       'shots.sub':
-        'Six settings tabs. Nothing is saved until you press OK — resizing and recolouring are live previews, cancelling rolls back, and names / descriptions are edited right in the Pets tab.',
+        'Six settings tabs where every change applies and saves immediately — resize, recolour and switch language on the fly; names / descriptions are edited right in the Pets tab, with no OK / Cancel buttons.',
       'shot.pets': '<strong>Pets</strong>: list, editable name / description, preview with coloured state tags, import / export / open folder',
       'shot.leaderboard': '<strong>Leaderboard</strong>: cumulative display time for every pet, ranked from most to least',
       'shot.market': '<strong>Market</strong>: cards for the eight pet sites, click to open',
@@ -508,9 +508,9 @@ window.SITE_I18N = (function () {
         'tray menu / settings page, when you want control back.',
       'faq.q2': 'I dragged the pet somewhere I cannot see',
       'faq.a2':
-        'Tray right-click → 「Reset position」, or open the settings page and press OK: the pet is\n' +
-        'pulled back on screen. Same route after unplugging a monitor or changing the resolution —\n' +
-        'showing the pet or switching pets always re-checks the screen bounds.',
+        'Tray right-click → 「Reset position」, or change any setting on the settings page (it applies\n' +
+        'immediately) to pull the pet back on screen. Same route after unplugging a monitor or changing\n' +
+        'the resolution — showing the pet or switching pets always re-checks the screen bounds.',
       'faq.q3': 'I switched pets and the desktop went empty',
       'faq.a3':
         'That is guarded against: if the new pet fails to load, or its atlas is entirely transparent\n' +
@@ -640,8 +640,8 @@ window.SITE_I18N = (function () {
       'f.tray.title': '🧺 トレイと設定画面',
       'f.tray.body':
         'トレイをクリックで表示 / 非表示、右クリックでペット切り替え・最前面の切り替え・現在のペットのフォルダーを開く・設定・位置リセット・終了。\n' +
-        '設定画面は 6 つのタブ（ペット・ランキング・マーケット・基本・連携・情報）で、サイズ変更はその場で反映。\n' +
-        'ペット名 / 説明を編集して「OK」を押すと pet.json に書き戻され、「ペット」タブから選択中のペットのフォルダーも開けます。',
+        '設定画面は 6 つのタブ（ペット・ランキング・マーケット・基本・連携・情報）で、すべての設定は変更するとすぐ反映・保存されます（OK / キャンセルボタンはありません）。\n' +
+        'ペット名 / 説明を編集すると自動で pet.json に書き戻され、「ペット」タブから選択中のペットのフォルダーも開けます。',
       'f.market.title': '🛒 8 サイトからワンクリック取り込み',
       'f.market.body':
         'マーケットタブに Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、Coding Pets、PetDex の 8 サイト（本物の favicon つき）を\n' +
@@ -673,7 +673,7 @@ window.SITE_I18N = (function () {
         '設定が壊れれば既定値に戻し、図集が壊れれば現在のペットを維持し、ペットが 1 匹もなければ\n' +
         '内蔵の「小团子」を使います。握りつぶした例外はすべてスタック付きで <code>logs/</code> に残ります。',
       'shots.title': 'スクリーンショット',
-      'shots.sub': '設定画面の 6 つのタブ。「OK」を押すまで保存されません——サイズ変更も色変更もプレビューで、キャンセルすれば元に戻ります。名前 / 説明も「ペット」タブで直接編集できます。',
+      'shots.sub': '設定画面の 6 つのタブ。変更はすべてすぐ反映・保存されます——サイズ変更・色変更・言語切り替えもその場で適用。名前 / 説明も「ペット」タブで直接編集でき、OK / キャンセルボタンはありません。',
       'shot.pets': '<strong>ペット</strong>：一覧、編集できる名前 / 説明、色付き状態タグ付きプレビュー、取り込み / 書き出し / 保存先を開く',
       'shot.leaderboard': '<strong>ランキング</strong>：ペットごとの累計表示時間を長い順に表示',
       'shot.market': '<strong>マーケット</strong>：8 つのペットサイトのカード、押すとサイトが開く',
@@ -785,7 +785,7 @@ window.SITE_I18N = (function () {
         '操作を取り戻したいときはオフにするか、トレイの右クリックメニュー / 設定画面から操作してください。',
       'faq.q2': 'ペットを画面外にドラッグしてしまった',
       'faq.a2':
-        'トレイ右クリック →「ペットの位置をリセット」、または設定画面で「OK」を押すと画面内に戻ります。\n' +
+        'トレイ右クリック →「ペットの位置をリセット」、または設定画面でいずれかの設定を変更する（すぐ反映されます）と画面内に戻ります。\n' +
         'サブモニターを外した、解像度を変えたときも同じ方法で復帰します（表示時とペット切り替え時には\n' +
         '毎回、画面内に収まるよう補正しています）。',
       'faq.q3': 'ペットを変えたら、デスクトップから何も消えた',
@@ -919,9 +919,9 @@ window.SITE_I18N = (function () {
         'Clic en la bandeja para mostrar u ocultar; clic derecho para cambiar de mascota, alternar\n' +
         'siempre encima, abrir la carpeta de la mascota actual, abrir los ajustes, restablecer la\n' +
         'posición o salir. Los ajustes tienen seis pestañas — mascotas, clasificación, mercado,\n' +
-        'general, interacción e información — y el tamaño se cambia en vivo; al editar el nombre /\n' +
-        'la descripción y pulsar «Aceptar» se escriben en pet.json, y la pestaña Mascotas también\n' +
-        'abre la carpeta de la mascota seleccionada.',
+        'general, interacción e información — y todo cambio se aplica y guarda al instante (sin\n' +
+        'botones Aceptar / Cancelar); al editar el nombre / la descripción se escriben en pet.json\n' +
+        'automáticamente, y la pestaña Mascotas también abre la carpeta de la mascota seleccionada.',
       'f.market.title': '🛒 Importación en un clic desde ocho sitios',
       'f.market.body':
         'La pestaña de mercado lista Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app, Coding Pets y PetDex (con su\n' +
@@ -954,7 +954,7 @@ window.SITE_I18N = (function () {
         'la mascota actual y si no hay ninguna usa la integrada 「小团子」. Toda excepción silenciada se\n' +
         'registra con su traza en <code>logs/</code>.',
       'shots.title': 'Capturas',
-      'shots.sub': 'Las seis pestañas de los ajustes. Nada se guarda hasta pulsar «Aceptar»: el tamaño y los colores son previsualizaciones, cancelar lo revierte y el nombre / la descripción se editan en la pestaña Mascotas.',
+      'shots.sub': 'Seis pestañas de ajustes donde todo cambio se aplica y guarda al instante: tamaño, colores e idioma se aplican al momento; el nombre / la descripción se editan en la pestaña Mascotas, sin botones Aceptar / Cancelar.',
       'shot.pets': '<strong>Mascotas</strong>: lista, nombre / descripción editables, previsualización con etiquetas de estado de colores, importar / exportar / abrir carpeta',
       'shot.leaderboard': '<strong>Clasificación</strong>: tiempo acumulado de visualización de cada mascota, de mayor a menor',
       'shot.market': '<strong>Mercado</strong>: tarjetas de los ocho sitios, un clic para abrirlos',
@@ -1068,9 +1068,9 @@ window.SITE_I18N = (function () {
         'de la bandeja / los ajustes, cuando quieras recuperar el control.',
       'faq.q2': 'He arrastrado la mascota fuera de la vista',
       'faq.a2':
-        'Clic derecho en la bandeja → 「Restablecer la posición», o abre los ajustes y pulsa «Aceptar»: la\n' +
-        'mascota vuelve a la pantalla. Lo mismo tras desconectar un monitor o cambiar la resolución: al\n' +
-        'mostrarla o cambiar de mascota siempre se revisan los límites de la pantalla.',
+        'Clic derecho en la bandeja → 「Restablecer la posición», o cambia cualquier ajuste en la ventana\n' +
+        '(se aplica al instante): la mascota vuelve a la pantalla. Lo mismo tras desconectar un monitor o\n' +
+        'cambiar la resolución: al mostrarla o cambiar de mascota siempre se revisan los límites de la pantalla.',
       'faq.q3': 'Cambié de mascota y el escritorio se quedó vacío',
       'faq.a3':
         'Está protegido: si la nueva mascota no carga, o su hoja es totalmente transparente (recorte\n' +

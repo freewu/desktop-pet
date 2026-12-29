@@ -126,7 +126,7 @@
     <article class="card">
       <h3 data-i18n="f.tray.title">🧺 托盘与设置页</h3>
       <p data-i18n="f.tray.body">托盘单击显示 / 隐藏，右键切换宠物、开关置顶、打开当前宠物所在目录、打开设置、重置位置、退出。设置页六个 tab：
-      宠物、排行榜、市场、基本、交互、信息，改大小是实时的；宠物名称 / 介绍改完点「确定」会写回 pet.json，「宠物」页也能直接打开所选宠物目录。</p>
+      宠物、排行榜、市场、基本、交互、信息，所有改动即时生效并写入配置，底部不再有「确定 / 取消」按钮；宠物名称 / 介绍改完自动写回 pet.json，「宠物」页也能直接打开所选宠物目录。</p>
     </article>
     <article class="card">
       <h3 data-i18n="f.market.title">🛒 八个站点一键导入</h3>
@@ -165,7 +165,7 @@
 
 <section id="shots" class="block alt">
   <h2 data-i18n="shots.title">截图</h2>
-  <p class="sub" data-i18n="shots.sub">设置页六个 tab，改完点「确定」才落盘——拖动大小、换色都是实时预览，取消会回滚，名称 / 介绍也在「宠物」页直接改。</p>
+  <p class="sub" data-i18n="shots.sub">设置页六个 tab，所有改动即时生效并保存——拖动大小、换色、改语言马上应用，名称 / 介绍也在「宠物」页直接改，不再有「确定 / 取消」按钮。</p>
   <div class="shots">
     <figure>
       <a href="images/settings-pets.png" data-zoom><img src="images/settings-pets.png" alt="设置页：宠物列表与预览" loading="lazy"></a>
@@ -434,7 +434,7 @@ await fetch("http://127.0.0.1:8765/say", {
     或者从托盘右键菜单/设置页操作。</dd>
 
     <dt data-i18n="faq.q2">宠物被我拖到看不见的地方了？</dt>
-    <dd data-i18n-html="faq.a2">托盘右键 →「重置位置」，或者打开设置页点「确定」，宠物会被拉回屏幕内。
+    <dd data-i18n-html="faq.a2">托盘右键 →「重置位置」，或者打开设置页改一下任意设置（立刻生效），宠物会被拉回屏幕内。
     拔掉副屏、改过分辨率之后也走这条路：每次显示/换宠物都会做一次屏幕内校正。</dd>
 
     <dt data-i18n="faq.q3">换了一只宠物，桌面上突然什么都没有了？</dt>

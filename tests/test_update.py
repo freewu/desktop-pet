@@ -854,9 +854,8 @@ def test_settings_update_checkbox_and_button(controller):
     assert dialog.info_page.isAncestorOf(dialog.check_update_button)
 
     dialog.update_check.setChecked(False)
-    result = dialog.result_settings()
-    assert result.check_updates is False
-    result.save()
+    assert controller.settings.check_updates is False
+    assert dialog.result_settings().check_updates is False
     assert AppSettings.load().check_updates is False
 
 
@@ -872,20 +871,24 @@ def test_settings_proxy_field_validation_and_apply(controller):
     dialog.proxy_edit.setText("127.0.0.1:7890")
     assert dialog.proxy_error.isHidden()
     assert dialog.result_settings().proxy == "http://127.0.0.1:7890"
+    assert controller.settings.proxy == "http://127.0.0.1:7890"
+    assert AppSettings.load().proxy == "http://127.0.0.1:7890"
 
     dialog.proxy_edit.setText("socks5://127.0.0.1:1080")
     assert dialog.proxy_error.isHidden()
     assert dialog.result_settings().proxy == "socks5://127.0.0.1:1080"
+    assert controller.settings.proxy == "socks5://127.0.0.1:1080"
 
     dialog.proxy_edit.setText("ftp://127.0.0.1:1080")
     assert not dialog.proxy_error.isHidden()
     assert dialog._proxy_valid() is False
-    assert dialog.result_settings().proxy == ""  # 非法输入不覆盖旧值
-    dialog.accept()
-    assert dialog.isVisible()  # 非法代理阻止关闭，留在设置页改
+    # 非法输入不落盘、不覆盖上一个合法值
+    assert dialog.result_settings().proxy == "socks5://127.0.0.1:1080"
+    assert controller.settings.proxy == "socks5://127.0.0.1:1080"
+    assert AppSettings.load().proxy == "socks5://127.0.0.1:1080"
 
     dialog.proxy_edit.setText("127.0.0.1:7890")
-    dialog.accept()
+    dialog.close()
     assert controller.settings.proxy == "http://127.0.0.1:7890"
     assert AppSettings.load().proxy == "http://127.0.0.1:7890"
 

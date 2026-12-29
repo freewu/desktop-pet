@@ -143,23 +143,25 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     测试直接 import 断言，别在测试里写死数字。
 
 - **设置页可编辑宠物名称 / 介绍并写回 `pet.json`**：`pet/settingsdialog.py` 里「宠物」页的
-  名称 / 介绍从只读 QLabel 换成 `QLineEdit#petName` + `QPlainTextEdit#petDesc`，点「确定」
-  （`accept()` → `_save_meta_edit()`）时调 `PetLibrary.update_pet_meta()` →
-  `package.write_manifest_meta()`：读原清单（优先已有的 `pet.json` / `pet.jsonc` /
-  `manifest.json`，都没有就建 `pet.json`），写 `displayName` / `description`，原清单里若有
-  `name` 键也同步更新，其余字段（`id` / `author` / `version` / `spritesheetPath` / 站点
-  `extra`）原样保留；临时文件 `.<name>.tmp` + `replace()` 原子写，坏清单原样保留并报错。
-  名称为空（`宠物名称不能为空`）或写入失败弹 `QMessageBox.warning(tr("保存失败"), ...)`
-  并阻止关闭；点「取消」不写盘。内置宠物（`folder is None`）两个控件置灰，`meta_hint`
-  显示「内置宠物没有 pet.json，无法修改名称与介绍」，其余宠物提示点「确定」才写回。
-  保存成功后 `_fill_meta_editor()` / `_refresh_entry_label()` / `_rebuild_leaderboard()`，
-  并发 `petMetaChanged(id)` → `PetApplication._on_pet_meta_changed()`：设置页重扫过宠物库，
-  所以先从 `library.get(id)` 取回最新条目替换控制器手里的旧 `_current_entry`（同时更新
-  `window.package.meta`、悬停提示与托盘 tooltip / 菜单），否则旧对象会让 `retranslate()`
-  把名称写回旧值。当前宠物不是编辑对象时只 `tray.sync_pets()`。测试见
-  `tests/test_package.py`（`write_manifest_meta` 保留字段 / 双键名 / 兜底清单 / 坏清单）、
-  `tests/test_library.py`（`update_pet_meta` 写回并更新条目）与 `tests/test_ui.py`
-  （写回 + 悬停提示刷新 / 空名拒绝 / 取消不写 / 内置宠物只读）。
+  名称 / 介绍从只读 QLabel 换成 `QLineEdit#petName` + `QPlainTextEdit#petDesc`，输入停顿
+  400ms（`_meta_timer` → `_flush_meta_edit()`）或关闭设置页 / 换宠物时立刻调
+  `_save_meta_edit()` → `PetLibrary.update_pet_meta()` → `package.write_manifest_meta()`：
+  读原清单（优先已有的 `pet.json` / `pet.jsonc` / `manifest.json`，都没有就建 `pet.json`），
+  写 `displayName` / `description`，原清单里若有 `name` 键也同步更新，其余字段（`id` /
+  `author` / `version` / `spritesheetPath` / 站点 `extra`）原样保留；临时文件
+  `.<name>.tmp` + `replace()` 原子写，坏清单原样保留并报错。
+  后台保存不弹窗：名称为空（`宠物名称不能为空`）或写入失败写到 `meta_hint`（红色提示），
+  不再阻止关闭（也没有「取消」可回滚）；`show_warning=True` 仅保留给弹窗路径。
+  内置宠物（`folder is None`）两个控件置灰，`meta_hint` 显示「内置宠物没有 pet.json，
+  无法修改名称与介绍」，其余宠物提示「修改名称 / 介绍会立刻写回宠物目录里的 pet.json。」。
+  保存成功后 `_refresh_entry_label()` / `_rebuild_leaderboard()`，并发 `petMetaChanged(id)` →
+  `PetApplication._on_pet_meta_changed()`：设置页重扫过宠物库，所以先从 `library.get(id)`
+  取回最新条目替换控制器手里的旧 `_current_entry`（同时更新 `window.package.meta`、悬停提示
+  与托盘 tooltip / 菜单），否则旧对象会让 `retranslate()` 把名称写回旧值。当前宠物不是编辑
+  对象时只 `tray.sync_pets()`。测试见 `tests/test_package.py`（`write_manifest_meta`
+  保留字段 / 双键名 / 兜底清单 / 坏清单）、`tests/test_library.py`（`update_pet_meta` 写回
+  并更新条目）与 `tests/test_ui.py`（实时写回 + 悬停提示刷新 / 空名拒绝 / 关闭时落盘 /
+  内置宠物只读）。
 - **宠物上的悬停提示（tooltip）= 宠物名称**（`PetWindow.set_package()` / `retranslate()` 里 `setToolTip(package.meta.name)`）：
   只显示名字，不再拼 `description` 与「拖动可以移动，单击会招手」提示语；
   切语言时同样只重设名字（宠物名是用户数据，不翻译）。
@@ -341,8 +343,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     offscreen 测试抓不到这个 bug）。现在沿路径一圈圈描边画出渐变阴影，窗口四周留
     `SHADOW` 边距，`body_rect()` / `text_area()` 都基于它计算。
   - 外观：`bubble_bg`（任意 `#RRGGBB`，坏值回退白）+ `bubble_opacity`（30–100%），
-    深色底按亮度自动切浅色文字；设置页调色时发 `bubbleStylePreview` 实时生效，
-    取消 / 关闭设置页由 `_apply_bubble_style()` 按配置回滚。
+    深色底按亮度自动切浅色文字；设置页调色 / 拖不透明度滑块走 `settingsChanged` →
+    `apply_settings()` 立刻写配置并应用（没有取消回滚）；`_apply_bubble_style()` 只在应用
+    配置时按 `settings.bubble_bg` / `bubble_opacity` 刷新气泡。
   - 宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
   - **消息队列**（配置 `message_queue`，设置页「交互 → 启用消息队列（逐条显示，不互相覆盖）」，
     默认开、和其他 checkbox 一样默认勾选）：开启时 `_on_bridge_message()` 把消息入队
@@ -418,7 +421,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     顶掉环境变量代理；缺 PySocks 抛 `UpdateError(tr("缺少 PySocks 依赖，无法使用 SOCKS 代理"))`。
     地址为空则继续走 `urlopen`（默认 / 系统环境变量）；非法值抛
     `UpdateError(tr("代理地址不合法：{value}"))`。
-    设置页输入框实时校验，非法时显示红字并阻止「确定」关闭；点「确定」合法才写配置。
+    设置页输入框实时校验：非法时显示红字且**不发** `settingsChanged`（`result_settings()`
+    回落到上一个合法值），合法时立刻发 `settingsChanged` 写配置并应用。
   - **手动检查全程不等主线程**：`check_for_updates(manual=True)` 立刻用
     `UpdateDialog(None, checking=True)` 开「正在检查更新…」窗口（忙碌进度条 + 只有
     「取消」按钮），网络仍在守护线程里跑；结果回来由 `apply_result()` 原地换正文
@@ -462,12 +466,12 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   链接消息示例里的 `url` 必须是**真链接**（`https://example.com/build/42`）：写 `https://…`
   这种占位符会被 `normalize_link()` 拒掉，点「执行」只拿到 400 `invalid link`。
 - **按钮配色分两层**（`settingsdialog.STYLE`）：
-  - 主操作（`确定` / `从链接导入…` / `反馈问题…`）用 `objectName("primary")` —— 实心蓝
+  - 主操作（`从链接导入…` / `反馈问题…`）用 `objectName("primary")` —— 实心蓝
     `#3d7cf4` + 白字，一个对话框只该有一两个；
   - 「动手做点什么」的按钮（`导入…`（QToolButton）、`随机生成`、`预览气泡`、
     `让它做这个动作`）用 `objectName("accent")` —— 淡蓝底 `rgba(61,124,244,0.20)` +
     蓝字 `#c3d8ff` + 半透蓝描边，hover 加浓、pressed 再深一档；
-  - 工具按钮（刷新 / 导出 / 复制 / 恢复默认 / 打开目录 / 取消）保持中性灰 `#2c3543`，
+  - 工具按钮（刷新 / 导出 / 复制 / 恢复默认 / 打开目录）保持中性灰 `#2c3543`，
     **不要满屏涂蓝**，否则主次分不开。
   - 信息页的链接色不归 QSS 管（QLabel 的 `<a>` 默认画成 `#0000ff`，深色底上刺眼），
     所以用 `settingsdialog._link(url, text)` 拼内联 `style="color:{LINK_COLOR}"`（`#6aa2ff`）；
@@ -507,8 +511,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `PetApplication.select_language()`：立刻 `set_language()` + 写配置 + `_apply_language()`，
     不用打开设置页。点已选中的那项不重复写盘。语言名用各自母语，本身不翻译；
     「跟随系统（{name}）」里的 name 来自 `language_name(system_language())`。
-  - 从托盘换语言时如果设置页正开着，`SettingsDialog.sync_language()` 把它的下拉拨过去，
-    否则用户点「确定」会把语言又改回去（页面文字仍不重建）。
+  - 从托盘换语言时如果设置页正开着，`SettingsDialog.sync_language()` 用 `blockSignals`
+    把它的下拉拨过去（不触发回写，页面文字仍不重建）。
 - **排行榜 tab（累计展示时长）**：`AppSettings.pet_display_seconds: dict[str, int]` 记录每只宠物的累计秒数，
   随 `config.json` 持久化（`load()` 清洗：只接受非空字符串键与正整数值，布尔 / 非整数 / 负数跳过并带堆栈记日志，同 id 累加）。
   控制器在窗口可见且已启动、配置已加载、未被用户隐藏时累计当前宠物（`DISPLAY_SAVE_INTERVAL_MS = 60_000`
@@ -522,10 +526,30 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   `DEFAULT_BRIDGE_PORT`（8765，本地接口默认开启）；「动作」里的「循环」复选框也默认勾上。
   开机自启复选框 = `self._settings.autostart or is_autostart_enabled()`（配置里关掉且
   注册表里没有才不勾），非 Windows 仍置灰。
-- **大小实时预览**：设置页拖动滑块会 `heightPreviewed` → `PetApplication._on_height_previewed`
-  立即 `set_pet_height` + `ensure_on_screen`（**不写配置**）；只有点「确定」走到
-  `apply_settings` 才落盘；取消 / 直接关闭时用 `_preview_base_height` 回滚。
-  设置页初始化时 `setValue` 引发的那次信号发生在连接之前，因此不会误触发预览。
+- **设置页所有改动即时生效（没有确定 / 取消按钮）**：
+  - `SettingsDialog` 底部只有版本号，`button_box` / `ok_button` / `cancel_button` 已删；
+    唯一出口是 `settingsChanged = Signal(object)`（携带 `result_settings()` 的完整
+    `AppSettings` 快照）→ `PetApplication.apply_settings()`：立刻应用窗口属性、大小、气泡样式、
+    语言、接口重启等并写盘；关闭设置页（`_on_dialog_finished`）只 `deleteLater()`，
+    不再有取消回滚。
+  - `_build_ui()` + `_reload_pets()` 期间 `self._initializing = True`，`_emit_settings()` 短路；
+    初始化完成后才 `_connect_live_settings()` 接线，避免程序内回填控件触发写盘。
+  - 接线控件：`top_check` / `wander_check` / `through_check` / `update_check` / `bridge_check` /
+    `message_queue_check`、`language_combo`、`bridge_port` / `bridge_token` /
+    `bubble_seconds`、气泡颜色 / 不透明度（`_preview_style()`）、大小滑块与 `−` / `+`
+    （`_on_size_changed()`）、代理输入（合法时）都调 `_emit_settings()`；开机自启
+    `autostart_check.toggled → _on_autostart_toggled()` 先 `set_autostart(checked)` 再发信号。
+    `preview` 状态标签、气泡预览（`bubblePreview`）、动作试演（`actionPreviewed`）仍只做预览
+    不写配置。
+  - 列表选中项变化（`_on_item_changed`）：先 flush 上一只宠物的名称编辑，再切预览；不是
+    初始化且 `pet_id` 变了就立刻 `petChanged.emit(entry.id)` + `_emit_settings()`，列表所有行
+    用 `_refresh_list_labels()` 重画「（当前）」后缀。加载失败的宠物不更新 `_settings.pet_id`。
+  - 名称 / 介绍防抖 400ms（`_meta_timer`），`done()` 与换宠前都会 `_flush_meta_edit()`，
+    保证关闭设置页时未落盘的输入也写回。
+  - 接口起停后 `PetApplication._sync_bridge_status_to_dialog()` 把状态推给
+    `SettingsDialog.sync_bridge_status()`，`bridge_state` 立刻更新；`_on_bridge_toggled` /
+    `result_settings()` 里端口按 `bridge_check.isChecked()` 决定（关掉 = 0）。
+  - 设置页初始化时控件回填在接线前发生，因此不会误触发即时生效。
 - **预览状态标签**：预览卡片底部是一排彩色标签（`FlowLayout` + `state_tags` +
   `QButtonGroup` 单选），按 `package.state_names` 生成：中文名 `state_label()`，
   颜色 `state_color()`（`STATE_COLORS` 一状态一色，未知状态从 `FALLBACK_COLORS` 稳定取色）。
@@ -808,6 +832,25 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发版（设置页所有改动即时生效，移除确定 / 取消按钮）
+
+- 设置页底部不再有「确定 / 取消」按钮：所有设置改动即时生效并写入配置——
+  `SettingsDialog` 新增 `settingsChanged = Signal(object)`（完整 `AppSettings` 快照），
+  首页开关（置顶 / 漫游 / 穿透 / 自动检查更新 / 本地接口 / 消息队列）、界面语言、
+  接口端口与 token、气泡时长 / 底色 / 不透明度、大小滑块与 `−` / `+`、更新代理（合法时）
+  改完立刻经 `PetApplication.apply_settings()` 应用并落盘；关闭设置页只收尾不再回滚，
+  取消 / 关闭后恢复旧值的「实时预览」机制（`heightPreviewed` / `bubbleStylePreview` /
+  `_preview_base_height`）与 `accept()` 一起删除。
+- 宠物名称 / 介绍改为输入停顿 400ms 自动写回 `pet.json`（定时器 `_meta_timer`）；
+  关闭设置页或切换宠物前先补写未落盘输入；名称为空 / 写盘失败在 `meta_hint` 提示、
+  不再弹窗阻塞；内置宠物仍只读。
+- 接口起停 / 端口变化后控制器把最新状态推回设置页（`sync_bridge_status`）；
+  从托盘切语言时设置页下拉 `blockSignals` 同步；列表切换宠物立刻 `petChanged` 生效。
+- 四语言译文删掉失效的「确定」等旧提示、新增 5 条即时生效文案（264/264 全部通过）；
+  三份 README、官网五语言（`f.tray.body` / `shots.sub` / `faq.a2`）同步说明，
+  测试徽章 511 → 512；新增 1 项设置开关即时生效用例，原有取消回滚 / 确定保存用例改成
+  即时生效断言，全量 512 项；重跑 `just shots` 更新 `settings-*.png`（底部按钮已移除）。
 
 ### 未发版（右键 / 托盘直接切换置顶 + 打开宠物所在目录）
 

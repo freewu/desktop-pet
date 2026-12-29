@@ -193,24 +193,25 @@ def test_switch_pet_keeps_user_hidden_state(controller, tmp_path):
     assert controller.window.isVisible()
 
 
-def test_size_slider_previews_live_and_cancel_restores(controller):
-    original = controller.window.pet_height()
+def test_size_slider_applies_live_and_survives_close(controller):
     controller.open_settings()
     dialog = controller._dialog
     dialog.size_slider.setValue(300)
     assert controller.window.pet_height() == 300
-    assert controller.settings.pet_height == original  # 预览不写配置
-    dialog.reject()
-    assert controller.window.pet_height() == original
+    assert controller.settings.pet_height == 300  # 改完立刻写配置
+    assert AppSettings.load().pet_height == 300
+    dialog.close()
+    assert controller.window.pet_height() == 300
 
 
 def test_size_slider_accept_keeps_size(controller):
     controller.open_settings()
     dialog = controller._dialog
     dialog.size_slider.setValue(220)
-    dialog.accept()
     assert controller.window.pet_height() == 220
     assert AppSettings.load().pet_height == 220
+    dialog.close()
+    assert controller.window.pet_height() == 220
 
 
 def test_size_step_buttons_fine_tune_live(controller):
@@ -230,7 +231,8 @@ def test_size_step_buttons_fine_tune_live(controller):
     dialog.size_minus.click()
     assert dialog.size_slider.value() == 168 - SIZE_STEP
     assert dialog.size_value.text() == f"{168 - SIZE_STEP} px"
-    assert controller.settings.pet_height != 168 - SIZE_STEP  # 确定前不写配置
+    assert controller.settings.pet_height == 168 - SIZE_STEP
+    assert AppSettings.load().pet_height == 168 - SIZE_STEP
 
 
 def test_size_step_buttons_stop_at_bounds(controller):
@@ -342,7 +344,9 @@ def test_market_cards_open_site(controller):
 def test_market_tab_can_start_link_import(controller):
     controller.open_settings()
     dialog = controller._dialog
-    buttons = [b.text() for b in dialog.market_page.findChildren(type(dialog.ok_button))]
+    from PySide6.QtWidgets import QPushButton
+
+    buttons = [b.text() for b in dialog.market_page.findChildren(QPushButton)]
     assert "从链接导入…" in buttons
 
 
@@ -367,8 +371,10 @@ def test_info_tab_lists_project_author_and_issue(controller):
     monkeypatched = QDesktopServices.openUrl
     QDesktopServices.openUrl = lambda url: opened.append(url) or True
     try:
+        from PySide6.QtWidgets import QPushButton
+
         issue = next(
-            b for b in dialog.info_page.findChildren(type(dialog.ok_button))
+            b for b in dialog.info_page.findChildren(QPushButton)
             if b.text() == "反馈问题…"
         )
         issue.click()
@@ -683,9 +689,10 @@ def test_message_queue_setting_roundtrip(controller):
     assert dialog.message_queue_check.isChecked() is True
     dialog.message_queue_check.setChecked(False)
     assert dialog.result_settings().message_queue is False
+    assert controller.settings.message_queue is False
+    assert AppSettings.load().message_queue is False
 
     settings = AppSettings.load()
-    assert settings.message_queue is True
     settings.message_queue = False
     settings.save()
     assert AppSettings.load().message_queue is False
@@ -907,23 +914,25 @@ def test_interaction_tab_has_bubble_style_controls(controller):
     assert settings.bubble_bg == "#1E90FF"
 
 
-def test_bubble_style_preview_is_live_and_rolls_back(controller):
-    from pet.config import DEFAULT_BUBBLE_BG, DEFAULT_BUBBLE_OPACITY
-
+def test_bubble_style_is_live_and_saved(controller):
     controller.open_settings()
     dialog = controller._dialog
 
     dialog._paint_bubble_color("#123456")
+    dialog._preview_style()
     dialog.bubble_opacity.setValue(40)
-    # 立刻作用在气泡上（还没点确定，配置没变）
+    # 立刻作用在气泡上，同时写进配置
     assert controller.bubble.background == "#123456"
     assert controller.bubble.opacity_percent == 40
-    assert controller.settings.bubble_bg == DEFAULT_BUBBLE_BG
+    assert controller.settings.bubble_bg == "#123456"
+    assert controller.settings.bubble_opacity == 40
+    assert AppSettings.load().bubble_bg == "#123456"
+    assert AppSettings.load().bubble_opacity == 40
 
-    # 取消 / 直接关闭 → 回到配置里的样式
-    dialog.reject()
-    assert controller.bubble.background == DEFAULT_BUBBLE_BG
-    assert controller.bubble.opacity_percent == DEFAULT_BUBBLE_OPACITY
+    # 直接关闭也保留（没有取消回滚）
+    dialog.close()
+    assert controller.bubble.background == "#123456"
+    assert controller.bubble.opacity_percent == 40
 
 
 def test_bubble_follows_pet_while_walking(controller, qapp):
@@ -1287,7 +1296,9 @@ def test_run_curl_buttons(controller, monkeypatch):
 
 def test_primary_action_buttons_are_accent_coloured(controller):
     """「动手做点什么」的按钮（导入 / 随机生成 / 预览气泡 / 让它做这个动作）带淡蓝 accent，
-    其余工具按钮（导出、复制、恢复默认）保持中性灰，主色的「确定」仍是实心蓝。"""
+    其余工具按钮（导出、复制、恢复默认）保持中性灰；设置页不再有确定 / 取消按钮。"""
+    from PySide6.QtWidgets import QDialogButtonBox
+
     controller.open_settings()
     dialog = controller._dialog
 
@@ -1299,7 +1310,10 @@ def test_primary_action_buttons_are_accent_coloured(controller):
     # 工具按钮不涂色，否则满屏都是蓝的
     assert dialog.export_button.objectName() == ""
     assert dialog.refresh_button.objectName() == ""
-    assert dialog.ok_button.objectName() == "primary"
+    # 改动即时生效，底部不再有确定 / 取消
+    assert not dialog.findChildren(QDialogButtonBox)
+    assert not hasattr(dialog, "ok_button")
+    assert not hasattr(dialog, "cancel_button")
 
 
 def test_info_links_use_theme_colour(controller):
@@ -1360,19 +1374,46 @@ def test_language_combo_lists_follow_system_and_all_languages(controller):
     assert combo.currentData() == controller.settings.language
 
 
+def test_settings_controls_apply_immediately(controller):
+    """基本 / 交互页的开关改完立刻作用到窗口并写盘，不用点确定。"""
+    from PySide6.QtCore import Qt
+
+    from pet.config import AppSettings
+
+    controller.open_settings()
+    dialog = controller._dialog
+    assert controller.window.always_on_top is True
+
+    dialog.top_check.setChecked(False)
+    assert controller.settings.always_on_top is False
+    assert controller.window.always_on_top is False
+    assert AppSettings.load().always_on_top is False
+
+    dialog.wander_check.setChecked(False)
+    assert controller.settings.wander is False
+    assert controller.window._wander is False
+    assert AppSettings.load().wander is False
+
+    dialog.through_check.setChecked(False)
+    assert controller.settings.click_through is False
+    assert not controller.window.testAttribute(
+        Qt.WidgetAttribute.WA_TransparentForMouseEvents
+    )
+    assert AppSettings.load().click_through is False
+
+
 def test_language_setting_round_trips(controller):
     from pet.config import AppSettings
+    from pet.i18n import current_language
 
     controller.open_settings()
     dialog = controller._dialog
     dialog.language_combo.setCurrentIndex(dialog.language_combo.findData("ja"))
 
-    settings = dialog.result_settings()
-    assert settings.language == "ja"
-    controller.apply_settings(settings)
-
-    assert AppSettings.load().language == "ja"
+    assert dialog.result_settings().language == "ja"
     assert controller.settings.language == "ja"
+    assert current_language() == "ja"
+    assert AppSettings.load().language == "ja"
 
 
 def test_applying_settings_switches_language(controller):
@@ -1497,7 +1538,7 @@ def test_tray_language_selection_is_idempotent(controller):
 
 
 def test_tray_language_switch_syncs_open_settings_dialog(controller):
-    """设置页开着时从托盘换语言：下拉跟着拨过去，点「确定」不会把语言改回去。"""
+    """设置页开着时从托盘换语言：下拉跟着拨过去，关闭设置页也不会改回去。"""
     controller.open_settings()
     dialog = controller._dialog
 
@@ -1507,7 +1548,8 @@ def test_tray_language_switch_syncs_open_settings_dialog(controller):
 
     assert dialog.language_combo.currentData() == "ja"
     assert dialog.result_settings().language == "ja"
-    dialog.accept()
+    assert controller.settings.language == "ja"
+    dialog.close()
     assert controller.settings.language == "ja"
 
     back = controller.settings.copy()
@@ -2043,7 +2085,7 @@ def test_leaderboard_tab_has_scroll_and_pet_names(controller, qapp):
 
 
 def test_settings_edits_pet_name_and_description_to_manifest(controller, tmp_path):
-    """改名称 / 介绍后点确定：写回 pet.json，保留其他字段，并刷新桌面提示。"""
+    """改名称 / 介绍立刻写回 pet.json，保留其他字段，并刷新桌面提示。"""
     import json
 
     folder = _make_pet_dir(tmp_path / "editable", "editable")
@@ -2072,7 +2114,8 @@ def test_settings_edits_pet_name_and_description_to_manifest(controller, tmp_pat
 
     dialog.name_edit.setText("新名字")
     dialog.desc_edit.setPlainText("新的介绍")
-    dialog.accept()
+    # 输入有 400ms 防抖：落盘前先触发一次
+    dialog._flush_meta_edit()
 
     saved = entry.meta.folder / "pet.json"
     data = json.loads(saved.read_text(encoding="utf-8"))
@@ -2095,9 +2138,7 @@ def test_settings_edits_pet_name_and_description_to_manifest(controller, tmp_pat
     )
 
 
-def test_settings_empty_pet_name_is_rejected(controller, tmp_path, monkeypatch):
-    from pet import settingsdialog as module
-
+def test_settings_empty_pet_name_is_rejected(controller, tmp_path):
     folder = _make_pet_dir(tmp_path / "nameless", "nameless")
     entry = controller.library.import_folder(folder, pets_dir())
     controller.switch_pet(entry.id)
@@ -2106,34 +2147,36 @@ def test_settings_empty_pet_name_is_rejected(controller, tmp_path, monkeypatch):
 
     manifest = entry.meta.folder / "pet.json"
     before = manifest.read_text(encoding="utf-8")
-    warnings: list[tuple] = []
-    monkeypatch.setattr(
-        module.QMessageBox, "warning", lambda *a, **k: warnings.append(a)
-    )
     dialog.name_edit.setText("   ")
-    dialog.accept()
+    dialog._flush_meta_edit()
 
-    assert warnings and warnings[-1][1] == "保存失败"
-    assert warnings[-1][2] == "宠物名称不能为空"
-    assert dialog.isVisible()  # 没被关掉，用户还能改
+    assert dialog.meta_hint.text() == "宠物名称不能为空"
+    dialog.close()  # 空名称不落盘，关闭也不报错
     assert manifest.read_text(encoding="utf-8") == before
 
 
-def test_settings_cancel_does_not_write_manifest(controller, tmp_path):
-    folder = _make_pet_dir(tmp_path / "keep-old", "keep-old")
+def test_settings_meta_edits_are_saved_live(controller, tmp_path):
+    folder = _make_pet_dir(tmp_path / "live-meta", "live-meta")
     entry = controller.library.import_folder(folder, pets_dir())
     controller.switch_pet(entry.id)
     controller.open_settings()
     dialog = controller._dialog
 
-    dialog.name_edit.setText("不该保存")
-    dialog.desc_edit.setPlainText("也不该保存")
-    dialog.reject()
+    dialog.name_edit.setText("立刻保存")
+    dialog.desc_edit.setPlainText("立刻生效")
+    dialog._flush_meta_edit()
 
     data = __import__("json").loads((entry.meta.folder / "pet.json").read_text(encoding="utf-8"))
-    assert data["displayName"] == "keep-old"
-    assert "description" not in data
-    assert controller.window.toolTip() == "keep-old"
+    assert data["displayName"] == "立刻保存"
+    assert data["description"] == "立刻生效"
+    assert controller.window.toolTip() == "立刻保存"
+
+    # 关闭设置页时把还没落盘的输入也补写回去
+    dialog.name_edit.setText("关闭前改的")
+    dialog.close()
+    data = __import__("json").loads((entry.meta.folder / "pet.json").read_text(encoding="utf-8"))
+    assert data["displayName"] == "关闭前改的"
+    assert controller.window.toolTip() == "关闭前改的"
 
 
 def test_settings_builtin_pet_meta_is_read_only(controller):

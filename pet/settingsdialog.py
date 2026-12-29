@@ -34,7 +34,6 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
     QDialog,
-    QDialogButtonBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -249,7 +248,7 @@ QPushButton {
 QPushButton:hover { background: #37475c; border-color: #4d5f78; }
 QPushButton:pressed { background: #263141; }
 QPushButton:disabled { color: #6b7280; background: #2a3038; border-color: #333a44; }
-/* 「动手做点什么」的按钮：淡蓝底 + 蓝字，和「确定」同一个色系但不抢主色 */
+/* 「动手做点什么」的按钮：淡蓝底 + 蓝字，跟主操作同一个色系但不抢主色 */
 QPushButton#accent {
     background: rgba(61, 124, 244, 0.20);
     border: 1px solid rgba(61, 124, 244, 0.55);
@@ -665,12 +664,10 @@ class SettingsDialog(QDialog):
     """托盘菜单弹出的设置页面。"""
 
     petChanged = Signal(str)
-    # 拖动「大小」滑块时实时通知外面缩放桌面上的宠物（确定前不写配置）
-    heightPreviewed = Signal(int)
-    # 「预览气泡」按钮：不改配置，直接让桌面上的宠物说一句
+    # 任意设置项改动后立刻发出（参数是完整 AppSettings 快照，由控制器立即应用并写盘）
+    settingsChanged = Signal(object)
+    # 「预览气泡」按钮：让桌面上的宠物说一句
     bubblePreview = Signal(str)
-    # 改气泡底色 / 不透明度时实时生效（确定前不写配置）
-    bubbleStylePreview = Signal(str, int)
     # 「让它做这个动作」：动作名（图集状态名）+ 是否循环，立刻让桌面上的宠物做一次
     actionPreviewed = Signal(str, bool)
     # 点「检查更新…」：由控制器去后台查 GitHub Release
@@ -695,6 +692,14 @@ class SettingsDialog(QDialog):
 
         self._library = library
         self._settings = settings.copy()
+        # 初始化 / 程序内回填控件时不要触发即时生效信号
+        self._initializing = True
+        # 名称 / 介绍的输入用单次定时器合并，避免每敲一个字就写一次 pet.json
+        self._meta_timer = QTimer(self)
+        self._meta_timer.setSingleShot(True)
+        self._meta_timer.setInterval(400)
+        self._meta_timer.timeout.connect(self._flush_meta_edit)
+        self._meta_entry_id = ""
         # 本地接口的现状（启动失败原因 / 正在监听的地址），显示在「交互」tab
         self._bridge_status = bridge_status
         # 排行榜的实时展示时长来源（不给就用配置快照；控制器会给带当前会话的实时值）
@@ -718,6 +723,8 @@ class SettingsDialog(QDialog):
 
         self._build_ui()
         self._reload_pets(select_id=self._settings.pet_id)
+        self._initializing = False
+        self._connect_live_settings()
 
     # -- UI -----------------------------------------------------------
     def _build_ui(self) -> None:
@@ -741,18 +748,7 @@ class SettingsDialog(QDialog):
         self.tabs.currentChanged.connect(self._on_tab_changed)
         root.addWidget(self.tabs, 1)
 
-        # 底部：版本号 + 确定 / 取消（三个 tab 共用）
-        self.button_box = QDialogButtonBox()
-        self.ok_button = self.button_box.addButton(
-            tr("确定"), QDialogButtonBox.ButtonRole.AcceptRole
-        )
-        self.ok_button.setObjectName("primary")
-        self.cancel_button = self.button_box.addButton(
-            tr("取消"), QDialogButtonBox.ButtonRole.RejectRole
-        )
-        self.button_box.accepted.connect(self.accept)
-        self.button_box.rejected.connect(self.reject)
-
+        # 底部：版本号（改动即时生效，不再需要确定 / 取消按钮）
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
         version_label = QLabel(tr("桌面宠物 v{version}", version=__version__))
@@ -760,7 +756,6 @@ class SettingsDialog(QDialog):
         version_label.setToolTip(log_file().as_posix())
         bottom.addWidget(version_label)
         bottom.addStretch(1)
-        bottom.addWidget(self.button_box)
         root.addLayout(bottom)
 
     # -- tab：宠物 -----------------------------------------------------
@@ -777,7 +772,6 @@ class SettingsDialog(QDialog):
         self.list_widget = QListWidget()
         self.list_widget.setIconSize(QSize(40, 44))
         self.list_widget.currentItemChanged.connect(self._on_item_changed)
-        self.list_widget.itemDoubleClicked.connect(lambda _item: self.accept())
         left.addWidget(self.list_widget, 1)
 
         buttons = QHBoxLayout()
@@ -1123,7 +1117,7 @@ class SettingsDialog(QDialog):
         size_row.addWidget(self.size_value)
         look_layout.addLayout(size_row)
 
-        size_hint = QLabel(tr("拖动滑块或点 − / + 微调，桌面宠物会立即缩放；点「确定」才保存"))
+        size_hint = QLabel(tr("拖动滑块或点 − / + 微调，桌面宠物会立即缩放并保存"))
         size_hint.setObjectName("hint")
         size_hint.setWordWrap(True)
         look_layout.addWidget(size_hint)
@@ -1206,13 +1200,13 @@ class SettingsDialog(QDialog):
         current = self.language_combo.findData(self._settings.language)
         self.language_combo.setCurrentIndex(current if current >= 0 else 0)
         self.language_combo.setToolTip(
-            tr("界面文字用哪种语言；点「确定」后生效")
+            tr("界面文字用哪种语言；选完立刻生效")
         )
         language_row.addWidget(self.language_combo)
         language_row.addStretch(1)
         language_layout.addLayout(language_row)
         language_hint = QLabel(
-            tr("点「确定」后生效：托盘菜单、宠物右键菜单、悬停提示立刻换语言；设置页重新打开一次就是新语言。")
+            tr("选完立刻生效：托盘菜单、宠物右键菜单、悬停提示马上换语言；设置页重新打开一次就是新语言。")
         )
         language_hint.setObjectName("hint")
         language_hint.setWordWrap(True)
@@ -1248,7 +1242,8 @@ class SettingsDialog(QDialog):
         return True
 
     def _on_proxy_changed(self, _text: str) -> None:
-        self._proxy_valid()
+        if self._proxy_valid():
+            self._emit_settings()
 
     # -- tab：交互 -----------------------------------------------------
     def _build_interaction_tab(self) -> QWidget:
@@ -1289,7 +1284,7 @@ class SettingsDialog(QDialog):
         self.bridge_port.setRange(MIN_BRIDGE_PORT, MAX_BRIDGE_PORT)
         self.bridge_port.setValue(self._settings.bridge_port or DEFAULT_BRIDGE_PORT)
         self.bridge_port.setFixedWidth(110)
-        self.bridge_port.setToolTip(tr("改完点「确定」后生效（会重启接口）"))
+        self.bridge_port.setToolTip(tr("改完立刻生效（会重启接口）"))
         port_row.addWidget(self.bridge_port)
         self.bridge_state = QLabel()
         self.bridge_state.setObjectName("hint")
@@ -1521,8 +1516,8 @@ class SettingsDialog(QDialog):
         self._preview_style()
 
     def _preview_style(self) -> None:
-        """改颜色 / 透明度时立刻让桌面上的气泡跟着变（不改配置）。"""
-        self.bubbleStylePreview.emit(self._bubble_bg(), self.bubble_opacity.value())
+        """改颜色 / 透明度时立刻应用到配置与桌面气泡。"""
+        self._emit_settings()
 
     def _on_bridge_toggled(self, enabled: bool) -> None:
         self.bridge_port.setEnabled(enabled)
@@ -1532,13 +1527,13 @@ class SettingsDialog(QDialog):
         if not enabled:
             self.bridge_state.setText(tr("接口未开启"))
         else:
-            port = self._settings.bridge_port
-            if port > 0:
-                self.bridge_state.setText(
-                    self._bridge_status or tr("运行中：127.0.0.1:{port}", port=port)
-                )
-            else:
-                self.bridge_state.setText(tr("点「确定」后开始监听"))
+            port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
+            status = self._bridge_status
+            if status == tr("接口未开启"):
+                status = ""
+            self.bridge_state.setText(
+                status or tr("运行中：127.0.0.1:{port}", port=port)
+            )
         self._refresh_bridge_hint()
 
     def _refresh_bridge_hint(self) -> None:
@@ -1820,6 +1815,7 @@ class SettingsDialog(QDialog):
     def _fill_meta_editor(self, entry) -> None:
         """把选中宠物的名称 / 介绍填进编辑框；内置宠物没有 pet.json，设为只读。"""
         editable = not entry.meta.builtin and entry.meta.folder is not None
+        self._meta_entry_id = entry.id
         self.name_edit.blockSignals(True)
         self.name_edit.setText(entry.meta.name)
         self.name_edit.blockSignals(False)
@@ -1832,7 +1828,7 @@ class SettingsDialog(QDialog):
             self.meta_hint.setText(tr("内置宠物没有 pet.json，无法修改名称与介绍"))
         else:
             self.meta_hint.setText(
-                tr("修改名称 / 介绍后点「确定」，会写回宠物目录里的 pet.json。")
+                tr("修改名称 / 介绍会立刻写回宠物目录里的 pet.json。")
             )
 
     def _on_open_pet_folder(self) -> None:
@@ -1855,14 +1851,33 @@ class SettingsDialog(QDialog):
             if item.data(PET_ROLE) != entry.id:
                 continue
             label = entry.name
-            if entry.id == self._settings.pet_id:
+            if self._settings.pet_id == entry.id:
+                label = tr("{label}（当前）", label=label)
+            item.setText(label)
+
+    def _refresh_list_labels(self) -> None:
+        """按当前选中的宠物 id，刷新所有列表行的名字与「（当前）」后缀。"""
+        for row in range(self.list_widget.count()):
+            item = self.list_widget.item(row)
+            entry = self._library.get(item.data(PET_ROLE))
+            if entry is None:
+                continue
+            label = entry.name
+            if self._settings.pet_id == entry.id:
                 label = tr("{label}（当前）", label=label)
             item.setText(label)
 
     def _on_item_changed(self, current: QListWidgetItem, _previous) -> None:
         if current is None:
             return
-        entry = self._library.get(current.data(PET_ROLE))
+        new_id = current.data(PET_ROLE)
+        # 换宠前先把上一只还没落盘的名称 / 介绍写回去
+        if self._meta_entry_id and self._meta_entry_id != new_id:
+            self._meta_timer.stop()
+            edited = self._save_meta_edit(entry_id=self._meta_entry_id)
+            if edited:
+                self.petMetaChanged.emit(edited)
+        entry = self._library.get(new_id)
         if entry is None:
             return
         package = entry.package()
@@ -1887,6 +1902,12 @@ class SettingsDialog(QDialog):
         states = "、".join(package.state_names)
         self.meta_label.setText(tr("{version} · {count} 段动画\n{location}", version=version, count=len(package.state_names), location=location))
         self.meta_label.setToolTip(tr("动画状态：{states}", states=states))
+        if self._settings.pet_id != entry.id:
+            self._settings.pet_id = entry.id
+            self._refresh_list_labels()
+            if not self._initializing:
+                self.petChanged.emit(entry.id)
+            self._emit_settings()
 
     # -- 交互 ---------------------------------------------------------
     def _fill_state_tags(self, package: PetPackage | None) -> None:
@@ -1935,7 +1956,7 @@ class SettingsDialog(QDialog):
     def _on_size_changed(self, value: int) -> None:
         self._sync_step_buttons(value)
         self.size_value.setText(f"{value} px")
-        self.heightPreviewed.emit(value)
+        self._emit_settings()
 
     def _on_refresh(self) -> None:
         self._reload_pets(self._selected_id())
@@ -2101,13 +2122,67 @@ class SettingsDialog(QDialog):
 
     def done(self, result: int) -> None:
         self._leaderboard_timer.stop()
+        self._flush_meta_edit()
         self._wait_for_import()
         super().done(result)
+
+    # -- 即时生效 -----------------------------------------------------
+    def _connect_live_settings(self) -> None:
+        """控件一变就通知控制器应用并落盘（不再有「确定」按钮）。"""
+        for check in (
+            self.top_check,
+            self.wander_check,
+            self.through_check,
+            self.update_check,
+            self.bridge_check,
+            self.message_queue_check,
+        ):
+            check.toggled.connect(lambda _checked: self._emit_settings())
+        self.autostart_check.toggled.connect(self._on_autostart_toggled)
+        self.language_combo.currentIndexChanged.connect(
+            lambda _index: self._emit_settings()
+        )
+        self.bridge_port.valueChanged.connect(lambda _value: self._emit_settings())
+        self.bridge_token.textChanged.connect(lambda _text: self._emit_settings())
+        self.bubble_seconds.valueChanged.connect(lambda _value: self._emit_settings())
+        self.name_edit.textChanged.connect(lambda _text: self._meta_timer.start())
+        self.desc_edit.textChanged.connect(self._meta_timer.start)
+
+    def _emit_settings(self) -> None:
+        if self._initializing:
+            return
+        target = self.result_settings()
+        self._settings = target
+        self.settingsChanged.emit(target)
+
+    def _on_autostart_toggled(self, checked: bool) -> None:
+        if checked != is_autostart_enabled():
+            set_autostart(checked)
+        self._emit_settings()
+
+    def _flush_meta_edit(self) -> None:
+        """把防抖定时器里还没落盘的名称 / 介绍立刻写回 pet.json。"""
+        if self._meta_timer.isActive():
+            self._meta_timer.stop()
+        edited = self._save_meta_edit(show_warning=False)
+        if edited:
+            self.petMetaChanged.emit(edited)
+
+    def sync_bridge_status(self, status: str) -> None:
+        """控制器起停接口后把最新状态写到设置页。"""
+        self._bridge_status = status
+        if not self.bridge_check.isChecked():
+            self.bridge_state.setText(tr("接口未开启"))
+        else:
+            port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
+            self.bridge_state.setText(
+                status or tr("运行中：127.0.0.1:{port}", port=port)
+            )
 
     # -- 结果 ---------------------------------------------------------
     def result_settings(self) -> AppSettings:
         settings = self._settings.copy()
-        settings.pet_id = self._selected_id()
+        settings.pet_id = self._settings.pet_id or self._selected_id()
         settings.bridge_port = self.bridge_port.value() if self.bridge_check.isChecked() else 0
         settings.bridge_token = self.bridge_token.text().strip()
         settings.bubble_seconds = self.bubble_seconds.value()
@@ -2128,55 +2203,44 @@ class SettingsDialog(QDialog):
         return settings
 
     def sync_language(self, code: str) -> None:
-        """外部（托盘菜单）换了语言：把下拉拨过去，免得点「确定」又把它改回去。
+        """外部（托盘菜单）换了语言：把下拉拨过去（不触发回写）。
 
         页面文字不重建（用户正站在里面），重新打开一次就是新语言。
         """
         index = self.language_combo.findData(code)
         if index >= 0:
+            self.language_combo.blockSignals(True)
             self.language_combo.setCurrentIndex(index)
+            self.language_combo.blockSignals(False)
             self._settings.language = self.language_combo.currentData() or AUTO_CODE
 
-    def accept(self) -> None:
-        if self._current_package is None and self.list_widget.count() > 1:
-            QMessageBox.warning(
-                self, tr("无法切换"), tr("当前选中的宠物加载失败，请换一只。")
-            )
-            return
-        if not self._proxy_valid():
-            self.proxy_edit.setFocus()
-            return
-        edited_id = self._save_meta_edit()
-        if edited_id is None:
-            return
-        target = self.result_settings()
-        if target.autostart != is_autostart_enabled():
-            set_autostart(target.autostart)
-        self._settings = target
-        super().accept()
-        if edited_id:
-            self.petMetaChanged.emit(edited_id)
-
-    def _save_meta_edit(self) -> str | None:
-        """把改过的名称 / 介绍写回 pet.json；返回被修改的 id，出错返回 None。"""
-        entry = self._library.get(self._selected_id())
+    def _save_meta_edit(self, entry_id: str = "", show_warning: bool = False) -> str:
+        """把改过的名称 / 介绍写回 pet.json；返回被修改的 id，出错 / 未改返回空串。"""
+        target_id = entry_id or self._meta_entry_id or self._selected_id()
+        entry = self._library.get(target_id)
         if entry is None or entry.meta.builtin or entry.meta.folder is None:
             return ""
         new_name = self.name_edit.text().strip()
         new_desc = self.desc_edit.toPlainText().strip()
         if not new_name:
-            QMessageBox.warning(self, tr("保存失败"), tr("宠物名称不能为空"))
-            self.name_edit.setFocus()
-            return None
+            if show_warning:
+                QMessageBox.warning(self, tr("保存失败"), tr("宠物名称不能为空"))
+                self.name_edit.setFocus()
+            else:
+                self.meta_hint.setText(tr("宠物名称不能为空"))
+            return ""
         if new_name == entry.meta.name and new_desc == entry.meta.description:
             return ""
         try:
             self._library.update_pet_meta(entry.id, new_name, new_desc)
         except PetError as exc:
             logger.warning("保存宠物信息失败（%s）：%s", entry.id, exc, exc_info=exc)
-            QMessageBox.warning(self, tr("保存失败"), str(exc))
-            return None
-        self._fill_meta_editor(entry)
+            if show_warning:
+                QMessageBox.warning(self, tr("保存失败"), str(exc))
+            else:
+                self.meta_hint.setText(f"{tr('保存失败')}：{exc}")
+            return ""
+        self.meta_hint.setText(tr("修改名称 / 介绍会立刻写回宠物目录里的 pet.json。"))
         self._refresh_entry_label(entry)
         self._rebuild_leaderboard()
         return entry.id

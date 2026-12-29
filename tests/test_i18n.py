@@ -147,7 +147,7 @@ def test_source_has_keys():
     keys = _checker().collect_keys()
     assert len(keys) > 100
     # 抽样：几个一定会出现的界面文案
-    for key in ("确定", "取消", "设置…", "隐藏宠物"):
+    for key in ("取消", "设置…", "隐藏宠物"):
         assert key in keys
 
 
