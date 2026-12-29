@@ -8,8 +8,8 @@ import time
 from collections import deque
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtCore import QObject, QPoint, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 
 from . import __version__, updater
@@ -120,8 +120,11 @@ class PetApplication(QObject):
         self.tray.languageSelected.connect(self.select_language)
         self.tray.checkUpdateRequested.connect(lambda: self.check_for_updates(manual=True))
         self.tray.updateNotificationClicked.connect(self._on_update_notification_clicked)
+        self.tray.alwaysOnTopToggled.connect(self.set_always_on_top)
+        self.tray.openPetFolderRequested.connect(self.open_pet_folder)
         self.tray.quitRequested.connect(self.quit)
         self.tray.set_language(self.settings.language)
+        self.tray.set_always_on_top(self.settings.always_on_top)
 
         # 宠物头顶的对话气泡（本地接口 / 预览按钮共用）
         self.bubble = SpeechBubble()
@@ -197,6 +200,7 @@ class PetApplication(QObject):
             self.library.scan()
         self.window.set_pet_height(loaded.pet_height)
         self.window.set_always_on_top(loaded.always_on_top)
+        self.tray.set_always_on_top(loaded.always_on_top)
         self.window.set_wander(loaded.wander)
         self.window.set_click_through(loaded.click_through)
         self._apply_bubble_style()
@@ -658,6 +662,7 @@ class PetApplication(QObject):
 
         self.window.set_pet_height(new_settings.pet_height)
         self.window.set_always_on_top(new_settings.always_on_top)
+        self.tray.set_always_on_top(new_settings.always_on_top)
         self.window.set_wander(new_settings.wander)
         self.window.set_click_through(new_settings.click_through)
         self._apply_bubble_style()
@@ -702,6 +707,25 @@ class PetApplication(QObject):
             self._dialog.sync_language(code)
 
     # -- 托盘动作 -----------------------------------------------------
+    def set_always_on_top(self, enabled: bool) -> None:
+        """宠物右键菜单 / 托盘里直接切换置顶：立刻生效并写配置。"""
+        enabled = bool(enabled)
+        changed = self.settings.always_on_top != enabled
+        self.settings.always_on_top = enabled
+        self.window.set_always_on_top(enabled)
+        self.tray.set_always_on_top(enabled)
+        if self._dialog is not None and self._dialog.isVisible():
+            self._dialog.sync_always_on_top(enabled)
+        if changed:
+            self._save_settings()
+
+    def open_pet_folder(self) -> bool:
+        """打开当前宠物所在的文件夹（内置宠物没有目录，返回 False）。"""
+        entry = self.library.get(self.current_pet_id) or self._current_entry
+        if entry is None or entry.meta.builtin or entry.meta.folder is None:
+            return False
+        return QDesktopServices.openUrl(QUrl.fromLocalFile(str(entry.meta.folder)))
+
     def toggle_pet_visibility(self) -> None:
         if self.window.isVisible():
             self.window.hide()
@@ -940,6 +964,23 @@ class PetApplication(QObject):
         settings_action = menu.addAction(tr("设置…"))
         settings_action.setIcon(menu_icon("gear"))
         settings_action.triggered.connect(self.open_settings)
+        top_action = menu.addAction(tr("始终显示在最前面"))
+        top_action.setCheckable(True)
+        top_action.setChecked(bool(self.settings.always_on_top))
+        top_action.setIcon(
+            menu_icon("check") if self.settings.always_on_top else menu_icon("pin")
+        )
+        top_action.triggered.connect(self.set_always_on_top)
+        current_entry = self.library.get(self.current_pet_id) or self._current_entry
+        has_folder = (
+            current_entry is not None
+            and not current_entry.meta.builtin
+            and current_entry.meta.folder is not None
+        )
+        folder_action = menu.addAction(tr("打开所在目录"))
+        folder_action.setIcon(menu_icon("folder"))
+        folder_action.setEnabled(has_folder)
+        folder_action.triggered.connect(self.open_pet_folder)
         visible = self.window.isVisible()
         hide_action = menu.addAction(tr("隐藏宠物") if visible else tr("显示宠物"))
         hide_action.setIcon(menu_icon("eye" if visible else "eye-off"))

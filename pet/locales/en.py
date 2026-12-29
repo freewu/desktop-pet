@@ -118,6 +118,8 @@ MESSAGES: dict[str, str] = {
     "忙碌": "Busy",
     "恢复默认": "Reset to default",
     "打开宠物目录": "Open the pets folder",
+    "打开所在目录": "Open folder",
+    "在文件管理器中打开选中宠物所在的文件夹（内置宠物不可用）": "Open the selected pet’s folder in the file manager (not available for the built-in pet)",
     "打开日志目录": "Open the log folder",
     "打开站点 ↗": "Open site ↗",
     "找不到 spritesheet.webp / spritesheet.png": "Cannot find spritesheet.webp / spritesheet.png",

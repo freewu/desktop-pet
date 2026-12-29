@@ -17,7 +17,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-508%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-511%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -59,10 +59,10 @@ and any local program can make it talk or act through a tiny HTTP API.
 - **Import from a link (pluggable)** — paste a pet-page URL and the sprite sheet plus `pet.json` are downloaded for you. Supports `petscodex.com`, `codex-pets.net`, `codexpets.org`, `codexpets.net`, `codex-pets.org`, `codexpets.app`, `codingpets.com` and `petdex.dev`; adding a site is one small plugin, no UI changes.
 - **Import / export `.zip`** — pack a pet into a single `.zip` to hand to a friend, and unpack one safely (path-traversal checks, size and file-count limits, tolerant of a wrapping folder).
 - **De-duplicated imports** — pets are compared by a sha256 fingerprint of the sprite sheet, so importing the same pet twice never leaves a second copy: identical content reuses the existing entry, same id with new content upgrades it in place.
-- **Desktop window** — frameless, transparent, always-on-top, click-through, free dragging, idle wandering (walks at an angle and tilts its body while moving), click / double-click reactions and scroll-wheel resizing.
-- **Tray menu** — show / hide, switch pet, settings, reset position, interface language and quit, with the version pinned in the tooltip and at the bottom of the menu. Every entry carries a coloured icon, and each pet in the switch list is previewed by its own idle frame (the current one has a tick badge).
+- **Desktop window** — frameless, transparent, always-on-top (toggleable straight from the pet’s right-click or the tray menu), click-through, free dragging, idle wandering (walks at an angle and tilts its body while moving), click / double-click reactions and scroll-wheel resizing.
+- **Tray menu** — show / hide, switch pet, toggle always-on-top, open the current pet’s folder, settings, reset position, interface language and quit, with the version pinned in the tooltip and at the bottom of the menu. Every entry carries a coloured icon, and each pet in the switch list is previewed by its own idle frame (the current one has a tick badge).
 - **Update detection** — checks GitHub Releases on startup in a background thread (can be turned off in **General → Check for updates on startup**) and posts a tray notification when a newer version exists; clicking the notification or **About → Check for Updates…** downloads the release package for your platform, replaces the app and restarts (running from source just offers the download page). A manual check opens a “Checking for updates…” window right away and swaps in the result in place, so the UI never waits on the network. An optional HTTP / HTTPS / SOCKS proxy (http / https / socks4 / socks5) for GitHub Releases can be set in **General → Update proxy**. When the anonymous GitHub API rate limit is hit it automatically falls back to the `releases.atom` feed.
-- **Six-tab settings dialog** — Pets (list, live preview, editable pet name / description written back to `pet.json`, coloured animation-state tags, import / export), Leaderboard (cumulative display time per pet, refreshed live and ranked from most to least), Market (cards for the supported pet sites), General (size, behaviour, launch at login, update proxy, language), Interaction (local API, optional message queue, speech bubble, action runner) and About.
+- **Six-tab settings dialog** — Pets (list, live preview, editable pet name / description written back to `pet.json`, coloured animation-state tags, import / export, open containing folder), Leaderboard (cumulative display time per pet, refreshed live and ranked from most to least), Market (cards for the supported pet sites), General (size, behaviour, launch at login, update proxy, language), Interaction (local API, optional message queue, speech bubble, action runner) and About.
 - **Local HTTP API and speech bubbles** — any local program can post a line (with optional per-message colour and opacity) and the pet shows it in a cartoon bubble above its head, or post an action (waving, jumping, running, failed, thinking…) to make it move. Binds `127.0.0.1` only, optional access token. Turn on **Settings → Interaction → Enable message queue** and incoming messages wait in a queue instead of overwriting each other.
 - **Five interface languages** — Simplified Chinese, Traditional Chinese, English, Japanese and Spanish. Follows the system by default and can be switched from the settings dialog or straight from the tray menu without restarting.
 - **Built to survive** — single-instance guard, persisted configuration (including per-pet display time totals) loaded in a background thread so startup never blocks, a procedurally drawn built-in pet when no assets are available, and every swallowed exception (config, pet loading, imports, zip, threads) lands in `logs/<yyyy-mm-dd>.log` with a stack trace.
@@ -75,7 +75,7 @@ and any local program can make it talk or act through a tiny HTTP API.
   <tr>
     <td align="center" width="50%">
       <img src="docs/images/settings-pets.png" width="430" alt="Settings dialog, Pets tab">
-      <br><sub><b>Pets</b> — list, live preview with coloured state tags, import / export</sub>
+      <br><sub><b>Pets</b> — list, live preview with coloured state tags, import / export / open folder</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/images/settings-leaderboard.png" width="430" alt="Settings dialog, Leaderboard tab">
@@ -147,7 +147,9 @@ On Windows you can also double-click `run.bat` / run `run.ps1` — both start th
 | Left click | wave (`waving`) |
 | Double click | hop (`jumping`) |
 | Scroll wheel | resize the pet (80–420 px tall) |
-| Right click | menu: switch pet / settings / hide / quit |
+| Right click | menu: switch pet / settings / always on top / open containing folder / hide / quit |
+| Right click / Tray → Always on top | toggle always-on-top instantly and persist it |
+| Right click / Tray / Settings → Pets → Open folder | open the current pet’s folder in the file manager (disabled for the built-in pet) |
 | Tray single click | show or hide the pet |
 | Settings → Pets → name / description | edit the pet's display name and description; **OK** writes them back to `pet.json` (built-in pet is read-only) |
 | Settings → Pets → coloured tags | preview any animation state; the desktop pet is untouched |

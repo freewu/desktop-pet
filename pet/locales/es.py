@@ -118,6 +118,8 @@ MESSAGES: dict[str, str] = {
     "忙碌": "Ocupada",
     "恢复默认": "Restaurar valores",
     "打开宠物目录": "Abrir la carpeta de mascotas",
+    "打开所在目录": "Abrir carpeta",
+    "在文件管理器中打开选中宠物所在的文件夹（内置宠物不可用）": "Abrir en el gestor de archivos la carpeta de la mascota seleccionada (no disponible para la mascota integrada)",
     "打开日志目录": "Abrir la carpeta de registros",
     "打开站点 ↗": "Abrir el sitio ↗",
     "找不到 spritesheet.webp / spritesheet.png": "No se encuentra spritesheet.webp / spritesheet.png",

@@ -363,7 +363,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     这样启动时**不用**把整库宠物图集都解码一遍（实测切图标前 `start()` 0.28s → 现在 0.10s）。
   - **其它图标全部 QPainter 现画**（`menu_icon(kind, color=None)`，18×18：彩色圆角方块 +
     深色字形，字形有 `eye` / `eye-off` / `gear` / `target` / `power` / `paw` / `globe` /
-    `check` / `dot`）。**不要用 emoji**：offscreen 平台没有字形，会画成方框，也测不了。
+    `update` / `pin` / `folder` / `check` / `dot`）。**不要用 emoji**：offscreen 平台没有
+    字形，会画成方框，也测不了。
   - **图标 pixmap 一律 2 倍渲染**（`ICON_SCALE = 2`）：`QPixmap(size*2, size*2)` +
     `setDevicePixelRatio(2)`，`QPainter` 的坐标就已经是逻辑像素——**不要再 `scale(2,2)`**，
     再乘一次等于放大一倍、只留左上角那一块在 20×20 的图里（实测：对勾徽标被裁到只剩右下角几个点）。
@@ -374,6 +375,16 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     “当前宠物 / 当前语言”改用 `menu_icon("check")`（蓝底对勾）或宠物图标上的对勾徽标，
     其余用 `menu_icon("dot", dot_color(名字))` 彩色圆点。
   - 宠物菜单的“隐藏 / 显示宠物”按 `window.isVisible()` 选文字和图标（eye / eye-off）。
+  - **置顶开关**：托盘 `_top_action` 与宠物右键菜单都有「始终显示在最前面」可勾选项；
+    点一下 `PetApplication.set_always_on_top()` 立即调 `PetWindow.set_always_on_top()`
+    （`raise_()` 保证重新上顶）、同步托盘图标与设置页 `top_check`（`sync_always_on_top()`，
+    blockSignals 防回写）并 `_save_settings()`。菜单勾选态用图标表达：选中 = `check`，
+    未选 = `pin`；`PetWindow.always_on_top` 只读属性暴露当前状态。
+  - **打开所在目录**：宠物右键菜单 / 托盘菜单 / 设置页「宠物」页都有「打开所在目录」，
+    用 `QDesktopServices.openUrl(QUrl.fromLocalFile(entry.meta.folder))` 打开当前（或选中）
+    宠物的磁盘目录；内置宠物（`entry.meta.builtin` 或 `folder is None`）按钮 / 菜单项置灰
+    （托盘在 `sync_pets()` 里按当前宠物状态启用，设置页在 `_on_item_changed()` 里切换
+    `open_folder_button`）。
   - macOS 的托盘菜单是原生菜单，QSS 会被忽略（只是跟随系统外观），功能不受影响。
 - **更新检测 / 自更新**（`pet/updater.py` + `pet/updatedialog.py`）：
   - 启动 4 秒后（`PetApplication.AUTO_UPDATE_DELAY_MS`）向 `RELEASES_API_URL`
@@ -797,6 +808,17 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发版（右键 / 托盘直接切换置顶 + 打开宠物所在目录）
+
+- 宠物右键菜单与托盘菜单新增「始终显示在最前面」开关（`always_on_top`）：点一下立刻让
+  桌面宠物置顶 / 取消置顶并写入配置，托盘图标和已打开的设置页复选框同步；`PetWindow`
+  新增只读 `always_on_top`，重新置顶时 `raise_()`。
+- 宠物右键菜单、托盘菜单与设置页「宠物」页新增「打开所在目录」：用系统文件管理器直接打开
+  当前 / 选中宠物所在的磁盘目录；内置宠物没有目录，入口置灰。
+- 新增 `pin` / `folder` 菜单图标，四语言各补 2 条译文（268/268）；测试新增 3 项
+  （设置页按钮与内置禁用 / 右键菜单切换置顶与打开目录 / 托盘入口跟随当前宠物），
+  全量 511 项；三份 README、官网五语言与截图同步，测试徽章 508 → 511。
 
 ### 未发版（设置页编辑宠物名称 / 介绍并写回 pet.json）
 

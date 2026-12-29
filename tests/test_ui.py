@@ -2146,3 +2146,121 @@ def test_settings_builtin_pet_meta_is_read_only(controller):
     assert not dialog.desc_edit.isEnabled()
     assert dialog.name_edit.text() == controller.library.builtin.name
     assert dialog.meta_hint.text() == "内置宠物没有 pet.json，无法修改名称与介绍"
+
+
+def test_settings_open_pet_folder_button(controller, tmp_path, monkeypatch):
+    """宠物页「打开所在目录」打开选中宠物的实际目录；内置宠物禁用。"""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+
+    folder = _make_pet_dir(tmp_path / "folder-pet", "folder-pet")
+    entry = controller.library.import_folder(folder, pets_dir())
+    controller.switch_pet(entry.id)
+    controller.open_settings()
+    dialog = controller._dialog
+
+    selected = None
+    for row in range(dialog.list_widget.count()):
+        item = dialog.list_widget.item(row)
+        if item.data(PET_ROLE) == entry.id:
+            selected = item
+            break
+    assert selected is not None
+    dialog.list_widget.setCurrentItem(selected)
+    assert dialog.open_folder_button.isEnabled()
+
+    opened: list[str] = []
+    monkeypatch.setattr(
+        QDesktopServices,
+        "openUrl",
+        lambda url: opened.append(url.toString()) or True,
+    )
+    dialog.open_folder_button.click()
+    assert opened == [QUrl.fromLocalFile(str(entry.meta.folder)).toString()]
+
+    builtin_item = next(
+        dialog.list_widget.item(row)
+        for row in range(dialog.list_widget.count())
+        if dialog.list_widget.item(row).data(PET_ROLE) == controller.library.builtin.id
+    )
+    dialog.list_widget.setCurrentItem(builtin_item)
+    assert not dialog.open_folder_button.isEnabled()
+    assert dialog.open_folder_button in dialog.pets_page.findChildren(type(dialog.open_folder_button))
+
+
+def test_pet_menu_toggles_always_on_top_and_opens_folder(
+    controller, tmp_path, monkeypatch
+):
+    """宠物右键菜单直接切换置顶 / 打开当前宠物目录，并同步托盘与设置页。"""
+    from PySide6.QtCore import QUrl, Qt
+    from PySide6.QtGui import QDesktopServices
+
+    folder = _make_pet_dir(tmp_path / "menu-pet", "menu-pet")
+    entry = controller.library.import_folder(folder, pets_dir())
+    controller.switch_pet(entry.id)
+    controller.open_settings()
+    dialog = controller._dialog
+
+    opened: list[str] = []
+    monkeypatch.setattr(
+        QDesktopServices,
+        "openUrl",
+        lambda url: opened.append(url.toString()) or True,
+    )
+
+    menu = controller._build_pet_menu()
+    folder_action = next(a for a in menu.actions() if a.text() == "打开所在目录")
+    assert folder_action.isEnabled()
+    folder_action.trigger()
+    assert opened == [QUrl.fromLocalFile(str(entry.meta.folder)).toString()]
+
+    top_action = next(a for a in menu.actions() if a.text() == "始终显示在最前面")
+    assert top_action.isCheckable() and top_action.isChecked()
+    assert controller.window.always_on_top is True
+    assert controller.window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+
+    top_action.trigger()
+    assert controller.settings.always_on_top is False
+    assert controller.window.always_on_top is False
+    assert not (controller.window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint)
+    assert AppSettings.load().always_on_top is False
+    assert controller.tray._top_action.isChecked() is False
+    assert dialog.top_check.isChecked() is False
+    menu.close()
+
+    # 托盘菜单的同一项也能切回来
+    controller.tray._top_action.trigger()
+    assert controller.settings.always_on_top is True
+    assert controller.window.always_on_top is True
+    assert AppSettings.load().always_on_top is True
+    assert controller.tray._top_action.isChecked() is True
+    assert dialog.top_check.isChecked() is True
+
+    # 内置宠物没有目录：右键菜单 / 托盘项都置灰
+    controller.switch_pet(controller.library.builtin.id)
+    assert controller.tray._open_folder_action.isEnabled() is False
+    menu = controller._build_pet_menu()
+    builtin_folder = next(a for a in menu.actions() if a.text() == "打开所在目录")
+    assert builtin_folder.isEnabled() is False
+    assert not controller.open_pet_folder()
+    menu.close()
+
+
+def test_tray_open_folder_tracks_imported_pet(controller, tmp_path, monkeypatch):
+    """托盘「打开所在目录」跟随当前宠物：导入的宠物可打开，内置宠物禁用。"""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+
+    folder = _make_pet_dir(tmp_path / "tray-folder-pet", "tray-folder-pet")
+    entry = controller.library.import_folder(folder, pets_dir())
+    controller.switch_pet(entry.id)
+    assert controller.tray._open_folder_action.isEnabled()
+
+    opened: list[str] = []
+    monkeypatch.setattr(
+        QDesktopServices,
+        "openUrl",
+        lambda url: opened.append(url.toString()) or True,
+    )
+    controller.tray._open_folder_action.trigger()
+    assert opened == [QUrl.fromLocalFile(str(entry.meta.folder)).toString()]

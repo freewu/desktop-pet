@@ -45,6 +45,8 @@ ICON_COLORS: dict[str, str] = {
     "paw": "#fbbf24",
     "globe": "#38bdf8",
     "update": "#f472b6",
+    "pin": "#f59e0b",
+    "folder": "#fb7185",
     "check": "#3d7cf4",
     "dot": "#60a5fa",
 }
@@ -165,6 +167,31 @@ def _glyph(painter: QPainter, kind: str, color: QColor) -> None:
             )
         )
         painter.drawLine(QPointF(4.8, 13.8), QPointF(ICON_SIZE - 4.8, 13.8))
+        return
+
+    if kind == "pin":
+        # 图钉：圆头 + 针尖（始终置顶）
+        painter.drawEllipse(QRectF(center - 3.1, 2.8, 6.2, 4.8))
+        painter.drawLine(QPointF(center - 2.4, 7.4), QPointF(center - 2.4, 10.2))
+        painter.drawLine(QPointF(center + 2.4, 7.4), QPointF(center + 2.4, 10.2))
+        painter.drawLine(QPointF(center, 10.2), QPointF(center, 15.2))
+        return
+
+    if kind == "folder":
+        # 文件夹：带标签的轮廓（打开所在目录）
+        painter.drawPolyline(
+            QPolygonF(
+                [
+                    QPointF(3.0, 13.4),
+                    QPointF(3.0, 5.2),
+                    QPointF(7.3, 5.2),
+                    QPointF(9.0, 6.9),
+                    QPointF(15.0, 6.9),
+                    QPointF(15.0, 13.4),
+                    QPointF(3.0, 13.4),
+                ]
+            )
+        )
         return
 
     # dot：宠物列表 / 语言条目前的实心圆点

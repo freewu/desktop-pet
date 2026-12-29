@@ -150,6 +150,10 @@ class PetWindow(QWidget):
     def pet_height(self) -> int:
         return self._height
 
+    @property
+    def always_on_top(self) -> bool:
+        return self._always_on_top
+
     def set_always_on_top(self, enabled: bool) -> None:
         if enabled == self._always_on_top:
             return
@@ -158,6 +162,8 @@ class PetWindow(QWidget):
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, enabled)
         if visible:
             self.show()
+            if enabled:
+                self.raise_()
 
     def set_click_through(self, enabled: bool) -> None:
         self._click_through = enabled

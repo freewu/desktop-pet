@@ -24,6 +24,8 @@ class PetTray(QObject):
     languageSelected = Signal(str)
     checkUpdateRequested = Signal()
     updateNotificationClicked = Signal()
+    alwaysOnTopToggled = Signal(bool)
+    openPetFolderRequested = Signal()
     quitRequested = Signal()
 
     def __init__(self, library: PetLibrary, parent: QWidget | None = None):
@@ -43,6 +45,15 @@ class PetTray(QObject):
         self._visible_action.setIcon(menu_icon("eye"))
         self._visible_action.triggered.connect(self.toggleRequested.emit)
 
+        self._always_on_top = True
+        self._top_action = self._menu.addAction(tr("始终显示在最前面"))
+        self._top_action.setCheckable(True)
+        self._top_action.setChecked(True)
+        self._top_action.setIcon(menu_icon("check"))
+        self._top_action.triggered.connect(
+            lambda checked: self.alwaysOnTopToggled.emit(bool(checked))
+        )
+
         self._pets_menu = self._menu.addMenu(tr("切换宠物"))
         self._pets_menu.setIcon(menu_icon("paw"))
         self._menu.addSeparator()
@@ -50,6 +61,11 @@ class PetTray(QObject):
         self._settings_action = self._menu.addAction(tr("设置…"))
         self._settings_action.setIcon(menu_icon("gear"))
         self._settings_action.triggered.connect(self.settingsRequested.emit)
+
+        self._open_folder_action = self._menu.addAction(tr("打开所在目录"))
+        self._open_folder_action.setIcon(menu_icon("folder"))
+        self._open_folder_action.setEnabled(False)
+        self._open_folder_action.triggered.connect(self.openPetFolderRequested.emit)
 
         self._reset_action = self._menu.addAction(tr("重置宠物位置"))
         self._reset_action.setIcon(menu_icon("target"))
@@ -124,6 +140,14 @@ class PetTray(QObject):
         self._visible_action.setText(tr("隐藏宠物") if visible else tr("显示宠物"))
         self._visible_action.setIcon(menu_icon("eye" if visible else "eye-off"))
 
+    def set_always_on_top(self, enabled: bool) -> None:
+        """同步托盘里「始终显示在最前面」的勾选状态（图标表达勾选）。"""
+        self._always_on_top = bool(enabled)
+        self._top_action.setChecked(self._always_on_top)
+        self._top_action.setIcon(
+            menu_icon("check") if self._always_on_top else menu_icon("pin")
+        )
+
     # -- 语言 ---------------------------------------------------------
     def set_language(self, code: str) -> None:
         """记住配置里的语言代码（``auto`` = 跟随系统）并刷新勾选状态。"""
@@ -165,8 +189,10 @@ class PetTray(QObject):
         visible = getattr(self, "_text_visible", True)
         self._visible_action.setText(tr("隐藏宠物") if visible else tr("显示宠物"))
         self._visible_action.setIcon(menu_icon("eye" if visible else "eye-off"))
+        self._top_action.setText(tr("始终显示在最前面"))
         self._pets_menu.setTitle(tr("切换宠物"))
         self._settings_action.setText(tr("设置…"))
+        self._open_folder_action.setText(tr("打开所在目录"))
         self._reset_action.setText(tr("重置宠物位置"))
         self._update_action.setText(tr("检查更新…"))
         self._language_menu.setTitle(tr("界面语言"))
@@ -215,6 +241,12 @@ class PetTray(QObject):
             self._pet_items.append((action, entry, current))
             self._pet_group.addAction(action)
             self._pets_menu.addAction(action)
+        current_entry = self._library.get(current_id)
+        self._open_folder_action.setEnabled(
+            current_entry is not None
+            and not current_entry.meta.builtin
+            and current_entry.meta.folder is not None
+        )
         self._pets_menu.addSeparator()
         # 每次重建菜单都会新建这个动作，语言切换后靠 retranslate() 改文字
         self._more_action = self._pets_menu.addAction(tr("浏览全部宠物…"))

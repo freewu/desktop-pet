@@ -806,6 +806,13 @@ class SettingsDialog(QDialog):
         self.export_button.setToolTip(tr("把当前选中的宠物打包成一个 .zip，方便发给别人"))
         self.export_button.clicked.connect(self._on_export_zip)
         buttons.addWidget(self.export_button)
+
+        self.open_folder_button = QPushButton(tr("打开所在目录"))
+        self.open_folder_button.setToolTip(
+            tr("在文件管理器中打开选中宠物所在的文件夹（内置宠物不可用）")
+        )
+        self.open_folder_button.clicked.connect(self._on_open_pet_folder)
+        buttons.addWidget(self.open_folder_button)
         buttons.addStretch(1)
         left.addLayout(buttons)
         body.addLayout(left, 3)
@@ -1828,6 +1835,19 @@ class SettingsDialog(QDialog):
                 tr("修改名称 / 介绍后点「确定」，会写回宠物目录里的 pet.json。")
             )
 
+    def _on_open_pet_folder(self) -> None:
+        """在系统文件管理器里打开当前选中的宠物所在目录。"""
+        entry = self._library.get(self._selected_id())
+        if entry is None or entry.meta.builtin or entry.meta.folder is None:
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(entry.meta.folder)))
+
+    def sync_always_on_top(self, enabled: bool) -> None:
+        """托盘 / 右键菜单改了置顶时，把设置页的复选框拨过去（不覆盖别处改动）。"""
+        self.top_check.blockSignals(True)
+        self.top_check.setChecked(bool(enabled))
+        self.top_check.blockSignals(False)
+
     def _refresh_entry_label(self, entry) -> None:
         """保存名称后同步列表里那一行的文字（保持「（当前）」后缀）。"""
         for row in range(self.list_widget.count()):
@@ -1852,6 +1872,7 @@ class SettingsDialog(QDialog):
         self._fill_action_combo()
         exportable = not entry.meta.builtin and entry.meta.folder is not None
         self.export_button.setEnabled(exportable)
+        self.open_folder_button.setEnabled(exportable)
         self._fill_meta_editor(entry)
         # 列表里其他宠物的精灵图不再占用内存
         if self._previous_entry is not None and self._previous_entry is not entry:
