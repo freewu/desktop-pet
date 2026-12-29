@@ -113,6 +113,8 @@ def pets_dir() -> Path:
 @dataclass
 class AppSettings:
     pet_id: str = ""
+    # 在设置页宠物列表里置顶的宠物 id（按置顶顺序排在列表最前面）
+    pinned_pets: list[str] = field(default_factory=list)
     pet_height: int = DEFAULT_PET_HEIGHT
     always_on_top: bool = True
     wander: bool = True
@@ -190,7 +192,22 @@ class AppSettings:
                     continue
             elif isinstance(current, list):
                 if isinstance(value, list):
-                    setattr(settings, key, [str(v) for v in value])
+                    if key == "pinned_pets":
+                        cleaned_ids: list[str] = []
+                        for raw in value:
+                            if not isinstance(raw, str):
+                                logger.warning(
+                                    "配置项 %s 的取值非法：%r（应为字符串，已跳过）",
+                                    key,
+                                    raw,
+                                )
+                                continue
+                            pet_id = raw.strip()
+                            if pet_id and pet_id not in cleaned_ids:
+                                cleaned_ids.append(pet_id)
+                        setattr(settings, key, cleaned_ids)
+                    else:
+                        setattr(settings, key, [str(v) for v in value])
             elif isinstance(current, dict):
                 if isinstance(value, dict):
                     cleaned: dict[str, int] = {}

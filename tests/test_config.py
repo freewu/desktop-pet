@@ -134,6 +134,22 @@ def test_sync_autostart_command_updates_old_entry(monkeypatch):
     assert config.sync_autostart_command() is False  # 已是最新：不重复写
 
 
+def test_pinned_pets_roundtrip_and_sanitizes_values():
+    settings = AppSettings()
+    settings.pinned_pets = ["alpha", "beta"]
+    settings.save()
+    assert AppSettings.load().pinned_pets == ["alpha", "beta"]
+
+    config_path().write_text(
+        '{"pinned_pets": [" alpha ", "beta", "", 3, null, "alpha"]}',
+        encoding="utf-8",
+    )
+    assert AppSettings.load().pinned_pets == ["alpha", "beta"]
+
+    config_path().write_text('{"pinned_pets": "oops"}', encoding="utf-8")
+    assert AppSettings.load().pinned_pets == []
+
+
 def test_display_seconds_roundtrip_and_sanitizes_values():
     settings = AppSettings()
     settings.pet_display_seconds = {"alpha": 3725, "beta": 42}

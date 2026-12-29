@@ -85,8 +85,12 @@ def test_settings_checkboxes_default_checked(controller):
 
     dialog = SettingsDialog(controller.library, controller.settings)
     boxes = dialog.findChildren(QCheckBox)
-    assert len(boxes) >= 7
-    assert all(box.isChecked() for box in boxes), [b.text() for b in boxes if not b.isChecked()]
+    assert len(boxes) >= 8
+    assert all(box.isChecked() for box in boxes if box is not dialog.pin_check), [
+        b.text() for b in boxes if b is not dialog.pin_check and not b.isChecked()
+    ]
+    # 置顶是每只宠物各自的状态：默认没有宠物被置顶
+    assert not dialog.pin_check.isChecked()
     dialog.close()
 
 
@@ -122,7 +126,9 @@ def test_settings_dialog_imports_pet(controller, tmp_path, monkeypatch):
     dialog.close()
 
 
-def _make_pet_dir(folder: Path, pet_id: str, blank: bool = False) -> Path:
+def _make_pet_dir(
+    folder: Path, pet_id: str, blank: bool = False, color: str = "#ff8800"
+) -> Path:
     """造一只宠物目录；blank=True 时精灵图全透明。"""
     import json
 
@@ -132,7 +138,7 @@ def _make_pet_dir(folder: Path, pet_id: str, blank: bool = False) -> Path:
 
     folder.mkdir(parents=True, exist_ok=True)
     image = QImage(CELL_WIDTH * COLUMNS, CELL_HEIGHT * 9, QImage.Format.Format_ARGB32)
-    image.fill(QColor(0, 0, 0, 0) if blank else QColor("#ff8800"))
+    image.fill(QColor(0, 0, 0, 0) if blank else QColor(color))
     assert image.save(str(folder / "spritesheet.png"))
     (folder / "pet.json").write_text(
         json.dumps({"id": pet_id, "displayName": pet_id}), encoding="utf-8"
@@ -270,24 +276,26 @@ def test_settings_split_into_tabs(controller):
         dialog.import_button,
         dialog.export_button,
         dialog.open_folder_button,
-        dialog.top_check,
+        dialog.pin_check,
         dialog.preview,
         dialog.name_edit,
         dialog.desc_edit,
     ):
         assert dialog.pets_page.isAncestorOf(widget), widget
-    # 基本：大小与其余开关都在这里
+    # 基本：大小与其余开关都在这里（窗口置顶仍属于行为）
     for widget in (
         dialog.size_slider,
         dialog.size_minus,
         dialog.size_plus,
+        dialog.top_check,
         dialog.wander_check,
         dialog.through_check,
         dialog.autostart_check,
     ):
         assert dialog.basic_page.isAncestorOf(widget), widget
-    # 置顶属于宠物列表的操作，不在「基本」页
-    assert not dialog.basic_page.isAncestorOf(dialog.top_check)
+    # 列表内置顶属于宠物页，不在「基本」页；窗口置顶不在「宠物」页
+    assert not dialog.basic_page.isAncestorOf(dialog.pin_check)
+    assert not dialog.pets_page.isAncestorOf(dialog.top_check)
     # 信息页只有说明与按钮
     buttons = [b.text() for b in dialog.info_page.findChildren(QPushButton)]
     assert "项目主页" in buttons and "反馈问题…" in buttons
@@ -2232,6 +2240,99 @@ def test_settings_open_pet_folder_button(controller, tmp_path, monkeypatch):
     dialog.list_widget.setCurrentItem(builtin_item)
     assert not dialog.open_folder_button.isEnabled()
     assert dialog.open_folder_button in dialog.pets_page.findChildren(type(dialog.open_folder_button))
+
+
+def test_settings_pet_list_pin_moves_to_top_and_persists(controller, tmp_path):
+    """宠物列表里的「置顶」把选中的宠物排到最前面，并立即写进配置。"""
+    alpha = controller.library.import_folder(
+        _make_pet_dir(tmp_path / "alpha", "alpha", color="#ff8800"), pets_dir()
+    )
+    zeta = controller.library.import_folder(
+        _make_pet_dir(tmp_path / "zeta", "zeta", color="#00aa55"), pets_dir()
+    )
+    controller.open_settings()
+    dialog = controller._dialog
+
+    def ids():
+        return [
+            dialog.list_widget.item(row).data(PET_ROLE)
+            for row in range(dialog.list_widget.count())
+        ]
+
+    def select(pet_id):
+        for row in range(dialog.list_widget.count()):
+            item = dialog.list_widget.item(row)
+            if item.data(PET_ROLE) == pet_id:
+                dialog.list_widget.setCurrentItem(item)
+                return
+        raise AssertionError(pet_id)
+
+    assert ids()[:3] == [controller.library.builtin.id, alpha.id, zeta.id]
+    select(zeta.id)
+    assert not dialog.pin_check.isChecked()
+    dialog.pin_check.setChecked(True)
+    assert ids()[0] == zeta.id
+    assert dialog.list_widget.item(0).text() == "zeta（置顶）"
+    assert dialog.pin_check.isChecked()
+    assert AppSettings.load().pinned_pets == [zeta.id]
+
+    # 再置顶一只：按置顶顺序排在最前面，其它宠物顺延
+    select(alpha.id)
+    dialog.pin_check.setChecked(True)
+    assert ids()[:2] == [zeta.id, alpha.id]
+    assert AppSettings.load().pinned_pets == [zeta.id, alpha.id]
+
+    # 取消置顶后回到普通顺序
+    select(zeta.id)
+    dialog.pin_check.setChecked(False)
+    assert ids()[0] == alpha.id
+    assert AppSettings.load().pinned_pets == [alpha.id]
+
+    # 关闭再打开，置顶状态和排序都在
+    dialog.close()
+    controller.open_settings()
+    dialog = controller._dialog
+    assert ids()[0] == alpha.id
+    select(alpha.id)
+    assert dialog.pin_check.isChecked()
+    dialog.pin_check.setChecked(False)
+    assert ids()[0] == controller.library.builtin.id
+    assert AppSettings.load().pinned_pets == []
+
+
+def test_settings_list_click_previews_and_double_click_switches_pet(
+    controller, tmp_path
+):
+    """单击只预览，不换桌面宠物；双击才切换并写配置。"""
+    from pet.config import AppSettings
+
+    before = controller.current_pet_id
+    entry = controller.library.import_folder(_make_pet_dir(tmp_path / "other", "other-pet"), pets_dir())
+    controller.open_settings()
+    dialog = controller._dialog
+    assert controller.current_pet_id == before
+
+    item = next(
+        dialog.list_widget.item(row)
+        for row in range(dialog.list_widget.count())
+        if dialog.list_widget.item(row).data(PET_ROLE) == entry.id
+    )
+    dialog.list_widget.setCurrentItem(item)
+    # 单击：右侧预览 / 名称编辑器跟着选中项，桌面宠物不变
+    assert dialog._selected_id() == entry.id
+    assert dialog.name_edit.text() == "other-pet"
+    assert controller.current_pet_id == before
+    assert controller.settings.pet_id == before
+    assert AppSettings.load().pet_id == before
+    assert dialog.list_widget.item(dialog.list_widget.row(item)).text() == "other-pet"
+
+    # 双击：切换桌面宠物，列表标记为当前
+    dialog.list_widget.itemDoubleClicked.emit(item)
+    assert controller.current_pet_id == entry.id
+    assert controller.settings.pet_id == entry.id
+    assert AppSettings.load().pet_id == entry.id
+    assert dialog._settings.pet_id == entry.id
+    assert item.text() == "other-pet（当前）"
 
 
 def test_pet_menu_toggles_always_on_top_and_opens_folder(
