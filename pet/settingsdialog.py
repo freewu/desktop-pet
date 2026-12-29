@@ -809,6 +809,18 @@ class SettingsDialog(QDialog):
         buttons.addWidget(self.open_folder_button)
         buttons.addStretch(1)
         left.addLayout(buttons)
+
+        # 置顶属于宠物列表的操作：勾选立刻让桌面宠物始终显示在最前面
+        self.top_check = QCheckBox(tr("始终显示在最前面"))
+        self.top_check.setChecked(self._settings.always_on_top)
+        self.top_check.setToolTip(
+            tr("也可在宠物右键菜单或托盘菜单里切换置顶")
+        )
+        options_row = QHBoxLayout()
+        options_row.setSpacing(8)
+        options_row.addWidget(self.top_check)
+        options_row.addStretch(1)
+        left.addLayout(options_row)
         body.addLayout(left, 3)
 
         # 右：预览卡片 + 名称 / 介绍
@@ -1127,10 +1139,6 @@ class SettingsDialog(QDialog):
         behavior = QGroupBox(tr("行为"))
         behavior_layout = QVBoxLayout(behavior)
         behavior_layout.setSpacing(8)
-        self.top_check = QCheckBox(tr("始终显示在最前面"))
-        self.top_check.setChecked(self._settings.always_on_top)
-        behavior_layout.addWidget(self.top_check)
-
         self.wander_check = QCheckBox(tr("空闲时在桌面上散步"))
         self.wander_check.setChecked(self._settings.wander)
         behavior_layout.addWidget(self.wander_check)

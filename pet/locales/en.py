@@ -273,4 +273,5 @@ MESSAGES: dict[str, str] = {
     "选完立刻生效：托盘菜单、宠物右键菜单、悬停提示马上换语言；设置页重新打开一次就是新语言。": "Takes effect immediately: the tray menu, the pet's context menu and tooltips switch language right away; reopen this window once and it follows too.",
     "改完立刻生效（会重启接口）": "Takes effect immediately (the API restarts)",
     "修改名称 / 介绍会立刻写回宠物目录里的 pet.json。": "Edits to the name / description are written back to pet.json in the pet folder immediately.",
+    '也可在宠物右键菜单或托盘菜单里切换置顶': 'You can also toggle always-on-top from the pet context menu or the tray menu',
 }

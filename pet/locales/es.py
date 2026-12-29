@@ -273,4 +273,5 @@ MESSAGES: dict[str, str] = {
     "选完立刻生效：托盘菜单、宠物右键菜单、悬停提示马上换语言；设置页重新打开一次就是新语言。": "Se aplica al instante: el menú de la bandeja, el menú contextual de la mascota y las ayudas cambian de idioma al momento; vuelve a abrir esta ventana y también estará en el nuevo idioma.",
     "改完立刻生效（会重启接口）": "Se aplica al instante (la API se reinicia)",
     "修改名称 / 介绍会立刻写回宠物目录里的 pet.json。": "Los cambios en el nombre / la descripción se guardan al instante en el pet.json de la carpeta de la mascota.",
+    '也可在宠物右键菜单或托盘菜单里切换置顶': 'También puedes cambiarlo en el menú contextual de la mascota o en el menú de la bandeja',
 }

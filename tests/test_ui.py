@@ -264,27 +264,30 @@ def test_settings_split_into_tabs(controller):
         "交互",
         "信息",
     ]
-    # 宠物：列表 + 预览 + 导入导出
+    # 宠物：列表 + 预览 + 导入导出 + 列表操作（打开目录 / 置顶）
     for widget in (
         dialog.list_widget,
         dialog.import_button,
         dialog.export_button,
+        dialog.open_folder_button,
+        dialog.top_check,
         dialog.preview,
         dialog.name_edit,
         dialog.desc_edit,
     ):
         assert dialog.pets_page.isAncestorOf(widget), widget
-    # 基本：大小与开关都在这里
+    # 基本：大小与其余开关都在这里
     for widget in (
         dialog.size_slider,
         dialog.size_minus,
         dialog.size_plus,
-        dialog.top_check,
         dialog.wander_check,
         dialog.through_check,
         dialog.autostart_check,
     ):
         assert dialog.basic_page.isAncestorOf(widget), widget
+    # 置顶属于宠物列表的操作，不在「基本」页
+    assert not dialog.basic_page.isAncestorOf(dialog.top_check)
     # 信息页只有说明与按钮
     buttons = [b.text() for b in dialog.info_page.findChildren(QPushButton)]
     assert "项目主页" in buttons and "反馈问题…" in buttons

@@ -378,7 +378,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     “当前宠物 / 当前语言”改用 `menu_icon("check")`（蓝底对勾）或宠物图标上的对勾徽标，
     其余用 `menu_icon("dot", dot_color(名字))` 彩色圆点。
   - 宠物菜单的“隐藏 / 显示宠物”按 `window.isVisible()` 选文字和图标（eye / eye-off）。
-  - **置顶开关**：托盘 `_top_action` 与宠物右键菜单都有「始终显示在最前面」可勾选项；
+  - **置顶开关**：托盘 `_top_action` 与宠物右键菜单都有「始终显示在最前面」可勾选项，
+    设置页的 `top_check` 放在「宠物」页列表下方（宠物列表的操作区，不在「基本」页）；
     点一下 `PetApplication.set_always_on_top()` 立即调 `PetWindow.set_always_on_top()`
     （`raise_()` 保证重新上顶）、同步托盘图标与设置页 `top_check`（`sync_always_on_top()`，
     blockSignals 防回写）并 `_save_settings()`。菜单勾选态用图标表达：选中 = `check`，
@@ -837,7 +838,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 - 设置页底部不再有「确定 / 取消」按钮：所有设置改动即时生效并写入配置——
   `SettingsDialog` 新增 `settingsChanged = Signal(object)`（完整 `AppSettings` 快照），
-  首页开关（置顶 / 漫游 / 穿透 / 自动检查更新 / 本地接口 / 消息队列）、界面语言、
+  开关（宠物页列表操作的置顶、 Basic 页的漫游 / 穿透 / 自动检查更新、交互页的本地接口 /
+  消息队列）、界面语言、
   接口端口与 token、气泡时长 / 底色 / 不透明度、大小滑块与 `−` / `+`、更新代理（合法时）
   改完立刻经 `PetApplication.apply_settings()` 应用并落盘；关闭设置页只收尾不再回滚，
   取消 / 关闭后恢复旧值的「实时预览」机制（`heightPreviewed` / `bubbleStylePreview` /
@@ -847,8 +849,11 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   不再弹窗阻塞；内置宠物仍只读。
 - 接口起停 / 端口变化后控制器把最新状态推回设置页（`sync_bridge_status`）；
   从托盘切语言时设置页下拉 `blockSignals` 同步；列表切换宠物立刻 `petChanged` 生效。
-- 四语言译文删掉失效的「确定」等旧提示、新增 5 条即时生效文案（264/264 全部通过）；
-  三份 README、官网五语言（`f.tray.body` / `shots.sub` / `faq.a2`）同步说明，
+- **置顶开关归属「宠物」页的宠物列表操作区**：`top_check` 从「基本 → 行为」移到
+  `_build_pets_tab()` 左列（列表 + 导入 / 导出 / 打开所在目录按钮下方），tooltip 提示也可在
+  宠物右键 / 托盘菜单切换；「基本 → 行为」只留漫游 / 穿透。
+- 四语言译文删掉失效的「确定」等旧提示、新增即时生效文案与置顶 tooltip（265/265 全部通过）；
+  三份 README、官网五语言（`f.tray.body` / `shots.sub` / `shot.basic` / `faq.a2`）同步说明，
   测试徽章 511 → 512；新增 1 项设置开关即时生效用例，原有取消回滚 / 确定保存用例改成
   即时生效断言，全量 512 项；重跑 `just shots` 更新 `settings-*.png`（底部按钮已移除）。
 

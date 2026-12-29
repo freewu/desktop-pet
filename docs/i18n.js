@@ -86,7 +86,7 @@ window.SITE_I18N = (function () {
       'f.tray.title': '🧺 托盤與設定頁',
       'f.tray.body':
         '托盤單擊顯示 / 隱藏，右鍵切換寵物、開關置頂、開啟目前寵物所在目錄、開啟設定、重設位置、結束。設定頁六個頁籤：\n' +
-        '寵物、排行榜、市集、基本、互動、資訊，所有改動即時生效並寫入設定，底部不再有「確定 / 取消」按鈕；改完名稱 / 介紹會自動寫回 pet.json，「寵物」頁也能直接開啟所選寵物目錄。',
+        '寵物、排行榜、市集、基本、互動、資訊，所有改動即時生效並寫入設定，底部不再有「確定 / 取消」按鈕；改完名稱 / 介紹會自動寫回 pet.json，「寵物」頁也能直接開啟所選寵物目錄，並在清單操作裡切換置頂。',
       'f.market.title': '🛒 八個站點一鍵匯入',
       'f.market.body':
         '市集頁列出 Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、Coding Pets、PetDex 八家站點（帶真實 favicon），\n' +
@@ -120,7 +120,7 @@ window.SITE_I18N = (function () {
       'shot.pets': '<strong>寵物</strong>：清單、可編輯的名稱 / 介紹、預覽與彩色狀態標籤、匯入 / 匯出 / 開啟所在目錄',
       'shot.leaderboard': '<strong>排行榜</strong>：每隻寵物的累計展示時長，由高到低排列',
       'shot.market': '<strong>市集</strong>：八個寵物站點卡片，點一下開站點',
-      'shot.basic': '<strong>基本</strong>：大小（±1 px 微調）、置頂 / 漫遊 / 穿透、開機自啟、更新代理',
+      'shot.basic': '<strong>基本</strong>：大小（±1 px 微調）、漫遊 / 穿透、開機自啟、更新代理',
       'shot.interaction':
         '<strong>互動</strong>：本機介面連接埠與 token、訊息佇列、氣泡時長 / 底色 / 不透明度、選動作立刻執行並產生 curl',
       'shot.info': '<strong>資訊</strong>：版本、專案網址、回報問題、日誌路徑',
@@ -361,7 +361,8 @@ window.SITE_I18N = (function () {
         'the current pet’s folder, open settings, reset the position or quit. The settings page has\n' +
         'six tabs — pets, leaderboard, market, general, interaction and about — and every change\n' +
         'applies and is saved immediately (no OK / Cancel buttons); editing a pet name / description\n' +
-        'writes back to pet.json automatically, and the Pets tab can open the selected pet’s folder too.',
+        'writes back to pet.json automatically, and the Pets tab can open the selected pet’s folder and\n' +
+        'toggle always-on-top from the list actions.',
       'f.market.title': '🛒 One-click import from eight sites',
       'f.market.body':
         'The market tab lists Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app, Coding Pets and PetDex (with\n' +
@@ -399,7 +400,7 @@ window.SITE_I18N = (function () {
       'shot.pets': '<strong>Pets</strong>: list, editable name / description, preview with coloured state tags, import / export / open folder',
       'shot.leaderboard': '<strong>Leaderboard</strong>: cumulative display time for every pet, ranked from most to least',
       'shot.market': '<strong>Market</strong>: cards for the eight pet sites, click to open',
-      'shot.basic': '<strong>General</strong>: size (±1 px), always on top / wander / click-through, launch at login, update proxy',
+      'shot.basic': '<strong>General</strong>: size (±1 px), wander / click-through, launch at login, update proxy',
       'shot.interaction':
         '<strong>Interaction</strong>: API port and token, message queue, bubble duration / colour / opacity, pick an action to play it and get the curl',
       'shot.info': '<strong>About</strong>: version, project URL, issue tracker, log path',
@@ -641,7 +642,7 @@ window.SITE_I18N = (function () {
       'f.tray.body':
         'トレイをクリックで表示 / 非表示、右クリックでペット切り替え・最前面の切り替え・現在のペットのフォルダーを開く・設定・位置リセット・終了。\n' +
         '設定画面は 6 つのタブ（ペット・ランキング・マーケット・基本・連携・情報）で、すべての設定は変更するとすぐ反映・保存されます（OK / キャンセルボタンはありません）。\n' +
-        'ペット名 / 説明を編集すると自動で pet.json に書き戻され、「ペット」タブから選択中のペットのフォルダーも開けます。',
+        'ペット名 / 説明を編集すると自動で pet.json に書き戻され、「ペット」タブから選択中のペットのフォルダーを開いたり、一覧の操作で最前面表示を切り替えたりできます。',
       'f.market.title': '🛒 8 サイトからワンクリック取り込み',
       'f.market.body':
         'マーケットタブに Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、Coding Pets、PetDex の 8 サイト（本物の favicon つき）を\n' +
@@ -677,7 +678,7 @@ window.SITE_I18N = (function () {
       'shot.pets': '<strong>ペット</strong>：一覧、編集できる名前 / 説明、色付き状態タグ付きプレビュー、取り込み / 書き出し / 保存先を開く',
       'shot.leaderboard': '<strong>ランキング</strong>：ペットごとの累計表示時間を長い順に表示',
       'shot.market': '<strong>マーケット</strong>：8 つのペットサイトのカード、押すとサイトが開く',
-      'shot.basic': '<strong>基本</strong>：サイズ（±1 px）、最前面 / 散歩 / マウス透過、ログイン時に自動起動、更新プロキシ',
+      'shot.basic': '<strong>基本</strong>：サイズ（±1 px）、散歩 / マウス透過、ログイン時に自動起動、更新プロキシ',
       'shot.interaction':
         '<strong>連携</strong>：API のポートと token、メッセージキュー、吹き出しの表示時間 / 色 / 不透明度、動作を選んで即実行 + curl 生成',
       'shot.info': '<strong>情報</strong>：バージョン、プロジェクト URL、Issue、ログの場所',
@@ -921,7 +922,8 @@ window.SITE_I18N = (function () {
         'posición o salir. Los ajustes tienen seis pestañas — mascotas, clasificación, mercado,\n' +
         'general, interacción e información — y todo cambio se aplica y guarda al instante (sin\n' +
         'botones Aceptar / Cancelar); al editar el nombre / la descripción se escriben en pet.json\n' +
-        'automáticamente, y la pestaña Mascotas también abre la carpeta de la mascota seleccionada.',
+        'automáticamente, y la pestaña Mascotas también abre la carpeta de la mascota seleccionada y\n' +
+        'permite activar «siempre encima» desde las acciones de la lista.',
       'f.market.title': '🛒 Importación en un clic desde ocho sitios',
       'f.market.body':
         'La pestaña de mercado lista Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app, Coding Pets y PetDex (con su\n' +
@@ -958,7 +960,7 @@ window.SITE_I18N = (function () {
       'shot.pets': '<strong>Mascotas</strong>: lista, nombre / descripción editables, previsualización con etiquetas de estado de colores, importar / exportar / abrir carpeta',
       'shot.leaderboard': '<strong>Clasificación</strong>: tiempo acumulado de visualización de cada mascota, de mayor a menor',
       'shot.market': '<strong>Mercado</strong>: tarjetas de los ocho sitios, un clic para abrirlos',
-      'shot.basic': '<strong>General</strong>: tamaño (±1 px), siempre encima / pasear / paso del ratón, inicio automático, proxy de actualizaciones',
+      'shot.basic': '<strong>General</strong>: tamaño (±1 px), pasear / paso del ratón, inicio automático, proxy de actualizaciones',
       'shot.interaction':
         '<strong>Interacción</strong>: puerto y token de la API, cola de mensajes, duración / color / opacidad de la burbuja, elige una acción para ejecutarla y obtener el curl',
       'shot.info': '<strong>Información</strong>: versión, URL del proyecto, incidencias, ruta de los registros',
