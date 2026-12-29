@@ -77,6 +77,10 @@ window.SITE_I18N = (function () {
       'f.atlas.body':
         '直接讀 Codex Pet 的 8 欄精靈圖（v1 / v2 都支援），按列播放待機、揮手、跳躍、奔跑、等待、\n' +
         '思考、失敗與注視動畫，幀快取後切換不卡頓。',
+      'f.skill.title': '🧩 產生自己的寵物',
+      'f.skill.body':
+        '搭配 Desktop Pet Skill（支援 Pi Agent / Workbuddy 的 Codex Pet 產生 skill），把角色描述或參考圖經確定性流水線做成 8×9 精靈圖集與 pet.json，匯入後就能養在桌面上。',
+      'f.skill.cta': 'Desktop Pet Skill ↗',
       'f.desktop.title': '🖱 貼著桌面待著',
       'f.desktop.body':
         '無邊框透明視窗、置頂（寵物右鍵 / 托盤選單裡可直接切換）、滑鼠穿透；左鍵拖動、單擊揮手、雙擊蹦一下、滾輪縮放，\n' +
@@ -285,6 +289,7 @@ window.SITE_I18N = (function () {
       'foot.source': '原始碼',
       'foot.releases': '發行版',
       'foot.issues': '回報問題',
+      'foot.skill': '寵物產生 Skill',
       'foot.license': 'MIT 授權',
       'foot.fine':
         '寵物素材版權歸各站點原作者所有；本專案只負責播放與匯入。\n    右上角可切換淺色 / 深色配色。',
@@ -345,6 +350,10 @@ window.SITE_I18N = (function () {
         'Reads Codex Pet 8-column sprite sheets directly (v1 and v2). Each row is an animation:\n' +
         'idle, waving, jumping, running, waiting, review, failed and look-around. Frames are\n' +
         'cached, so switching never stutters.',
+      'f.skill.title': '🧩 Generate your own pet',
+      'f.skill.body':
+        'Pair it with Desktop Pet Skill, a Codex Pet generation skill for Pi Agent / Workbuddy: turn a character description or reference images into an 8×9 sprite sheet and pet.json through a deterministic pipeline, then import it and keep it on your desktop.',
+      'f.skill.cta': 'Desktop Pet Skill ↗',
       'f.desktop.title': '🖱 Lives on your desktop',
       'f.desktop.body':
         'Frameless transparent window, always on top (toggle it straight from the pet’s right-click or tray menu), click-through; drag to move, click to wave,\n' +
@@ -568,6 +577,7 @@ window.SITE_I18N = (function () {
       'foot.source': 'Source',
       'foot.releases': 'Releases',
       'foot.issues': 'Report an issue',
+      'foot.skill': 'Pet generation Skill',
       'foot.license': 'MIT license',
       'foot.fine':
         'Pet artwork belongs to its original authors; this project only plays and imports it.\n    Switch between light and dark in the top-right corner.',
@@ -628,6 +638,10 @@ window.SITE_I18N = (function () {
         'Codex Pet の 8 列スプライトシートをそのまま読みます（v1 / v2 対応）。行ごとに待機・\n' +
         '手を振る・ジャンプ・走る・待つ・レビュー・失敗・見つめるアニメーションを再生し、\n' +
         'フレームはキャッシュするので切り替えても引っかかりません。',
+      'f.skill.title': '🧩 自分のペットを作る',
+      'f.skill.body':
+        'Desktop Pet Skill（Pi Agent / Workbuddy 対応の Codex Pet 生成 skill）と組み合わせれば、キャラクターの説明や参考画像から決定的なパイプラインで 8×9 スプライトシートと pet.json を作り、取り込んでデスクトップに置けます。',
+      'f.skill.cta': 'Desktop Pet Skill ↗',
       'f.desktop.title': '🖱 デスクトップに居つく',
       'f.desktop.body':
         '枠なし透明ウィンドウ、最前面（ペットの右クリックメニュー / トレイメニューから直接切り替え可能）、マウス透過。ドラッグで移動、クリックで手を振る、\n' +
@@ -842,6 +856,7 @@ window.SITE_I18N = (function () {
       'foot.source': 'ソース',
       'foot.releases': 'リリース',
       'foot.issues': '問題を報告',
+      'foot.skill': 'ペット生成 Skill',
       'foot.license': 'MIT ライセンス',
       'foot.fine':
         'ペット素材の著作権は各サイトの原作者に帰属します。本プロジェクトは再生と取り込みのみを担います。\n    右上でライト / ダーク配色を切り替えられます。',
@@ -902,6 +917,10 @@ window.SITE_I18N = (function () {
         'Lee directamente las hojas de 8 columnas de Codex Pet (v1 y v2). Cada fila es una animación:\n' +
         'espera, saludo, salto, carrera, espera activa, revisión, fallo y mirar alrededor. Los\n' +
         'fotogramas se cachean, así que cambiar de animación nunca se atasca.',
+      'f.skill.title': '🧩 Genera tu propia mascota',
+      'f.skill.body':
+        'Combínalo con Desktop Pet Skill, un skill de generación de Codex Pet para Pi Agent / Workbuddy: convierte una descripción de personaje o imágenes de referencia en una hoja de sprites 8×9 y pet.json mediante una tubería determinista, e impórtala para tenerla en el escritorio.',
+      'f.skill.cta': 'Desktop Pet Skill ↗',
       'f.desktop.title': '🖱 Vive en tu escritorio',
       'f.desktop.body':
         'Ventana sin bordes y transparente, siempre encima (se alterna desde el menú contextual de la mascota o la bandeja), paso del ratón; arrastra para moverla,\n' +
@@ -1126,6 +1145,7 @@ window.SITE_I18N = (function () {
       'foot.source': 'Código',
       'foot.releases': 'Versiones',
       'foot.issues': 'Informar de un problema',
+      'foot.skill': 'Skill de generación de mascotas',
       'foot.license': 'Licencia MIT',
       'foot.fine':
         'El arte de las mascotas pertenece a sus autores originales; este proyecto solo lo reproduce e importa.\n    Cambia entre claro y oscuro arriba a la derecha.',

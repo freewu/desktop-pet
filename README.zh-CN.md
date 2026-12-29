@@ -10,14 +10,18 @@
 任何本机程序都能通过一个极小的 HTTP 接口让它说话或做动作。
 
 [![Desktop Pet Hub](https://img.shields.io/badge/Desktop%20Pet%20Hub-12%2C000%2B%20Codex%20Pets-FF6B35?style=for-the-badge)](https://pet-hub.bluefrog.vip/)
+[![Desktop Pet Skill](https://img.shields.io/badge/Desktop%20Pet%20Skill-Generate%20Codex%20Pets-7C3AED?style=for-the-badge)](https://github.com/freewu/desktop-pet-skill)
 
 <p>🐾 <strong>先逛图库：</strong><a href="https://pet-hub.bluefrog.vip/"><strong>Desktop Pet Hub · Codex Pets 桌面宠物汇总索引</strong></a><br>
 <sub>收录来自七个站点的 12,000+ 只 Codex 桌宠，支持搜索、按来源和分类筛选；复制链接回来一键导入。</sub></p>
 
+<p>🧩 <strong>自己生成一只：</strong><a href="https://github.com/freewu/desktop-pet-skill"><strong>Desktop Pet Skill</strong></a><br>
+<sub>支持 Pi Agent / Workbuddy 的 Codex Pet 生成 skill：把角色描述（可配参考图）经确定性流水线做成可直接导入的 8×9 精灵图集与 pet.json。</sub></p>
+
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-516%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-517%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -25,6 +29,7 @@
 [English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md)
 
 [Pet Hub 图库](https://pet-hub.bluefrog.vip/) ·
+[宠物生成 Skill](https://github.com/freewu/desktop-pet-skill) ·
 [官网](https://freewu.github.io/desktop-pet/) ·
 [下载](https://github.com/freewu/desktop-pet/releases/latest) ·
 [本地接口](https://freewu.github.io/desktop-pet/#api) ·
@@ -55,6 +60,7 @@
 
 - **Pet Hub 图库**：[Desktop Pet Hub](https://pet-hub.bluefrog.vip/) 收录来自七个站点的
   12,000+ 只 Codex 桌宠，支持搜索与按来源 / 分类筛选；挑中后复制链接，回到「从链接导入…」粘贴即可。
+- **自己生成宠物**：[Desktop Pet Skill](https://github.com/freewu/desktop-pet-skill) 是支持 Pi Agent / Workbuddy 的 Codex Pet 生成 skill，把角色描述（可带参考图）经确定性流水线做成 8×9 精灵图集与 `pet.json`，导入就能用。
 - **Codex Pet 图集**：v1（8×9，1536×1872）/ v2（8×11，1536×2288），单元格 192×208，
   一行一段动画，帧按宠物包缓存。
 - **宠物库**：扫描已导入目录、`~/.codex/pets`、`~/.petdex/pets`、随程序附带的 `pets/`

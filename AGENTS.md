@@ -858,6 +858,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
+### 未发版（README 与官网新增 Desktop Pet Skill 入口）
+
+- 三份 README 顶部新增 `Desktop Pet Skill` 徽章与说明段、快捷链接与特性条目；官网特性卡片与页脚新增入口，指向
+  `https://github.com/freewu/desktop-pet-skill`（支持 Pi Agent / Workbuddy 的 Codex Pet 生成 skill）。
+- 官网五语言补充 `f.skill.title/body/cta` 与 `foot.skill` 译文；`tests/test_docs.py` 新增 1 项校验官网与三份 README
+  都含该链接且四语言译文齐全，三份 README 测试徽章同步更新（全量 517 项）。
+
 ### 1.1.0（设置页即时生效、宠物编辑与图钉置顶、右键 / 托盘快捷操作、官网双态主题）
 
 - **版本号 → 1.1.0**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。

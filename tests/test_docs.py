@@ -94,3 +94,19 @@ def test_theme_toggle_uses_two_state_sun_and_moon_icons():
     assert 'html:not([data-theme="light"])' not in css
     for key in ("theme.toLight", "theme.toDark"):
         assert js.count(f"'{key}':") == 4
+
+
+def test_desktop_pet_skill_link_on_site_and_in_all_readmes():
+    repo = "https://github.com/freewu/desktop-pet-skill"
+    html = _html()
+    assert html.count(f'href="{repo}"') >= 2
+    assert 'data-i18n="f.skill.title"' in html
+    assert 'data-i18n="f.skill.cta"' in html
+
+    js = I18N_JS.read_text(encoding="utf-8")
+    for key in ("f.skill.title", "f.skill.body", "f.skill.cta", "foot.skill"):
+        assert js.count(f"'{key}':") == 4, f"{key} 缺少译文"
+
+    for name in ("README.md", "README.zh-CN.md", "README.zh-TW.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert repo in text, name
