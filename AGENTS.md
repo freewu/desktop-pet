@@ -142,6 +142,24 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     角度常量（`WALK_TILT` / `WALK_MAX_ANGLE` / `DRAG_TILT` …）都在模块顶部，
     测试直接 import 断言，别在测试里写死数字。
 
+- **设置页可编辑宠物名称 / 介绍并写回 `pet.json`**：`pet/settingsdialog.py` 里「宠物」页的
+  名称 / 介绍从只读 QLabel 换成 `QLineEdit#petName` + `QPlainTextEdit#petDesc`，点「确定」
+  （`accept()` → `_save_meta_edit()`）时调 `PetLibrary.update_pet_meta()` →
+  `package.write_manifest_meta()`：读原清单（优先已有的 `pet.json` / `pet.jsonc` /
+  `manifest.json`，都没有就建 `pet.json`），写 `displayName` / `description`，原清单里若有
+  `name` 键也同步更新，其余字段（`id` / `author` / `version` / `spritesheetPath` / 站点
+  `extra`）原样保留；临时文件 `.<name>.tmp` + `replace()` 原子写，坏清单原样保留并报错。
+  名称为空（`宠物名称不能为空`）或写入失败弹 `QMessageBox.warning(tr("保存失败"), ...)`
+  并阻止关闭；点「取消」不写盘。内置宠物（`folder is None`）两个控件置灰，`meta_hint`
+  显示「内置宠物没有 pet.json，无法修改名称与介绍」，其余宠物提示点「确定」才写回。
+  保存成功后 `_fill_meta_editor()` / `_refresh_entry_label()` / `_rebuild_leaderboard()`，
+  并发 `petMetaChanged(id)` → `PetApplication._on_pet_meta_changed()`：设置页重扫过宠物库，
+  所以先从 `library.get(id)` 取回最新条目替换控制器手里的旧 `_current_entry`（同时更新
+  `window.package.meta`、悬停提示与托盘 tooltip / 菜单），否则旧对象会让 `retranslate()`
+  把名称写回旧值。当前宠物不是编辑对象时只 `tray.sync_pets()`。测试见
+  `tests/test_package.py`（`write_manifest_meta` 保留字段 / 双键名 / 兜底清单 / 坏清单）、
+  `tests/test_library.py`（`update_pet_meta` 写回并更新条目）与 `tests/test_ui.py`
+  （写回 + 悬停提示刷新 / 空名拒绝 / 取消不写 / 内置宠物只读）。
 - **宠物上的悬停提示（tooltip）= 宠物名称**（`PetWindow.set_package()` / `retranslate()` 里 `setToolTip(package.meta.name)`）：
   只显示名字，不再拼 `description` 与「拖动可以移动，单击会招手」提示语；
   切语言时同样只重设名字（宠物名是用户数据，不翻译）。
@@ -665,8 +683,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     自检返回 False，加载后返回 True，可以拿来当回归开关）。
   - **确定性**：`_freeze_pet(window)` 把宠物定在 `idle` 第一帧（碰一下 `_timer` /
     `_index` 这两个私有成员），否则散步 / 随机小动作 / 帧定时器会让 `bubble.png`、
-    `cover.png` 每次跑出来都不一样，`git status` 永远是脏的。改完连跑两次
-    `just shots`，八张图 md5 应该完全一致。
+    `cover.png` 每次跑出来都不一样，`git status` 永远是脏的。名称 / 介绍改成可编辑
+    输入框后，`shoot_settings()` 还要 `app.setCursorFlashTime(0)` 并在每张截图前
+    `focusWidget().clearFocus()`，否则文本光标闪烁会让 `settings-pets.png` 每次不一样。
+    改完连跑两次 `just shots`，八张图 md5 应该完全一致。
   - 设置页截图按 `SCALE = 2` 超采样（`_grab_scaled()`：`QPainter.scale(2,2)` + `render()`），
     所以文件是 1800×1440 的 2 倍图（设置页最小 900×720），在高分屏上不糊；
     `bubble.png` / `cover.png` 是手工合成的，仍按逻辑尺寸。
@@ -777,6 +797,17 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 ---
 
 ## 8. 变更记录
+
+### 未发版（设置页编辑宠物名称 / 介绍并写回 pet.json）
+
+- 设置页「宠物」页的名称 / 介绍改为可编辑控件（`QLineEdit` + `QPlainTextEdit`）：点「确定」
+  把 `displayName` / `description` 写回宠物目录里的 `pet.json`（`name` 键同步、其它字段保留、
+  原子写）；名称为空或写入失败弹窗并阻止关闭，取消不写盘；内置宠物控件置灰只读。
+- 保存后发 `petMetaChanged` 刷新桌面宠物悬停提示、托盘 tooltip 与菜单（修复设置页重扫宠物库
+  后控制器持有旧条目的问题）；四语言新增 6 条 / 删除 1 条已失效译文（266/266）；
+- 测试新增 `write_manifest_meta` 3 项、`update_pet_meta` 1 项、设置页 4 项，全量 508 项；
+  三份 README 与官网（五语言 `f.tray.body` / `shots.sub` / `shot.pets`）同步说明，
+  测试徽章 500 → 508，并重跑 `just shots` 更新 `settings-*.png`。
 
 ### 1.0.0（排行榜 tab：按宠物累计展示时长排序）
 

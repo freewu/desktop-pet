@@ -26,6 +26,8 @@ from .animations import (
 
 SHEET_NAMES = ("spritesheet.webp", "spritesheet.png", "spritesheet.gif", "sheet.webp", "sheet.png")
 MANIFEST_NAME = "pet.json"
+#: 清单文件的候选名，读取时第一个存在的生效（写回也写到那个文件）
+MANIFEST_NAMES = (MANIFEST_NAME, "pet.jsonc", "manifest.json")
 
 BUILTIN_PET_ID = "__builtin__"
 
@@ -75,7 +77,7 @@ class PetMeta:
 
 def read_manifest(folder: Path) -> dict:
     """读取 ``pet.json``，兼容带 BOM 的文件。"""
-    for name in (MANIFEST_NAME, "pet.jsonc", "manifest.json"):
+    for name in MANIFEST_NAMES:
         path = folder / name
         if not path.is_file():
             continue
@@ -89,6 +91,58 @@ def read_manifest(folder: Path) -> dict:
             raise PetError(tr("{file} 格式不正确", file=path.name))
         return data
     return {}
+
+
+def manifest_path(folder: Path) -> Path:
+    """宠物目录里要写回的清单文件：优先已有的那个，没有就用 ``pet.json``。"""
+    folder = Path(folder)
+    for name in MANIFEST_NAMES:
+        candidate = folder / name
+        if candidate.is_file():
+            return candidate
+    return folder / MANIFEST_NAME
+
+
+def write_manifest_meta(folder: Path, *, name: str, description: str) -> Path:
+    """把编辑后的名称 / 介绍写回宠物的清单文件，保留其他字段（原子写）。
+
+    名称写进 ``displayName``（清单里原本就有 ``name`` 时一并更新，避免两个键
+    不一致）；介绍写进 ``description``。返回实际写入的文件路径。
+    """
+    folder = Path(folder)
+    path = manifest_path(folder)
+    data: dict = {}
+    if path.is_file():
+        try:
+            raw = path.read_text(encoding="utf-8-sig")
+            parsed = json.loads(raw)
+        except (OSError, ValueError) as exc:
+            logger.warning("读取 %s 失败：%s", path, exc, exc_info=exc)
+            raise PetError(
+                tr("无法读取 {file}：{error}", file=path.name, error=exc)
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise PetError(tr("{file} 格式不正确", file=path.name))
+        data = parsed
+    data["displayName"] = name
+    if "name" in data:
+        data["name"] = name
+    data["description"] = description
+    tmp = path.with_name(f".{path.name}.tmp")
+    try:
+        tmp.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        tmp.replace(path)
+    except OSError as exc:
+        logger.warning("写入 %s 失败：%s", path, exc, exc_info=exc)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError as cleanup_exc:
+            logger.debug("清理临时文件失败 %s：%s", tmp, cleanup_exc)
+        raise PetError(tr("写入宠物目录失败：{error}", error=exc)) from exc
+    return path
 
 
 def find_sheet(folder: Path, manifest: dict) -> Path | None:

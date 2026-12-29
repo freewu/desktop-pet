@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QProgressDialog,
     QPushButton,
     QScrollArea,
@@ -213,9 +214,20 @@ QFrame#previewCard {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2c333c, stop:1 #222831);
     border: 1px solid #333a44; border-radius: 12px;
 }
-QLabel#petName { font-size: 20px; font-weight: 600; }
 QLabel#petMeta { color: #8b95a5; }
-QLabel#petDesc { color: #b9c2d0; }
+QLineEdit#petName {
+    background: #262b33; border: 1px solid #333a44; border-radius: 8px;
+    padding: 5px 8px; font-size: 20px; font-weight: 600; color: #e6e9ef;
+}
+QLineEdit#petName:focus { border-color: #4d7fe0; }
+QLineEdit#petName:disabled { color: #8b95a5; background: #23272e; }
+QLineEdit#petName::placeholder { color: #6b7280; }
+QPlainTextEdit#petDesc {
+    background: #262b33; border: 1px solid #333a44; border-radius: 8px;
+    padding: 6px 8px; color: #b9c2d0;
+}
+QPlainTextEdit#petDesc:focus { border-color: #4d7fe0; }
+QPlainTextEdit#petDesc:disabled { color: #6b7280; background: #23272e; }
 QToolButton {
     background: #2c3543; border: 1px solid #3e4a5c; border-radius: 8px;
     padding: 6px 12px; color: #e6e9ef;
@@ -663,6 +675,8 @@ class SettingsDialog(QDialog):
     actionPreviewed = Signal(str, bool)
     # 点「检查更新…」：由控制器去后台查 GitHub Release
     checkUpdateRequested = Signal()
+    # 改了宠物名称 / 介绍并写回 pet.json：参数是宠物 id（控制器刷新托盘 / 悬停提示）
+    petMetaChanged = Signal(str)
 
     def __init__(
         self,
@@ -824,9 +838,11 @@ class SettingsDialog(QDialog):
         card_layout.addWidget(tags_host)
         right.addWidget(card, 1)
 
-        self.name_label = QLabel("—")
-        self.name_label.setObjectName("petName")
-        right.addWidget(self.name_label)
+        self.name_edit = QLineEdit("")
+        self.name_edit.setObjectName("petName")
+        self.name_edit.setPlaceholderText(tr("宠物名称"))
+        self.name_edit.setClearButtonEnabled(True)
+        right.addWidget(self.name_edit)
 
         self.meta_label = QLabel("")
         self.meta_label.setObjectName("petMeta")
@@ -834,14 +850,17 @@ class SettingsDialog(QDialog):
         self.meta_label.setWordWrap(True)
         right.addWidget(self.meta_label)
 
-        self.desc_label = QLabel("")
-        self.desc_label.setObjectName("petDesc")
-        self.desc_label.setWordWrap(True)
-        self.desc_label.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
-        )
-        self.desc_label.setMinimumHeight(self.fontMetrics().lineSpacing() * 3)
-        right.addWidget(self.desc_label)
+        self.desc_edit = QPlainTextEdit("")
+        self.desc_edit.setObjectName("petDesc")
+        self.desc_edit.setPlaceholderText(tr("还没有填写介绍"))
+        self.desc_edit.setTabChangesFocus(True)
+        self.desc_edit.setFixedHeight(self.fontMetrics().lineSpacing() * 3 + 18)
+        right.addWidget(self.desc_edit)
+
+        self.meta_hint = QLabel("")
+        self.meta_hint.setObjectName("hint")
+        self.meta_hint.setWordWrap(True)
+        right.addWidget(self.meta_hint)
         return page
 
     # -- tab：市场 -----------------------------------------------------
@@ -1791,6 +1810,35 @@ class SettingsDialog(QDialog):
         item = self.list_widget.currentItem()
         return item.data(PET_ROLE) if item else ""
 
+    def _fill_meta_editor(self, entry) -> None:
+        """把选中宠物的名称 / 介绍填进编辑框；内置宠物没有 pet.json，设为只读。"""
+        editable = not entry.meta.builtin and entry.meta.folder is not None
+        self.name_edit.blockSignals(True)
+        self.name_edit.setText(entry.meta.name)
+        self.name_edit.blockSignals(False)
+        self.desc_edit.blockSignals(True)
+        self.desc_edit.setPlainText(entry.meta.description)
+        self.desc_edit.blockSignals(False)
+        self.name_edit.setEnabled(editable)
+        self.desc_edit.setEnabled(editable)
+        if entry.meta.builtin:
+            self.meta_hint.setText(tr("内置宠物没有 pet.json，无法修改名称与介绍"))
+        else:
+            self.meta_hint.setText(
+                tr("修改名称 / 介绍后点「确定」，会写回宠物目录里的 pet.json。")
+            )
+
+    def _refresh_entry_label(self, entry) -> None:
+        """保存名称后同步列表里那一行的文字（保持「（当前）」后缀）。"""
+        for row in range(self.list_widget.count()):
+            item = self.list_widget.item(row)
+            if item.data(PET_ROLE) != entry.id:
+                continue
+            label = entry.name
+            if entry.id == self._settings.pet_id:
+                label = tr("{label}（当前）", label=label)
+            item.setText(label)
+
     def _on_item_changed(self, current: QListWidgetItem, _previous) -> None:
         if current is None:
             return
@@ -1802,16 +1850,15 @@ class SettingsDialog(QDialog):
         self.preview.set_package(package)
         self._fill_state_tags(package)
         self._fill_action_combo()
-        self.name_label.setText(entry.name)
         exportable = not entry.meta.builtin and entry.meta.folder is not None
         self.export_button.setEnabled(exportable)
+        self._fill_meta_editor(entry)
         # 列表里其他宠物的精灵图不再占用内存
         if self._previous_entry is not None and self._previous_entry is not entry:
             self._previous_entry.dispose()
         self._previous_entry = entry
         if package is None:
             self.meta_label.setText(f"⚠️ {entry.error}")
-            self.desc_label.setText(tr("这只宠物无法加载，请检查 spritesheet 文件。"))
             return
         meta = package.meta
         version = meta.version_label
@@ -1819,7 +1866,6 @@ class SettingsDialog(QDialog):
         states = "、".join(package.state_names)
         self.meta_label.setText(tr("{version} · {count} 段动画\n{location}", version=version, count=len(package.state_names), location=location))
         self.meta_label.setToolTip(tr("动画状态：{states}", states=states))
-        self.desc_label.setText(meta.short_description)
 
     # -- 交互 ---------------------------------------------------------
     def _fill_state_tags(self, package: PetPackage | None) -> None:
@@ -2079,8 +2125,37 @@ class SettingsDialog(QDialog):
         if not self._proxy_valid():
             self.proxy_edit.setFocus()
             return
+        edited_id = self._save_meta_edit()
+        if edited_id is None:
+            return
         target = self.result_settings()
         if target.autostart != is_autostart_enabled():
             set_autostart(target.autostart)
         self._settings = target
         super().accept()
+        if edited_id:
+            self.petMetaChanged.emit(edited_id)
+
+    def _save_meta_edit(self) -> str | None:
+        """把改过的名称 / 介绍写回 pet.json；返回被修改的 id，出错返回 None。"""
+        entry = self._library.get(self._selected_id())
+        if entry is None or entry.meta.builtin or entry.meta.folder is None:
+            return ""
+        new_name = self.name_edit.text().strip()
+        new_desc = self.desc_edit.toPlainText().strip()
+        if not new_name:
+            QMessageBox.warning(self, tr("保存失败"), tr("宠物名称不能为空"))
+            self.name_edit.setFocus()
+            return None
+        if new_name == entry.meta.name and new_desc == entry.meta.description:
+            return ""
+        try:
+            self._library.update_pet_meta(entry.id, new_name, new_desc)
+        except PetError as exc:
+            logger.warning("保存宠物信息失败（%s）：%s", entry.id, exc, exc_info=exc)
+            QMessageBox.warning(self, tr("保存失败"), str(exc))
+            return None
+        self._fill_meta_editor(entry)
+        self._refresh_entry_label(entry)
+        self._rebuild_leaderboard()
+        return entry.id

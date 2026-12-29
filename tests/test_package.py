@@ -27,7 +27,9 @@ from pet.package import (  # noqa: E402
     builtin_meta,
     find_sheet,
     load_package,
+    manifest_path,
     read_manifest,
+    write_manifest_meta,
 )
 
 
@@ -190,3 +192,76 @@ def test_package_skips_blank_rows(tmp_path: Path):
     assert package.first_visible_state() == DEFAULT_STATE
     # 其余行为空
     assert package.is_blank("waving")
+
+
+def test_write_manifest_meta_keeps_other_fields_and_updates_name_key(tmp_path: Path):
+    folder = tmp_path / "editme"
+    folder.mkdir()
+    (folder / "pet.json").write_text(
+        json.dumps(
+            {
+                "id": "editme",
+                "name": "旧名",
+                "displayName": "旧名",
+                "description": "旧介绍",
+                "author": "A",
+                "version": 2,
+                "spritesheetPath": "spritesheet.png",
+                "extra": {"k": [1, 2]},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    write_manifest_meta(folder, name="新名", description="新介绍")
+    data = json.loads((folder / "pet.json").read_text(encoding="utf-8"))
+    assert data == {
+        "id": "editme",
+        "name": "新名",
+        "displayName": "新名",
+        "description": "新介绍",
+        "author": "A",
+        "version": 2,
+        "spritesheetPath": "spritesheet.png",
+        "extra": {"k": [1, 2]},
+    }
+    assert not (folder / ".pet.json.tmp").exists()
+    meta = build_meta(folder)
+    assert meta.name == "新名" and meta.description == "新介绍"
+
+
+def test_write_manifest_meta_creates_manifest_or_uses_fallback(tmp_path: Path):
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    path = write_manifest_meta(fresh, name="新宠物", description="")
+    assert path == fresh / "pet.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    # 原本没有 name 键就不额外加；只写显示名与介绍
+    assert data == {"displayName": "新宠物", "description": ""}
+    assert manifest_path(fresh) == fresh / "pet.json"
+
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    (legacy / "manifest.json").write_text(
+        json.dumps({"id": "legacy", "name": "老格式"}), encoding="utf-8"
+    )
+    assert manifest_path(legacy) == legacy / "manifest.json"
+    write_manifest_meta(legacy, name="改了", description="介绍")
+    assert not (legacy / "pet.json").exists()
+    data = json.loads((legacy / "manifest.json").read_text(encoding="utf-8"))
+    assert data == {
+        "id": "legacy",
+        "name": "改了",
+        "displayName": "改了",
+        "description": "介绍",
+    }
+
+
+def test_write_manifest_meta_rejects_broken_manifest(tmp_path: Path):
+    folder = tmp_path / "bad"
+    folder.mkdir()
+    (folder / "pet.json").write_text("{not json", encoding="utf-8")
+    with pytest.raises(PetError):
+        write_manifest_meta(folder, name="x", description="y")
+    # 坏文件原样保留，不会被默默覆盖
+    assert (folder / "pet.json").read_text(encoding="utf-8") == "{not json"

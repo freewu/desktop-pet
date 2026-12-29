@@ -587,6 +587,7 @@ class PetApplication(QObject):
         dialog.bubbleStylePreview.connect(self._on_bubble_style_preview)
         dialog.actionPreviewed.connect(self._on_action_previewed)
         dialog.petChanged.connect(self._on_pet_changed)
+        dialog.petMetaChanged.connect(self._on_pet_meta_changed)
         dialog.heightPreviewed.connect(self._on_height_previewed)
         dialog.checkUpdateRequested.connect(lambda: self.check_for_updates(manual=True))
         dialog.finished.connect(self._on_dialog_finished)
@@ -602,6 +603,23 @@ class PetApplication(QObject):
             return
         if self.switch_pet(pet_id, notify_errors=True) and not self.window.isVisible() and not self._hidden_by_user:
             self._show_pet()
+
+    def _on_pet_meta_changed(self, pet_id: str) -> None:
+        """设置页改了名称 / 介绍并写回 pet.json：刷新悬停提示与托盘菜单。"""
+        if not pet_id:
+            return
+        entry = self.library.get(pet_id)
+        if entry is None:
+            return
+        if pet_id == self.current_pet_id:
+            # 设置页重扫过宠物库，控制器手上的旧条目换成最新的
+            self._current_entry = entry
+            package = self.window.package
+            if package is not None:
+                package.meta = entry.meta
+            self.window.setToolTip(entry.name)
+            self.tray.set_tooltip(f"{tr('桌面宠物')} · {entry.name}")
+        self.tray.sync_pets(self.current_pet_id)
 
     def _on_height_previewed(self, height: int) -> None:
         """设置页拖动滑块时实时缩放桌宠（仅预览，不写配置）。"""

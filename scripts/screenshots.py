@@ -192,6 +192,8 @@ def shoot_settings(payload) -> list[Path]:
     """设置页六个 tab 各截一张。"""
     saved: list[Path] = []
     dialog = payload["dialog"]
+    # 名称 / 介绍现在可编辑，文本光标闪烁会让截图每次不一样：关掉闪烁并且不聚焦输入框
+    payload["app"].setCursorFlashTime(0)
     dialog.show()
     for index, name in enumerate(TABS):
         if name == "leaderboard":
@@ -219,6 +221,11 @@ def shoot_settings(payload) -> list[Path]:
         page = dialog.tabs.currentWidget()
         if page is not None:
             page.update()
+            for _ in range(_PUMP):
+                payload["app"].processEvents()
+        focused = payload["app"].focusWidget()
+        if focused is not None:
+            focused.clearFocus()
             for _ in range(_PUMP):
                 payload["app"].processEvents()
         target = OUT / f"settings-{name}.png"

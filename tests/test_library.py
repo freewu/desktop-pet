@@ -117,3 +117,37 @@ def test_app_data_dir_keeps_app_name(monkeypatch, tmp_path):
         staticmethod(lambda *_args: str(tmp_path)),
     )
     assert config_module.app_data_dir().name == "DesktopPet"
+
+
+def test_update_pet_meta_writes_back_and_updates_entry(tmp_path: Path):
+    root = tmp_path / "lib"
+    folder = _make_pet(root / "alpha", "alpha", "Alpha")
+    (folder / "pet.json").write_text(
+        json.dumps(
+            {"id": "alpha", "displayName": "Alpha", "author": "甲", "extra": {"x": 1}},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    library = PetLibrary((root,))
+    library.scan()
+    entry = library.resolve("alpha")
+    updated = library.update_pet_meta("alpha", "  新名字  ", "  新的介绍  ")
+    assert updated is entry
+    assert entry.name == "新名字"
+    assert entry.meta.description == "新的介绍"
+    data = json.loads((folder / "pet.json").read_text(encoding="utf-8"))
+    assert data["displayName"] == "新名字"
+    assert data["description"] == "新的介绍"
+    assert data["author"] == "甲" and data["extra"] == {"x": 1}
+    # 重新扫描磁盘也读到新名字
+    reloaded = PetLibrary((root,))
+    reloaded.scan()
+    assert reloaded.resolve("alpha").name == "新名字"
+
+    with pytest.raises(PetError):
+        library.update_pet_meta("alpha", "   ", "介绍")
+    with pytest.raises(PetError):
+        library.update_pet_meta("missing", "名字", "介绍")
+    with pytest.raises(PetError):
+        library.update_pet_meta("__builtin__", "名字", "介绍")

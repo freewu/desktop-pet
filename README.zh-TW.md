@@ -17,7 +17,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-500%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-508%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -71,7 +71,7 @@
   每項都有彩色圖示，切換清單裡的每隻寵物用自己的 idle 首幀當預覽（目前那隻帶勾）；
   懸停提示與選單最底部都顯示目前版本號。
 - **更新檢查**：啟動時在背景執行緒向 GitHub Releases 查詢新版本（設定頁「基本 → 啟動時自動檢查更新」可關），發現新版本時系統匣彈一則通知；點通知或 **資訊 → 檢查更新…** 會下載目前平台的安裝包、替換程式並重新啟動（原始碼執行時只提供下載頁）。手動檢查會立刻彈出「正在檢查更新…」視窗並在結果回來時原地更新，介面從不等網路。可在**設定頁 → 基本 → 更新代理**裡設定存取 GitHub Release 的 HTTP / HTTPS / SOCKS 代理（支援 http / https / socks4 / socks5）。GitHub API 未登入限流時會自動改用 `releases.atom` 訂閱查詢。
-- **六個分頁的設定頁**：「寵物」（清單 + 即時預覽 + 彩色狀態標籤 + 匯入 / 匯出）、
+- **六個分頁的設定頁**：「寵物」（清單 + 即時預覽 + 可直接編輯名稱 / 介紹並寫回 `pet.json` + 彩色狀態標籤 + 匯入 / 匯出）、
   「排行榜」（每隻寵物的累計展示時長，即時刷新，按由高到低排列）、
   「市集」（八個寵物網站卡片）、「基本」（大小、行為、開機自動啟動、更新代理、介面語言）、
   「互動」（本機介面、訊息佇列、對話氣泡、動作執行）、「資訊」（版本、專案網址、日誌路徑）。
@@ -166,6 +166,7 @@ Windows 上也能直接雙擊 `run.bat` 或執行 `run.ps1`（走 `pythonw`，�
 | 滾輪 | 縮放寵物（80–420 px 高） |
 | 右鍵 | 選單：切換寵物 / 設定 / 隱藏 / 離開 |
 | 系統匣單擊 | 顯示或隱藏寵物 |
+| 設定頁 → 寵物 → 名稱 / 介紹 | 編輯後點「確定」寫回寵物資料夾裡的 `pet.json`（內建寵物唯讀） |
 | 設定頁 → 寵物 → 彩色標籤 | 預覽任何動畫狀態，不影響桌面上的寵物 |
 | 設定頁 → 基本 → 大小滑桿 | 桌面寵物即時縮放，點「確定」才儲存，取消會回復 |
 | 設定頁 → 基本 → `−` / `+` | 每次微調 1 px，按住可連續調整 |

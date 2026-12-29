@@ -20,6 +20,7 @@ from .package import (
     build_meta,
     builtin_meta,
     find_sheet,
+    write_manifest_meta,
 )
 from .petzip import pack_pet, safe_folder_name, unpack_pet
 
@@ -324,6 +325,30 @@ class PetLibrary:
         if entry.meta.builtin or folder is None:
             raise PetError(tr("内置宠物没有文件夹，无法导出"))
         return pack_pet(Path(folder), Path(target))
+
+    def update_pet_meta(self, pet_id: str, name: str, description: str) -> PetEntry:
+        """把编辑后的名称 / 介绍写回宠物目录里的清单，并更新内存里的条目。
+
+        只改显示名与介绍，清单里的其他字段（id / author / spritesheetPath /
+        spriteVersionNumber 与站点附带字段）原样保留。内置宠物没有文件可写。
+        """
+        entry = self.get(pet_id)
+        if entry is None:
+            raise PetError(tr("找不到这只宠物"))
+        if entry.meta.builtin or entry.meta.folder is None:
+            raise PetError(tr("内置宠物没有 pet.json，无法修改名称与介绍"))
+        clean_name = name.strip()
+        if not clean_name:
+            raise PetError(tr("宠物名称不能为空"))
+        clean_desc = description.strip()
+        folder = Path(entry.meta.folder)
+        path = write_manifest_meta(folder, name=clean_name, description=clean_desc)
+        entry.meta.name = clean_name
+        entry.meta.description = clean_desc
+        if entry._package is not None:
+            entry._package.meta = entry.meta
+        logger.info("更新宠物信息：%s → %s", entry.id, path)
+        return entry
 
     # -- 内部 ---------------------------------------------------------
     def _finish(self, entry: PetEntry, action: str) -> PetEntry:

@@ -188,7 +188,6 @@ MESSAGES: dict[str, str] = {
     "运行中：127.0.0.1:{port}": "Running on 127.0.0.1:{port}",
     "还没有填写介绍": "No description yet",
     "这不是一个有效的 zip 文件": "That is not a valid zip file",
-    "这只宠物无法加载，请检查 spritesheet 文件。": "This pet cannot be loaded — please check the spritesheet file.",
     "这只宠物没有对应的文件夹，无法导出（内置宠物无法导出）": "This pet has no folder, so it cannot be exported (built-in pets cannot be exported)",
     "退出": "Quit",
     "选择宠物 .zip": "Choose a pet .zip",
@@ -270,4 +269,10 @@ MESSAGES: dict[str, str] = {
     '还没有宠物，导入一只后就会开始统计展示时长。': 'No pets yet — import one and its display time will start adding up.',
     '{seconds} 秒': '{seconds} s',
 
+    '找不到这只宠物': 'Pet not found',
+    '内置宠物没有 pet.json，无法修改名称与介绍': 'The built-in pet has no pet.json, so its name and description cannot be edited',
+    '宠物名称不能为空': 'The pet name cannot be empty',
+    '宠物名称': 'Pet name',
+    '修改名称 / 介绍后点「确定」，会写回宠物目录里的 pet.json。': 'Edit the name / description and click OK to write them back to pet.json in the pet folder.',
+    '保存失败': 'Save failed',
 }

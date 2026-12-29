@@ -188,7 +188,6 @@ MESSAGES: dict[str, str] = {
     "运行中：127.0.0.1:{port}": "En marcha: 127.0.0.1:{port}",
     "还没有填写介绍": "Todavía sin descripción",
     "这不是一个有效的 zip 文件": "Ese no es un archivo zip válido",
-    "这只宠物无法加载，请检查 spritesheet 文件。": "Esta mascota no se puede cargar; revisa el archivo spritesheet.",
     "这只宠物没有对应的文件夹，无法导出（内置宠物无法导出）": "Esta mascota no tiene carpeta, así que no se puede exportar (las integradas no se pueden exportar)",
     "退出": "Salir",
     "选择宠物 .zip": "Elige una mascota .zip",
@@ -270,4 +269,10 @@ MESSAGES: dict[str, str] = {
     '还没有宠物，导入一只后就会开始统计展示时长。': 'Aún no hay mascotas: importa una y su tiempo de visualización empezará a contar.',
     '{seconds} 秒': '{seconds} s',
 
+    '找不到这只宠物': 'No se encontró esta mascota',
+    '内置宠物没有 pet.json，无法修改名称与介绍': 'La mascota integrada no tiene pet.json, así que no se pueden editar el nombre y la descripción',
+    '宠物名称不能为空': 'El nombre de la mascota no puede estar vacío',
+    '宠物名称': 'Nombre de la mascota',
+    '修改名称 / 介绍后点「确定」，会写回宠物目录里的 pet.json。': 'Edita el nombre / la descripción y pulsa «Aceptar» para guardarlos en el pet.json de la carpeta de la mascota.',
+    '保存失败': 'Error al guardar',
 }

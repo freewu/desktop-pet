@@ -86,7 +86,7 @@ window.SITE_I18N = (function () {
       'f.tray.title': '🧺 托盤與設定頁',
       'f.tray.body':
         '托盤單擊顯示 / 隱藏，右鍵切換寵物、開啟設定、重設位置、結束。設定頁六個頁籤：\n' +
-        '寵物、排行榜、市集、基本、互動、資訊，改大小是即時的。',
+        '寵物、排行榜、市集、基本、互動、資訊，改大小是即時的；寵物名稱 / 介紹改完點「確定」會寫回 pet.json。',
       'f.market.title': '🛒 八個站點一鍵匯入',
       'f.market.body':
         '市集頁列出 Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、Coding Pets、PetDex 八家站點（帶真實 favicon），\n' +
@@ -116,8 +116,8 @@ window.SITE_I18N = (function () {
       // 截圖
       'shots.title': '截圖',
       'shots.sub':
-        '設定頁六個頁籤，改完點「確定」才儲存——拖動大小、換色都是即時預覽，取消會還原。',
-      'shot.pets': '<strong>寵物</strong>：清單、預覽與彩色狀態標籤、匯入 / 匯出',
+        '設定頁六個頁籤，改完點「確定」才儲存——拖動大小、換色都是即時預覽，取消會還原，名稱 / 介紹也在「寵物」頁直接改。',
+      'shot.pets': '<strong>寵物</strong>：清單、可編輯的名稱 / 介紹、預覽與彩色狀態標籤、匯入 / 匯出',
       'shot.leaderboard': '<strong>排行榜</strong>：每隻寵物的累計展示時長，由高到低排列',
       'shot.market': '<strong>市集</strong>：八個寵物站點卡片，點一下開站點',
       'shot.basic': '<strong>基本</strong>：大小（±1 px 微調）、置頂 / 漫遊 / 穿透、開機自啟、更新代理',
@@ -359,7 +359,8 @@ window.SITE_I18N = (function () {
       'f.tray.body':
         'Click the tray icon to show / hide; right-click to switch pets, open settings, reset the\n' +
         'position or quit. The settings page has six tabs — pets, leaderboard, market, general,\n' +
-        'interaction and about — and resizing is live.',
+        'interaction and about — and resizing is live; editing a pet name / description writes\n' +
+        'back to pet.json when you press OK.',
       'f.market.title': '🛒 One-click import from eight sites',
       'f.market.body':
         'The market tab lists Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app, Coding Pets and PetDex (with\n' +
@@ -393,8 +394,8 @@ window.SITE_I18N = (function () {
         'stack trace under <code>logs/</code>.',
       'shots.title': 'Screenshots',
       'shots.sub':
-        'Six settings tabs. Nothing is saved until you press OK — resizing and recolouring are live previews, and cancelling rolls back.',
-      'shot.pets': '<strong>Pets</strong>: list, preview with coloured state tags, import / export',
+        'Six settings tabs. Nothing is saved until you press OK — resizing and recolouring are live previews, cancelling rolls back, and names / descriptions are edited right in the Pets tab.',
+      'shot.pets': '<strong>Pets</strong>: list, editable name / description, preview with coloured state tags, import / export',
       'shot.leaderboard': '<strong>Leaderboard</strong>: cumulative display time for every pet, ranked from most to least',
       'shot.market': '<strong>Market</strong>: cards for the eight pet sites, click to open',
       'shot.basic': '<strong>General</strong>: size (±1 px), always on top / wander / click-through, launch at login, update proxy',
@@ -638,7 +639,8 @@ window.SITE_I18N = (function () {
       'f.tray.title': '🧺 トレイと設定画面',
       'f.tray.body':
         'トレイをクリックで表示 / 非表示、右クリックでペット切り替え・設定・位置リセット・終了。\n' +
-        '設定画面は 6 つのタブ（ペット・ランキング・マーケット・基本・連携・情報）で、サイズ変更はその場で反映。',
+        '設定画面は 6 つのタブ（ペット・ランキング・マーケット・基本・連携・情報）で、サイズ変更はその場で反映。\n' +
+        'ペット名 / 説明を編集して「OK」を押すと pet.json に書き戻されます。',
       'f.market.title': '🛒 8 サイトからワンクリック取り込み',
       'f.market.body':
         'マーケットタブに Pets Codex、Codex Pets、CodexPets、CodexPets.net、Codex Pets.org、CodexPets.app、Coding Pets、PetDex の 8 サイト（本物の favicon つき）を\n' +
@@ -670,8 +672,8 @@ window.SITE_I18N = (function () {
         '設定が壊れれば既定値に戻し、図集が壊れれば現在のペットを維持し、ペットが 1 匹もなければ\n' +
         '内蔵の「小团子」を使います。握りつぶした例外はすべてスタック付きで <code>logs/</code> に残ります。',
       'shots.title': 'スクリーンショット',
-      'shots.sub': '設定画面の 6 つのタブ。「OK」を押すまで保存されません——サイズ変更も色変更もプレビューで、キャンセルすれば元に戻ります。',
-      'shot.pets': '<strong>ペット</strong>：一覧、色付き状態タグ付きプレビュー、取り込み / 書き出し',
+      'shots.sub': '設定画面の 6 つのタブ。「OK」を押すまで保存されません——サイズ変更も色変更もプレビューで、キャンセルすれば元に戻ります。名前 / 説明も「ペット」タブで直接編集できます。',
+      'shot.pets': '<strong>ペット</strong>：一覧、編集できる名前 / 説明、色付き状態タグ付きプレビュー、取り込み / 書き出し',
       'shot.leaderboard': '<strong>ランキング</strong>：ペットごとの累計表示時間を長い順に表示',
       'shot.market': '<strong>マーケット</strong>：8 つのペットサイトのカード、押すとサイトが開く',
       'shot.basic': '<strong>基本</strong>：サイズ（±1 px）、最前面 / 散歩 / マウス透過、ログイン時に自動起動、更新プロキシ',
@@ -915,7 +917,8 @@ window.SITE_I18N = (function () {
       'f.tray.body':
         'Clic en la bandeja para mostrar u ocultar; clic derecho para cambiar de mascota, abrir los\n' +
         'ajustes, restablecer la posición o salir. Los ajustes tienen seis pestañas — mascotas,\n' +
-        'clasificación, mercado, general, interacción e información — y el tamaño se cambia en vivo.',
+        'clasificación, mercado, general, interacción e información — y el tamaño se cambia en vivo;\n' +
+        'al editar el nombre / la descripción y pulsar «Aceptar» se escriben en pet.json.',
       'f.market.title': '🛒 Importación en un clic desde ocho sitios',
       'f.market.body':
         'La pestaña de mercado lista Pets Codex, Codex Pets, CodexPets, CodexPets.net, Codex Pets.org, CodexPets.app, Coding Pets y PetDex (con su\n' +
@@ -948,8 +951,8 @@ window.SITE_I18N = (function () {
         'la mascota actual y si no hay ninguna usa la integrada 「小团子」. Toda excepción silenciada se\n' +
         'registra con su traza en <code>logs/</code>.',
       'shots.title': 'Capturas',
-      'shots.sub': 'Las seis pestañas de los ajustes. Nada se guarda hasta pulsar «Aceptar»: el tamaño y los colores son previsualizaciones y cancelar lo revierte.',
-      'shot.pets': '<strong>Mascotas</strong>: lista, previsualización con etiquetas de estado de colores, importar / exportar',
+      'shots.sub': 'Las seis pestañas de los ajustes. Nada se guarda hasta pulsar «Aceptar»: el tamaño y los colores son previsualizaciones, cancelar lo revierte y el nombre / la descripción se editan en la pestaña Mascotas.',
+      'shot.pets': '<strong>Mascotas</strong>: lista, nombre / descripción editables, previsualización con etiquetas de estado de colores, importar / exportar',
       'shot.leaderboard': '<strong>Clasificación</strong>: tiempo acumulado de visualización de cada mascota, de mayor a menor',
       'shot.market': '<strong>Mercado</strong>: tarjetas de los ocho sitios, un clic para abrirlos',
       'shot.basic': '<strong>General</strong>: tamaño (±1 px), siempre encima / pasear / paso del ratón, inicio automático, proxy de actualizaciones',

@@ -268,7 +268,8 @@ def test_settings_split_into_tabs(controller):
         dialog.import_button,
         dialog.export_button,
         dialog.preview,
-        dialog.name_label,
+        dialog.name_edit,
+        dialog.desc_edit,
     ):
         assert dialog.pets_page.isAncestorOf(widget), widget
     # 基本：大小与开关都在这里
@@ -588,7 +589,7 @@ def test_import_marks_new_pet_as_current(controller, monkeypatch, tmp_path):
     assert dialog._settings.pet_id == "brand-new"
     assert controller.current_pet_id == "brand-new" != before
     assert AppSettings.load().pet_id == "brand-new"
-    assert dialog.name_label.text() == "brand-new"
+    assert dialog.name_edit.text() == "brand-new"
 
 
 def test_import_existing_pet_also_becomes_current(controller, monkeypatch, tmp_path):
@@ -2039,3 +2040,109 @@ def test_leaderboard_tab_has_scroll_and_pet_names(controller, qapp):
         entry.name in names for entry in controller.library.all_entries()
     )
     assert any("1 小时" in text for text in times)
+
+
+def test_settings_edits_pet_name_and_description_to_manifest(controller, tmp_path):
+    """改名称 / 介绍后点确定：写回 pet.json，保留其他字段，并刷新桌面提示。"""
+    import json
+
+    folder = _make_pet_dir(tmp_path / "editable", "editable")
+    (folder / "pet.json").write_text(
+        json.dumps(
+            {
+                "id": "editable",
+                "displayName": "旧名字",
+                "description": "旧的介绍",
+                "author": "作者甲",
+                "spritesheetPath": "spritesheet.png",
+                "extra": {"site": "example"},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    entry = controller.library.import_folder(folder, pets_dir())
+    assert controller.switch_pet(entry.id) is True
+
+    controller.open_settings()
+    dialog = controller._dialog
+    assert dialog.name_edit.isEnabled() and dialog.desc_edit.isEnabled()
+    assert dialog.name_edit.text() == "旧名字"
+    assert dialog.desc_edit.toPlainText() == "旧的介绍"
+
+    dialog.name_edit.setText("新名字")
+    dialog.desc_edit.setPlainText("新的介绍")
+    dialog.accept()
+
+    saved = entry.meta.folder / "pet.json"
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    assert data["displayName"] == "新名字"
+    assert data["description"] == "新的介绍"
+    # 其余字段原样保留
+    assert data["id"] == "editable"
+    assert data["author"] == "作者甲"
+    assert data["spritesheetPath"] == "spritesheet.png"
+    assert data["extra"] == {"site": "example"}
+    assert not (entry.meta.folder / ".pet.json.tmp").exists()
+    # 内存里的条目、桌面悬停提示与托盘提示都跟着换
+    assert controller.library.get("editable").name == "新名字"
+    assert controller.window.toolTip() == "新名字"
+    assert controller.tray._tooltip == "桌面宠物 · 新名字"
+    # 重新扫描磁盘读到的也是新名字
+    assert controller.library.scan() and (
+        next(item for item in controller.library.all_entries() if item.id == "editable").name
+        == "新名字"
+    )
+
+
+def test_settings_empty_pet_name_is_rejected(controller, tmp_path, monkeypatch):
+    from pet import settingsdialog as module
+
+    folder = _make_pet_dir(tmp_path / "nameless", "nameless")
+    entry = controller.library.import_folder(folder, pets_dir())
+    controller.switch_pet(entry.id)
+    controller.open_settings()
+    dialog = controller._dialog
+
+    manifest = entry.meta.folder / "pet.json"
+    before = manifest.read_text(encoding="utf-8")
+    warnings: list[tuple] = []
+    monkeypatch.setattr(
+        module.QMessageBox, "warning", lambda *a, **k: warnings.append(a)
+    )
+    dialog.name_edit.setText("   ")
+    dialog.accept()
+
+    assert warnings and warnings[-1][1] == "保存失败"
+    assert warnings[-1][2] == "宠物名称不能为空"
+    assert dialog.isVisible()  # 没被关掉，用户还能改
+    assert manifest.read_text(encoding="utf-8") == before
+
+
+def test_settings_cancel_does_not_write_manifest(controller, tmp_path):
+    folder = _make_pet_dir(tmp_path / "keep-old", "keep-old")
+    entry = controller.library.import_folder(folder, pets_dir())
+    controller.switch_pet(entry.id)
+    controller.open_settings()
+    dialog = controller._dialog
+
+    dialog.name_edit.setText("不该保存")
+    dialog.desc_edit.setPlainText("也不该保存")
+    dialog.reject()
+
+    data = __import__("json").loads((entry.meta.folder / "pet.json").read_text(encoding="utf-8"))
+    assert data["displayName"] == "keep-old"
+    assert "description" not in data
+    assert controller.window.toolTip() == "keep-old"
+
+
+def test_settings_builtin_pet_meta_is_read_only(controller):
+    """内置宠物没有 pet.json：名称 / 介绍编辑框禁用并给出提示。"""
+    controller.switch_pet(controller.library.builtin.id)
+    controller.open_settings()
+    dialog = controller._dialog
+    assert dialog._selected_id() == controller.library.builtin.id
+    assert not dialog.name_edit.isEnabled()
+    assert not dialog.desc_edit.isEnabled()
+    assert dialog.name_edit.text() == controller.library.builtin.name
+    assert dialog.meta_hint.text() == "内置宠物没有 pet.json，无法修改名称与介绍"
