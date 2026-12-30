@@ -21,7 +21,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-537%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-538%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -70,7 +70,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 - **Update detection** — checks GitHub Releases on startup in a background thread (can be turned off in **General → Check for updates on startup**) and posts a tray notification when a newer version exists; clicking the notification or **About → Check for Updates…** downloads the release package for your platform, replaces the app and restarts (running from source just offers the download page). A manual check opens a “Checking for updates…” window right away and swaps in the result in place, so the UI never waits on the network. An optional HTTP / HTTPS / SOCKS proxy (http / https / socks4 / socks5) for GitHub Releases can be set in **General → Update proxy**. When the anonymous GitHub API rate limit is hit it automatically falls back to the `releases.atom` feed.
 - **Six-tab settings dialog** — every change applies and saves immediately (there are no OK / Cancel buttons); Pets (list with a pin icon at the right of every row, single-click previews and double-click switches the desktop pet, live preview, editable pet name / description written back to `pet.json` as you type, coloured animation-state tags, import / export, open containing folder), Leaderboard (cumulative display time per pet, refreshed live and ranked from most to least), Market (cards for the supported pet sites), General (size, always-on-top, wander / click-through, launch at login, update proxy, language), Interaction (local API, optional message queue, speech bubble with optional notification sound, action runner) and About.
 - **Local HTTP API and speech bubbles** — any local program can post a line (with optional per-message colour and opacity) and the pet shows it in a cartoon bubble above its head (when there is no room above it moves to the right, then the left, with the tail pointing back at the pet), or post an action (waving, jumping, running, failed, thinking…) to make it move. Binds `127.0.0.1` only, optional access token. Turn on **Settings → Interaction → Enable message queue** and incoming messages wait in a queue instead of overwriting each other. A notification sound plays whenever a bubble pops up (choose the tone or Off in **Settings → Interaction**).
-- **Five interface languages** — Simplified Chinese, Traditional Chinese, English, Japanese and Spanish. Follows the system by default and can be switched from the settings dialog or straight from the tray menu without restarting.
+- **Five interface languages** — Simplified Chinese, Traditional Chinese, English, Japanese and Spanish. Follows the system by default and can be switched from the settings dialog or straight from the tray menu without restarting; the open settings window itself switches language immediately in place.
 - **Built to survive** — single-instance guard, persisted configuration (including per-pet display time totals) loaded in a background thread so startup never blocks, a procedurally drawn built-in pet when no assets are available, and every swallowed exception (config, pet loading, imports, zip, threads) lands in `logs/<yyyy-mm-dd>.log` with a stack trace.
 
 ## Screenshots
@@ -283,7 +283,8 @@ PowerShell / Python / Node snippets — lives on the website: <https://freewu.gi
 The UI ships in **简体中文 / 繁體中文 / English / 日本語 / Español**. It follows the system locale
 by default (Qt `QLocale`, then `LANG` / `LC_ALL`) and can be pinned in
 **Settings → General → Interface language** or directly from **Tray → Interface language**.
-Switching from the tray applies immediately; the settings dialog needs one reopen.
+Switching from the tray or the settings dialog applies immediately: an open settings window is
+retranslated in place, keeping the current tab, inputs and selection.
 
 - Source strings are written in Simplified Chinese and used as message ids, so a missing translation
   falls back to the original text instead of showing a key.

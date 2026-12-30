@@ -538,13 +538,20 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `monkeypatch.setattr(i18n, "_qt_locale_name", lambda: None)`，不依赖本机 locale。
   - 切语言**不用重启**：`PetApplication.apply_settings()` 发现 `changed_language` 就
     `_apply_language()` → `set_language()` + `tray.retranslate()` + `window.retranslate()`
-    + 重设 tooltip。设置页自己**不重建**（用户正站在里面按按钮），hint 里写明
-    「设置页重新打开一次就是新语言」。
+    + `self._dialog.sync_language(...)` + 重设 tooltip。设置页**不重建窗口**（用户正站在
+    里面按按钮，重建会跳），而是 `retranslate()` 按 `SETTINGS_TEXTS` 三元组表
+    `(翻译键, 控件属性名, 赋值方法)` 逐项重设静态文案、重写动态区域（语言下拉 /
+    提示音下拉 / curl 提示 / 动作下拉 / 状态标签 / 列表标签 / 排行榜 / 市场卡片
+    `SiteCard.retranslate()`），当前 tab（`tabs.currentIndex()`）、输入内容、选中项与
+    滚动位置都保持不变；接口状态 `_bridge_status` 存语言无关的 `""` / `"running:<port>"` /
+    `"error:<详情>"`，由 `_bridge_status_text()` 现译，`_bridge_notice == "token_copied"`
+    同理。
   - **不翻译**：`objectName` / 配置键名 / 日志（中文更好排查）/ 接口 `error` 字段 /
     curl 示例 / 宠物名等用户数据；`STATE_LABELS` 的值算翻译键（`state_label()` 里过一遍
-    `tr()`），`settingsdialog.COMMAND_EXAMPLES` 的第一列也是（`tr(label)` 进下拉）。
-    这两张表都由 `i18n_check.TRANSLATED_TABLES` 显式列出：`collect_keys()` 除了字面
-    `tr("…")`，还会把表里的字符串算进来（字典取值、元组取每项第一个字符串），
+    `tr()`），`settingsdialog.COMMAND_EXAMPLES` 的第一列也是（`tr(label)` 进下拉），
+    `settingsdialog.SETTINGS_TEXTS` 每项第一列与导入器 `PetSource.blurb` 也是。
+    这几张表都由 `i18n_check.TRANSLATED_TABLES` 显式列出：`collect_keys()` 除了字面
+    `tr("…")`，还会把表里的字符串算进来（字典取值、元组取每项第一个字符串、单个字符串常量），
     否则「用变量传进 `tr()`」的键会被当成多余译文报出来。
   - `just i18n`（`scripts/i18n_check.py`）报缺键 / 多余键 / 占位符不一致，
     `--list` / `--missing <语言>` / `--json` 三种输出。
@@ -553,8 +560,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `PetApplication.select_language()`：立刻 `set_language()` + 写配置 + `_apply_language()`，
     不用打开设置页。点已选中的那项不重复写盘。语言名用各自母语，本身不翻译；
     「跟随系统（{name}）」里的 name 来自 `language_name(system_language())`。
-  - 从托盘换语言时如果设置页正开着，`SettingsDialog.sync_language()` 用 `blockSignals`
-    把它的下拉拨过去（不触发回写，页面文字仍不重建）。
+  - 从托盘换语言时如果设置页正开着，`_apply_language()` 调
+    `SettingsDialog.sync_language()`：用 `blockSignals` 把下拉拨过去（不触发回写）并
+    立刻 `retranslate()` 原地重译页面。
 - **排行榜 tab（累计展示时长）**：`AppSettings.pet_display_seconds: dict[str, int]` 记录每只宠物的累计秒数，
   随 `config.json` 持久化（`load()` 清洗：只接受非空字符串键与正整数值，布尔 / 非整数 / 负数跳过并带堆栈记日志，同 id 累加）。
   控制器在窗口可见且已启动、配置已加载、未被用户隐藏时累计当前宠物（`DISPLAY_SAVE_INTERVAL_MS = 60_000`
@@ -882,7 +890,23 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发版（气泡提示音 + 气泡方位自适应 + README 与官网新增 Desktop Pet Skill 入口）
+### 未发版（设置页原地换语言 + 气泡提示音 + 气泡方位自适应 + README 与官网新增 Desktop Pet Skill 入口）
+
+- **设置页切换语言立刻原地生效（不用重新打开设置页）**：`pet/settingsdialog.py` 新增
+  `SETTINGS_TEXTS` 三元组表 `(翻译键, 控件属性名, 赋值方法)`（所有静态文案 / 提示 /
+  占位符 / 标题集中登记，并加入 `scripts/i18n_check.py::TRANSLATED_TABLES` 计入必译键）；
+  `SettingsDialog.retranslate()` 在 `apply_settings()` → `_apply_language()` →
+  `sync_language()` 时原地重译：窗口标题、六个 tab 标题、静态文案、语言下拉首项
+  「跟随系统（…）」、提示音下拉文案（保留 `currentData`）、curl 提示、动作下拉、
+  预览状态标签、列表标签 / tooltip、元信息、排行榜与市场卡片（`SiteCard.retranslate()`
+  就地重译标题 / `blurb` / 提示 / tooltip，不重抓 favicon）；当前 tab、输入内容、
+  选中宠物与滚动位置全部保留，不重建窗口。接口状态 `_bridge_status` 改成语言无关的
+  `""` / `"running:<port>"` / `"error:<详情>"`（`_bridge_status_text()` 现译，
+  `_bridge_notice == "token_copied"` 同理），去掉 `== tr("接口未开启")` 这种译文比较。
+  8 个导入器站点的 `PetSource.blurb` 纳入翻译键 + 四语言补齐 8 条 blurb 与新的语言提示
+  （`语言提示` 改为「…和这个设置页马上换语言。」，现 286/286 全部通过）；三份 README 与
+  `pet/i18n.py` 文档同步去掉「需重新打开设置页」说法；`tests/test_ui.py` 新增 1 项
+  （切语言后设置页原地重译且保留 tab / 输入 / 音色选择 / 市场卡片），全量 538 项。
 
 - **对话气泡提示音**（`pet/sound.py` + 配置 `bubble_sound`）：设置页「交互 → 提示音」
   下拉可选「不播放 / 清脆提示音 / 警示提示音 / 完成提示音 / 系统蜂鸣 / 风铃声 / 铃铛声 /
@@ -1347,7 +1371,7 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   （`tr()` + `normalize()` + `system_language()` + `set_language()`）与 `pet/locales/`
   四份译文（各 185 条），默认跟随系统，设置页「基本 → 界面语言」可手动指定并持久化。
   源码文案仍是简体中文原文，缺译文自动回落；切语言后托盘菜单、宠物右键菜单、悬停提示
-  立刻刷新，设置页重新打开一次生效。
+  立刻刷新，正开着的设置页也会原地重译（当前 tab / 输入 / 选中项 / 滚动位置都不变）。
 - 新增 `scripts/i18n_check.py` 与 `just i18n`：报缺键 / 多余键 / 占位符写错；
   新增 `tests/test_i18n.py`（46 项）与 `tests/test_ui.py` 的 9 项语言用例（含托盘 4 项），
   全量 297 项。

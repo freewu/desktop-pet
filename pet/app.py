@@ -423,13 +423,13 @@ class PetApplication(QObject):
         try:
             bridge.start()
         except BridgeError as exc:
-            self._bridge_status = tr("启动失败：{error}", error=exc)
+            self._bridge_status = f"error:{exc}"
             logger.warning("本地接口没起来：%s", exc, exc_info=exc)
             bridge.deleteLater()
             self._sync_bridge_status_to_dialog()
             return
         self._bridge = bridge
-        self._bridge_status = tr("运行中：127.0.0.1:{port}", port=bridge.port)
+        self._bridge_status = f"running:{bridge.port}"
         logger.info("本地接口监听 127.0.0.1:%s", bridge.port)
         self._sync_bridge_status_to_dialog()
 
@@ -680,16 +680,18 @@ class PetApplication(QObject):
         self._sync_display_tracking()
 
     def _apply_language(self) -> None:
-        """切换界面语言：托盘菜单、宠物右键菜单、悬停提示下一帧就跟着变。
+        """切换界面语言：托盘菜单、宠物右键菜单、悬停提示与设置页立刻跟着变。
 
-        设置页本身不重建（用户正站在里面点按钮，重建会把人吓一跳）：它自己再打开
-        一次就是新语言，这条写在「基本 → 语言」的提示里。
+        设置页不重建窗口（用户可能正站在里面点按钮，重建会跳）：调用它的
+        ``sync_language()`` 原地重译，当前 tab、输入内容与选中的宠物都保持不变。
         """
         code = set_language(self.settings.language)
         logger.info("界面语言：%s", code)
         self.tray.set_language(self.settings.language)
         self.tray.retranslate()
         self.window.retranslate()
+        if self._dialog is not None:
+            self._dialog.sync_language(self.settings.language)
         if self._current_entry is not None:
             self.tray.set_tooltip(f"{tr('桌面宠物')} · {self._current_entry.name}")
 
@@ -701,9 +703,6 @@ class PetApplication(QObject):
         self.settings.language = code
         self._save_settings()
         self._apply_language()
-        # 设置页正开着就把它的下拉拨过去（不触发回写，保持两处一致）
-        if self._dialog is not None and self._dialog.isVisible():
-            self._dialog.sync_language(code)
 
     # -- 托盘动作 -----------------------------------------------------
     def set_always_on_top(self, enabled: bool) -> None:

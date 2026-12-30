@@ -21,7 +21,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-537%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-538%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -86,7 +86,7 @@
   只监听 `127.0.0.1`，可选 access token 校验。开启 **设置页 → 交互 → 启用消息队列** 后，
   收到的消息先排队逐条展示，不会互相覆盖；气泡弹出时会播放提示音（设置页「交互」可选音色或「不播放」）。
 - **五语言界面**：简体中文 / 繁體中文 / English / 日本語 / Español，默认跟随系统，
-  设置页或托盘菜单都能切，不用重启。
+  设置页或托盘菜单都能切，不用重启；正开着的设置页也会立刻原地换语言。
 - **稳健**：单实例保护、配置持久化、在后台线程异步加载（不阻塞启动）、没有资源时用程序化绘制的内置宠物兜底；
   所有被吞掉的异常（配置、宠物加载、导入、zip、线程）都带堆栈落到
   `logs/<yyyy-mm-dd>.log`。
@@ -296,7 +296,8 @@ curl -X POST http://127.0.0.1:8765/action \
 
 界面支持 **简体中文 / 繁體中文 / English / 日本語 / Español**，默认「跟随系统」
 （先问 Qt `QLocale`，再退回 `LANG` / `LC_ALL`），也可以在 **设置页 → 基本 → 界面语言**
-或 **托盘 → 界面语言** 里手动指定。托盘里选完立刻生效；设置页重新打开一次就是新语言。
+或 **托盘 → 界面语言** 里手动指定。托盘或设置页里选完都立刻生效：正开着的设置页会原地
+重译，当前标签页、输入内容和选中项都保持不变。
 
 - 源码文案一律写简体中文原文并包一层 `tr()`：中文原文就是 msgid，缺译文时回落原文，
   不会露出键名。

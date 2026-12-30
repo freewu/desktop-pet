@@ -974,7 +974,13 @@ def test_bridge_port_conflict_is_reported(controller, qapp):
         controller.settings = settings
         controller._sync_bridge()
         assert controller._bridge is None
-        assert "启动失败" in controller._bridge_status
+        assert controller._bridge_status.startswith("error:")
+        # 设置页里看到的是翻译过的提示，而不是状态字符串
+        from pet.i18n import tr
+
+        controller.open_settings()
+        dialog = controller._dialog
+        assert dialog.bridge_state.text().startswith(tr("启动失败：").split("{")[0])
     finally:
         blocker.close()
         controller._stop_bridge()
@@ -1512,6 +1518,45 @@ def test_language_setting_round_trips(controller):
     assert controller.settings.language == "ja"
     assert current_language() == "ja"
     assert AppSettings.load().language == "ja"
+
+
+def test_language_switch_retranslates_open_settings_dialog_in_place(controller):
+    """在设置页里换语言：页面立刻换成新语言，不重建窗口、保留 tab 与输入。"""
+    from pet.i18n import tr
+
+    controller.open_settings()
+    dialog = controller._dialog
+    dialog.tabs.setCurrentWidget(dialog.interaction_page)
+    dialog.bridge_token.setText("keep-me")
+    dialog.bubble_sound_combo.setCurrentIndex(
+        dialog.bubble_sound_combo.findData("bell")
+    )
+    original_object = dialog
+
+    dialog.language_combo.setCurrentIndex(dialog.language_combo.findData("en"))
+
+    assert controller._dialog is original_object
+    assert dialog.windowTitle() == tr("桌面宠物 · 设置")
+    assert dialog.tabs.tabText(dialog.tabs.indexOf(dialog.interaction_page)) == tr("交互")
+    assert dialog.bubble_box.title() == tr("对话气泡")
+    assert dialog.market_title_label.text() == tr("宠物市场")
+    assert dialog.language_hint.text() == tr(
+        "选完立刻生效：托盘菜单、宠物右键菜单、悬停提示和这个设置页马上换语言。"
+    )
+    # 状态保留：当前 tab / 输入内容 / 提示音选择
+    assert dialog.tabs.currentWidget() is dialog.interaction_page
+    assert dialog.bridge_token.text() == "keep-me"
+    assert dialog.bubble_sound_combo.currentData() == "bell"
+    assert dialog.bubble_sound_combo.currentText() == tr("铃铛声")
+    # 市场卡片也原地换了语言（blurb / 提示 / tooltip）
+    card = dialog.site_cards[0]
+    assert card.blurb_label.text() == tr(card.source.blurb)
+    assert card.hint_label.text() == tr("打开站点 ↗")
+
+    # 换回中文，别影响后面的用例
+    dialog.language_combo.setCurrentIndex(dialog.language_combo.findData("zh_CN"))
+    assert dialog.tabs.tabText(dialog.tabs.indexOf(dialog.interaction_page)) == "交互"
+    assert dialog.bubble_sound_combo.currentText() == "铃铛声"
 
 
 def test_applying_settings_switches_language(controller):

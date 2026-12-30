@@ -202,6 +202,210 @@ COMMAND_RESULT_MAX = 300
 #: 代理地址输入框里的示例（各语言都用同一串地址，不翻译）。
 PROXY_PLACEHOLDER = "http://127.0.0.1:7890"
 
+#: 设置页里的静态文案表：(翻译键, 控件属性名, 赋值方法)。
+#: 切换语言时 ``_apply_texts()`` 照这张表原地重设文字 / 提示 / 占位符，
+#: 不重建窗口，也不会碰输入框里的内容与当前选中的 tab。
+SETTINGS_TEXTS: tuple[tuple[str, str, str], ...] = (
+    # 宠物页
+    ("刷新", "refresh_button", "setText"),
+    ("导入…", "import_button", "setText"),
+    ("从文件夹 / .zip 文件 / 链接导入宠物", "import_button", "setToolTip"),
+    ("从文件夹…", "folder_action", "setText"),
+    ("从 .zip 文件…", "zip_action", "setText"),
+    ("从链接导入…", "link_action", "setText"),
+    ("导出 .zip…", "export_button", "setText"),
+    ("把当前选中的宠物打包成一个 .zip，方便发给别人", "export_button", "setToolTip"),
+    ("打开所在目录", "open_folder_button", "setText"),
+    ("在文件管理器中打开选中宠物所在的文件夹（内置宠物不可用）", "open_folder_button", "setToolTip"),
+    (
+        "单击预览，双击切换桌面上的宠物；点右侧图钉置顶",
+        "list_widget",
+        "setToolTip",
+    ),
+    ("预览状态", "state_hint", "setText"),
+    ("宠物名称", "name_edit", "setPlaceholderText"),
+    ("还没有填写介绍", "desc_edit", "setPlaceholderText"),
+    # 市场页
+    ("宠物市场", "market_title_label", "setText"),
+    (
+        "点下面的卡片会在浏览器里打开对应站点；找到喜欢的宠物后复制宠物页链接，"
+        "回到「宠物 → 导入… → 从链接导入…」粘贴即可安装。",
+        "market_hint_label",
+        "setText",
+    ),
+    ("从链接导入…", "market_import_button", "setText"),
+    # 排行榜
+    ("宠物展示时长排行榜", "leaderboard_title_label", "setText"),
+    (
+        "统计每只宠物在桌面上实际展示的时长（隐藏宠物时暂停计时），"
+        "按累计时长从高到低排列。",
+        "leaderboard_hint_label",
+        "setText",
+    ),
+    # 基本页
+    ("外观", "look_group", "setTitle"),
+    ("大小", "size_label", "setText"),
+    ("拖动即可实时缩放桌面上的宠物", "size_slider", "setToolTip"),
+    (
+        "拖动滑块或点 − / + 微调，桌面宠物会立即缩放并保存",
+        "size_hint",
+        "setText",
+    ),
+    ("行为", "behavior_group", "setTitle"),
+    ("始终显示在最前面", "top_check", "setText"),
+    (
+        "也可在宠物右键菜单或托盘菜单里切换置顶",
+        "top_check",
+        "setToolTip",
+    ),
+    ("空闲时在桌面上散步", "wander_check", "setText"),
+    ("鼠标穿透（开启后只能通过托盘操作）", "through_check", "setText"),
+    ("启动", "startup_group", "setTitle"),
+    ("启动时自动检查更新", "update_check", "setText"),
+    (
+        "发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。"
+        "更新代理留空则直连（或跟随系统环境变量），支持 http / https / socks4 / socks5 代理。",
+        "update_hint",
+        "setText",
+    ),
+    ("更新代理", "proxy_label", "setText"),
+    (
+        "检查更新和下载 GitHub Release 时使用的代理，例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080",
+        "proxy_edit",
+        "setToolTip",
+    ),
+    (
+        "代理地址格式不正确，请填写 http://主机:端口 或 socks5://主机:端口（也支持 https:// / socks4://）",
+        "proxy_error",
+        "setText",
+    ),
+    ("界面语言", "language_group", "setTitle"),
+    ("语言", "language_label", "setText"),
+    ("界面文字用哪种语言；选完立刻生效", "language_combo", "setToolTip"),
+    (
+        "选完立刻生效：托盘菜单、宠物右键菜单、悬停提示和这个设置页马上换语言。",
+        "language_hint",
+        "setText",
+    ),
+    ("打开宠物目录", "open_button", "setText"),
+    ("打开日志目录", "log_button", "setText"),
+    # 交互页
+    ("让别的程序跟宠物说话", "interaction_title_label", "setText"),
+    (
+        "开启本地接口后，本机任何程序都能往宠物头顶的气泡里推消息（构建完成、下载结束…）。"
+        "只监听 127.0.0.1，外部机器连不上；再配一个 access token 更安全。",
+        "interaction_intro_label",
+        "setText",
+    ),
+    ("本地接口（HTTP）", "server_box", "setTitle"),
+    ("启用本地接口", "bridge_check", "setText"),
+    ("监听端口", "port_label", "setText"),
+    ("改完立刻生效（会重启接口）", "bridge_port", "setToolTip"),
+    ("留空则不做校验（仅本机可访问）", "bridge_token", "setPlaceholderText"),
+    (
+        "请求需要带 X-Access-Token 头，或 Authorization: Bearer <token>",
+        "bridge_token",
+        "setToolTip",
+    ),
+    ("随机生成", "generate_button", "setText"),
+    ("复制", "copy_button", "setText"),
+    ("命令", "command_label", "setText"),
+    ("选一条现成命令，下面只显示这一条", "command_combo", "setToolTip"),
+    ("复制", "copy_command_button", "setText"),
+    ("复制这条 curl 命令", "copy_command_button", "setToolTip"),
+    ("执行", "run_command_button", "setText"),
+    ("直接运行这条 curl 命令，结果显示在下面", "run_command_button", "setToolTip"),
+    ("对话气泡", "bubble_box", "setTitle"),
+    ("驻留时长", "seconds_label", "setText"),
+    (" 秒", "bubble_seconds", "setSuffix"),
+    ("一条消息在气泡里停留多久，到时间自动淡出", "bubble_seconds", "setToolTip"),
+    ("预览气泡", "preview_button", "setText"),
+    (
+        "启用消息队列（逐条显示，不互相覆盖）",
+        "message_queue_check",
+        "setText",
+    ),
+    (
+        "开启后接口收到的消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示",
+        "message_queue_check",
+        "setToolTip",
+    ),
+    ("提示音", "sound_label", "setText"),
+    (
+        "气泡弹出时播放的声音（预览气泡也会响一声），选择「不播放」可关闭",
+        "bubble_sound_combo",
+        "setToolTip",
+    ),
+    ("背景色", "bubble_bg_label", "setText"),
+    ("选择气泡底色", "bubble_color", "setToolTip"),
+    ("不透明度", "bubble_opacity_label", "setText"),
+    ("30% 很透（像玻璃），100% 完全不透明", "bubble_opacity", "setToolTip"),
+    ("恢复默认", "reset_button", "setText"),
+    (
+        "气泡在宠物正上方，不抢焦点也不挡鼠标（带链接的消息除外，那一行能点）；宠物走动时会跟着走。",
+        "bubble_hint",
+        "setText",
+    ),
+    ("动作", "action_box", "setTitle"),
+    ("动作", "action_label", "setText"),
+    ("只列当前宠物图集里有的动作", "action_combo", "setToolTip"),
+    ("循环", "action_loop", "setText"),
+    ("勾上就一直播，直到下一次动作或点一下宠物", "action_loop", "setToolTip"),
+    ("让它做这个动作", "action_button", "setText"),
+    ("立刻让桌面上的宠物做一次（不改配置）", "action_button", "setToolTip"),
+    ("复制", "copy_action_button", "setText"),
+    ("复制这条 curl 命令", "copy_action_button", "setToolTip"),
+    ("执行", "run_action_button", "setText"),
+    ("直接运行这条 curl 命令，结果显示在下面", "run_action_button", "setToolTip"),
+    (
+        "点按钮立刻生效，不写配置；curl 跟着动作 / 循环 / 端口 / token 变。",
+        "action_note",
+        "setText",
+    ),
+    # 信息页
+    (
+        "在桌面上养一只 Codex Pet 小宠物：读取 8 列 × 9/11 行的精灵图集播放动画，"
+        "窗口无边框、透明、可拖拽，支持文件夹 / .zip / 站点链接三种导入方式。"
+        "宠物与行为在托盘菜单和设置页里切换，配置自动保存。",
+        "info_intro_label",
+        "setText",
+    ),
+    ("项目主页", "home_button", "setText"),
+    ("检查更新…", "check_update_button", "setText"),
+    ("向 GitHub Release 查询有没有新版本", "check_update_button", "setToolTip"),
+    ("反馈问题…", "issue_button", "setText"),
+    ("在浏览器里打开 GitHub Issue 新建页面", "issue_button", "setToolTip"),
+)
+
+#: 信息页左侧的标签顺序（`_info_key_labels` 与之一一对应）。
+INFO_ROW_KEYS: tuple[str, ...] = (
+    "项目地址",
+    "提交 Issue",
+    "下载最新版",
+    "开发者",
+    "开源协议",
+    "日志文件",
+)
+
+#: 六个 tab 的标题（顺序与 ``_build_ui`` 里 addTab 的顺序一致）。
+TAB_TITLES: tuple[str, ...] = ("宠物", "排行榜", "市场", "基本", "交互", "信息")
+
+
+def _sound_options() -> list[tuple[str, str]]:
+    """提示音下拉的 ``(配置值, 显示文案)`` 列表（文案随当前语言翻译）。"""
+    return [
+        (BUBBLE_SOUND_OFF, tr("不播放")),
+        ("chime", tr("清脆提示音")),
+        ("alert", tr("警示提示音")),
+        ("success", tr("完成提示音")),
+        ("beep", tr("系统蜂鸣")),
+        ("wind_chime", tr("风铃声")),
+        ("bell", tr("铃铛声")),
+        ("phone", tr("电话音")),
+        ("pop", tr("气泡音")),
+        ("marimba", tr("木琴音")),
+    ]
+
 
 def split_curl(text: str) -> list[str]:
     """把提示里的 curl 命令拆成参数列表：跳过 `#` 注释行，按 shell 规则去引号。"""
@@ -572,16 +776,23 @@ class SiteCard(QFrame):
         head.addLayout(text, 1)
         layout.addLayout(head)
 
-        self.blurb_label = QLabel(source.blurb)
+        self.blurb_label = QLabel(tr(source.blurb))
         self.blurb_label.setObjectName("siteBlurb")
         self.blurb_label.setWordWrap(True)
         self.blurb_label.setMinimumHeight(34)
         layout.addWidget(self.blurb_label)
 
-        hint = QLabel(tr("打开站点 ↗"))
-        hint.setObjectName("siteLink")
-        hint.setStyleSheet(f"color: {source.accent};")
-        layout.addWidget(hint)
+        self.hint_label = QLabel(tr("打开站点 ↗"))
+        self.hint_label.setObjectName("siteLink")
+        self.hint_label.setStyleSheet(f"color: {source.accent};")
+        layout.addWidget(self.hint_label)
+
+    def retranslate(self) -> None:
+        """切换语言时就地重译卡片文字（不重抓 favicon、不重置图标）。"""
+        self.title_label.setText(self.source.market_title())
+        self.blurb_label.setText(tr(self.source.blurb))
+        self.hint_label.setText(tr("打开站点 ↗"))
+        self.setToolTip(tr("在浏览器里打开 {site}", site=self.source.market_home()))
 
     def set_icon_bytes(self, data: bytes) -> bool:
         """用 favicon 的原始字节换掉占位图标；解码失败就保留占位图。"""
@@ -780,8 +991,13 @@ class SettingsDialog(QDialog):
         self._meta_timer.setInterval(400)
         self._meta_timer.timeout.connect(self._flush_meta_edit)
         self._meta_entry_id = ""
-        # 本地接口的现状（启动失败原因 / 正在监听的地址），显示在「交互」tab
+        # 本地接口的现状（启动失败原因 / 正在监听的地址），显示在「交互」tab。
+        # 这里存的是语言无关的状态（"" / "running:<port>" / "error:<详情>"），
+        # 切语言时再由 _bridge_status_text() 重新翻译。
         self._bridge_status = bridge_status
+        # 临时提示：复制 token 后显示一秒，切语言不丢
+        self._bridge_notice = ""
+        self._info_key_labels: list[QLabel] = []
         # 排行榜的实时展示时长来源（不给就用配置快照；控制器会给带当前会话的实时值）
         self._usage_provider = usage_provider
         self._leaderboard_labels: dict[str, QLabel] = {}
@@ -831,10 +1047,10 @@ class SettingsDialog(QDialog):
         # 底部：版本号（改动即时生效，不再需要确定 / 取消按钮）
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
-        version_label = QLabel(tr("桌面宠物 v{version}", version=__version__))
-        version_label.setObjectName("version")
-        version_label.setToolTip(log_file().as_posix())
-        bottom.addWidget(version_label)
+        self.version_label = QLabel(tr("桌面宠物 v{version}", version=__version__))
+        self.version_label.setObjectName("version")
+        self.version_label.setToolTip(log_file().as_posix())
+        bottom.addWidget(self.version_label)
         bottom.addStretch(1)
         root.addLayout(bottom)
 
@@ -874,13 +1090,13 @@ class SettingsDialog(QDialog):
         self.import_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.import_button.setToolTip(tr("从文件夹 / .zip 文件 / 链接导入宠物"))
         import_menu = QMenu(self.import_button)
-        folder_action = import_menu.addAction(tr("从文件夹…"))
-        folder_action.triggered.connect(self._on_import)
-        zip_action = import_menu.addAction(tr("从 .zip 文件…"))
-        zip_action.triggered.connect(self._on_import_zip)
-        link_action = import_menu.addAction(tr("从链接导入…"))
-        link_action.setToolTip(tr("粘贴宠物站点上的链接，例如\n") + "\n".join(example_links()))
-        link_action.triggered.connect(self._on_import_url)
+        self.folder_action = import_menu.addAction(tr("从文件夹…"))
+        self.folder_action.triggered.connect(self._on_import)
+        self.zip_action = import_menu.addAction(tr("从 .zip 文件…"))
+        self.zip_action.triggered.connect(self._on_import_zip)
+        self.link_action = import_menu.addAction(tr("从链接导入…"))
+        self.link_action.setToolTip(tr("粘贴宠物站点上的链接，例如\n") + "\n".join(example_links()))
+        self.link_action.triggered.connect(self._on_import_url)
         self.import_button.setMenu(import_menu)
         buttons.addWidget(self.import_button)
 
@@ -913,9 +1129,9 @@ class SettingsDialog(QDialog):
         card_layout.addWidget(self.preview)
         state_row = QHBoxLayout()
         state_row.setSpacing(8)
-        state_hint = QLabel(tr("预览状态"))
-        state_hint.setStyleSheet("color: #8b95a5;")
-        state_row.addWidget(state_hint)
+        self.state_hint = QLabel(tr("预览状态"))
+        self.state_hint.setStyleSheet("color: #8b95a5;")
+        state_row.addWidget(self.state_hint)
         state_row.addStretch(1)
         card_layout.addLayout(state_row)
         tags_host = QWidget()
@@ -959,19 +1175,19 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
-        title = QLabel(tr("宠物市场"))
-        title.setObjectName("infoTitle")
-        layout.addWidget(title)
+        self.market_title_label = QLabel(tr("宠物市场"))
+        self.market_title_label.setObjectName("infoTitle")
+        layout.addWidget(self.market_title_label)
 
-        hint = QLabel(
+        self.market_hint_label = QLabel(
             tr(
                 "点下面的卡片会在浏览器里打开对应站点；找到喜欢的宠物后复制宠物页链接，"
                 "回到「宠物 → 导入… → 从链接导入…」粘贴即可安装。"
             )
         )
-        hint.setObjectName("infoText")
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
+        self.market_hint_label.setObjectName("infoText")
+        self.market_hint_label.setWordWrap(True)
+        layout.addWidget(self.market_hint_label)
         layout.addSpacing(4)
 
         grid = QGridLayout()
@@ -988,10 +1204,10 @@ class SettingsDialog(QDialog):
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        import_button = QPushButton(tr("从链接导入…"))
-        import_button.setObjectName("primary")
-        import_button.clicked.connect(self._on_import_url)
-        actions.addWidget(import_button)
+        self.market_import_button = QPushButton(tr("从链接导入…"))
+        self.market_import_button.setObjectName("primary")
+        self.market_import_button.clicked.connect(self._on_import_url)
+        actions.addWidget(self.market_import_button)
         actions.addStretch(1)
         layout.addLayout(actions)
         layout.addStretch(1)
@@ -1032,19 +1248,19 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
-        title = QLabel(tr("宠物展示时长排行榜"))
-        title.setObjectName("infoTitle")
-        layout.addWidget(title)
+        self.leaderboard_title_label = QLabel(tr("宠物展示时长排行榜"))
+        self.leaderboard_title_label.setObjectName("infoTitle")
+        layout.addWidget(self.leaderboard_title_label)
 
-        hint = QLabel(
+        self.leaderboard_hint_label = QLabel(
             tr(
                 "统计每只宠物在桌面上实际展示的时长（隐藏宠物时暂停计时），"
                 "按累计时长从高到低排列。"
             )
         )
-        hint.setObjectName("infoText")
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
+        self.leaderboard_hint_label.setObjectName("infoText")
+        self.leaderboard_hint_label.setWordWrap(True)
+        layout.addWidget(self.leaderboard_hint_label)
         layout.addSpacing(4)
 
         card = QFrame(page)
@@ -1180,11 +1396,12 @@ class SettingsDialog(QDialog):
         layout.setSpacing(12)
 
         # 外观：大小 + − / + 微调
-        look = QGroupBox(tr("外观"))
-        look_layout = QVBoxLayout(look)
+        self.look_group = QGroupBox(tr("外观"))
+        look_layout = QVBoxLayout(self.look_group)
         look_layout.setSpacing(8)
         size_row = QHBoxLayout()
-        size_row.addWidget(QLabel(tr("大小")))
+        self.size_label = QLabel(tr("大小"))
+        size_row.addWidget(self.size_label)
         self.size_slider = QSlider(Qt.Orientation.Horizontal)
         self.size_slider.setRange(MIN_PET_HEIGHT, MAX_PET_HEIGHT)
         self.size_slider.setValue(self._settings.pet_height)
@@ -1205,15 +1422,15 @@ class SettingsDialog(QDialog):
         size_row.addWidget(self.size_value)
         look_layout.addLayout(size_row)
 
-        size_hint = QLabel(tr("拖动滑块或点 − / + 微调，桌面宠物会立即缩放并保存"))
-        size_hint.setObjectName("hint")
-        size_hint.setWordWrap(True)
-        look_layout.addWidget(size_hint)
-        layout.addWidget(look)
+        self.size_hint = QLabel(tr("拖动滑块或点 − / + 微调，桌面宠物会立即缩放并保存"))
+        self.size_hint.setObjectName("hint")
+        self.size_hint.setWordWrap(True)
+        look_layout.addWidget(self.size_hint)
+        layout.addWidget(self.look_group)
 
         # 行为
-        behavior = QGroupBox(tr("行为"))
-        behavior_layout = QVBoxLayout(behavior)
+        self.behavior_group = QGroupBox(tr("行为"))
+        behavior_layout = QVBoxLayout(self.behavior_group)
         behavior_layout.setSpacing(8)
         self.top_check = QCheckBox(tr("始终显示在最前面"))
         self.top_check.setChecked(self._settings.always_on_top)
@@ -1228,11 +1445,11 @@ class SettingsDialog(QDialog):
         self.through_check = QCheckBox(tr("鼠标穿透（开启后只能通过托盘操作）"))
         self.through_check.setChecked(self._settings.click_through)
         behavior_layout.addWidget(self.through_check)
-        layout.addWidget(behavior)
+        layout.addWidget(self.behavior_group)
 
         # 启动
-        startup = QGroupBox(tr("启动"))
-        startup_layout = QVBoxLayout(startup)
+        self.startup_group = QGroupBox(tr("启动"))
+        startup_layout = QVBoxLayout(self.startup_group)
         startup_layout.setSpacing(8)
         self.autostart_check = QCheckBox(tr("开机自动启动"))
         self.autostart_check.setChecked(
@@ -1245,18 +1462,19 @@ class SettingsDialog(QDialog):
         self.update_check = QCheckBox(tr("启动时自动检查更新"))
         self.update_check.setChecked(self._settings.check_updates)
         startup_layout.addWidget(self.update_check)
-        update_hint = QLabel(
+        self.update_hint = QLabel(
             tr(
                 "发现新版本时托盘会弹一条通知，点通知就能下载并安装；也可以在「信息」里手动检查。"
                 "更新代理留空则直连（或跟随系统环境变量），支持 http / https / socks4 / socks5 代理。"
             )
         )
-        update_hint.setObjectName("hint")
-        update_hint.setWordWrap(True)
-        startup_layout.addWidget(update_hint)
+        self.update_hint.setObjectName("hint")
+        self.update_hint.setWordWrap(True)
+        startup_layout.addWidget(self.update_hint)
         proxy_row = QHBoxLayout()
         proxy_row.setSpacing(8)
-        proxy_row.addWidget(QLabel(tr("更新代理")))
+        self.proxy_label = QLabel(tr("更新代理"))
+        proxy_row.addWidget(self.proxy_label)
         self.proxy_edit = QLineEdit(self._settings.proxy)
         self.proxy_edit.setPlaceholderText(PROXY_PLACEHOLDER)
         self.proxy_edit.setClearButtonEnabled(True)
@@ -1273,15 +1491,16 @@ class SettingsDialog(QDialog):
         self.proxy_error.setWordWrap(True)
         self.proxy_error.setVisible(False)
         startup_layout.addWidget(self.proxy_error)
-        layout.addWidget(startup)
+        layout.addWidget(self.startup_group)
 
         # 语言
-        language = QGroupBox(tr("界面语言"))
-        language_layout = QVBoxLayout(language)
+        self.language_group = QGroupBox(tr("界面语言"))
+        language_layout = QVBoxLayout(self.language_group)
         language_layout.setSpacing(8)
         language_row = QHBoxLayout()
         language_row.setSpacing(8)
-        language_row.addWidget(QLabel(tr("语言")))
+        self.language_label = QLabel(tr("语言"))
+        language_row.addWidget(self.language_label)
         self.language_combo = QComboBox()
         self.language_combo.setMinimumWidth(180)
         self.language_combo.addItem(tr("跟随系统（{name}）", name=_system_name()), AUTO_CODE)
@@ -1295,27 +1514,27 @@ class SettingsDialog(QDialog):
         language_row.addWidget(self.language_combo)
         language_row.addStretch(1)
         language_layout.addLayout(language_row)
-        language_hint = QLabel(
-            tr("选完立刻生效：托盘菜单、宠物右键菜单、悬停提示马上换语言；设置页重新打开一次就是新语言。")
+        self.language_hint = QLabel(
+            tr("选完立刻生效：托盘菜单、宠物右键菜单、悬停提示和这个设置页马上换语言。")
         )
-        language_hint.setObjectName("hint")
-        language_hint.setWordWrap(True)
-        language_layout.addWidget(language_hint)
-        layout.addWidget(language)
+        self.language_hint.setObjectName("hint")
+        self.language_hint.setWordWrap(True)
+        language_layout.addWidget(self.language_hint)
+        layout.addWidget(self.language_group)
 
         # 目录快捷入口
         extra_row = QHBoxLayout()
         extra_row.setSpacing(8)
-        open_button = QPushButton(tr("打开宠物目录"))
-        open_button.clicked.connect(
+        self.open_button = QPushButton(tr("打开宠物目录"))
+        self.open_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(pets_dir())))
         )
-        extra_row.addWidget(open_button)
-        log_button = QPushButton(tr("打开日志目录"))
-        log_button.clicked.connect(
+        extra_row.addWidget(self.open_button)
+        self.log_button = QPushButton(tr("打开日志目录"))
+        self.log_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(log_file().parent)))
         )
-        extra_row.addWidget(log_button)
+        extra_row.addWidget(self.log_button)
         extra_row.addStretch(1)
         layout.addLayout(extra_row)
         layout.addStretch(1)
@@ -1342,24 +1561,24 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(16, 12, 16, 10)
         layout.setSpacing(8)
 
-        title = QLabel(tr("让别的程序跟宠物说话"))
-        title.setObjectName("infoTitle")
-        layout.addWidget(title)
+        self.interaction_title_label = QLabel(tr("让别的程序跟宠物说话"))
+        self.interaction_title_label.setObjectName("infoTitle")
+        layout.addWidget(self.interaction_title_label)
 
-        intro = QLabel(
+        self.interaction_intro_label = QLabel(
             tr(
                 "开启本地接口后，本机任何程序都能往宠物头顶的气泡里推消息（构建完成、下载结束…）。"
                 "只监听 127.0.0.1，外部机器连不上；再配一个 access token 更安全。"
             )
         )
-        intro.setObjectName("infoText")
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
+        self.interaction_intro_label.setObjectName("infoText")
+        self.interaction_intro_label.setWordWrap(True)
+        layout.addWidget(self.interaction_intro_label)
         layout.addSpacing(4)
 
         # 接口
-        server_box = QGroupBox(tr("本地接口（HTTP）"))
-        server_layout = QVBoxLayout(server_box)
+        self.server_box = QGroupBox(tr("本地接口（HTTP）"))
+        server_layout = QVBoxLayout(self.server_box)
         server_layout.setSpacing(6)
 
         self.bridge_check = QCheckBox(tr("启用本地接口"))
@@ -1369,7 +1588,8 @@ class SettingsDialog(QDialog):
 
         port_row = QHBoxLayout()
         port_row.setSpacing(8)
-        port_row.addWidget(QLabel(tr("监听端口")))
+        self.port_label = QLabel(tr("监听端口"))
+        port_row.addWidget(self.port_label)
         self.bridge_port = QSpinBox()
         self.bridge_port.setRange(MIN_BRIDGE_PORT, MAX_BRIDGE_PORT)
         self.bridge_port.setValue(self._settings.bridge_port or DEFAULT_BRIDGE_PORT)
@@ -1388,18 +1608,19 @@ class SettingsDialog(QDialog):
         self.bridge_token.setPlaceholderText(tr("留空则不做校验（仅本机可访问）"))
         self.bridge_token.setToolTip(tr("请求需要带 X-Access-Token 头，或 Authorization: Bearer <token>"))
         token_row.addWidget(self.bridge_token, 1)
-        generate_button = QPushButton(tr("随机生成"))
-        generate_button.setObjectName("accent")
-        generate_button.clicked.connect(self._generate_token)
-        token_row.addWidget(generate_button)
-        copy_button = QPushButton(tr("复制"))
-        copy_button.clicked.connect(self._copy_token)
-        token_row.addWidget(copy_button)
+        self.generate_button = QPushButton(tr("随机生成"))
+        self.generate_button.setObjectName("accent")
+        self.generate_button.clicked.connect(self._generate_token)
+        token_row.addWidget(self.generate_button)
+        self.copy_button = QPushButton(tr("复制"))
+        self.copy_button.clicked.connect(self._copy_token)
+        token_row.addWidget(self.copy_button)
         server_layout.addLayout(token_row)
 
         command_row = QHBoxLayout()
         command_row.setSpacing(8)
-        command_row.addWidget(QLabel(tr("命令")))
+        self.command_label = QLabel(tr("命令"))
+        command_row.addWidget(self.command_label)
         self.command_combo = QComboBox()
         self.command_combo.setMinimumWidth(190)
         self.command_combo.setToolTip(tr("选一条现成命令，下面只显示这一条"))
@@ -1433,15 +1654,16 @@ class SettingsDialog(QDialog):
         server_layout.addWidget(self.bridge_hint)
         self.command_result = self._make_result_label()
         server_layout.addWidget(self.command_result)
-        layout.addWidget(server_box)
+        layout.addWidget(self.server_box)
 
         # 气泡
-        bubble_box = QGroupBox(tr("对话气泡"))
-        bubble_layout = QVBoxLayout(bubble_box)
+        self.bubble_box = QGroupBox(tr("对话气泡"))
+        bubble_layout = QVBoxLayout(self.bubble_box)
         bubble_layout.setSpacing(6)
         seconds_row = QHBoxLayout()
         seconds_row.setSpacing(8)
-        seconds_row.addWidget(QLabel(tr("驻留时长")))
+        self.seconds_label = QLabel(tr("驻留时长"))
+        seconds_row.addWidget(self.seconds_label)
         self.bubble_seconds = QSpinBox()
         self.bubble_seconds.setRange(MIN_BUBBLE_SECONDS, MAX_BUBBLE_SECONDS)
         self.bubble_seconds.setValue(self._settings.bubble_seconds or DEFAULT_BUBBLE_SECONDS)
@@ -1449,10 +1671,10 @@ class SettingsDialog(QDialog):
         self.bubble_seconds.setFixedWidth(110)
         self.bubble_seconds.setToolTip(tr("一条消息在气泡里停留多久，到时间自动淡出"))
         seconds_row.addWidget(self.bubble_seconds)
-        preview_button = QPushButton(tr("预览气泡"))
-        preview_button.setObjectName("accent")
-        preview_button.clicked.connect(self._on_preview_bubble)
-        seconds_row.addWidget(preview_button)
+        self.preview_button = QPushButton(tr("预览气泡"))
+        self.preview_button.setObjectName("accent")
+        self.preview_button.clicked.connect(self._on_preview_bubble)
+        seconds_row.addWidget(self.preview_button)
         seconds_row.addStretch(1)
         bubble_layout.addLayout(seconds_row)
 
@@ -1465,21 +1687,10 @@ class SettingsDialog(QDialog):
 
         sound_row = QHBoxLayout()
         sound_row.setSpacing(8)
-        sound_row.addWidget(QLabel(tr("提示音")))
+        self.sound_label = QLabel(tr("提示音"))
+        sound_row.addWidget(self.sound_label)
         self.bubble_sound_combo = QComboBox()
-        sound_labels = (
-            (BUBBLE_SOUND_OFF, tr("不播放")),
-            ("chime", tr("清脆提示音")),
-            ("alert", tr("警示提示音")),
-            ("success", tr("完成提示音")),
-            ("beep", tr("系统蜂鸣")),
-            ("wind_chime", tr("风铃声")),
-            ("bell", tr("铃铛声")),
-            ("phone", tr("电话音")),
-            ("pop", tr("气泡音")),
-            ("marimba", tr("木琴音")),
-        )
-        for key, label in sound_labels:
+        for key, label in _sound_options():
             self.bubble_sound_combo.addItem(label, key)
         current_sound = self._settings.bubble_sound
         if current_sound not in (*BUBBLE_SOUND_CHOICES, BUBBLE_SOUND_OFF):
@@ -1496,7 +1707,8 @@ class SettingsDialog(QDialog):
 
         style_row = QHBoxLayout()
         style_row.setSpacing(8)
-        style_row.addWidget(QLabel(tr("背景色")))
+        self.bubble_bg_label = QLabel(tr("背景色"))
+        style_row.addWidget(self.bubble_bg_label)
         self.bubble_color = QPushButton()
         self.bubble_color.setObjectName("colorSwatch")
         self.bubble_color.setFixedSize(64, 26)
@@ -1504,7 +1716,8 @@ class SettingsDialog(QDialog):
         self.bubble_color.clicked.connect(self._pick_bubble_color)
         style_row.addWidget(self.bubble_color)
         style_row.addSpacing(8)
-        style_row.addWidget(QLabel(tr("不透明度")))
+        self.bubble_opacity_label = QLabel(tr("不透明度"))
+        style_row.addWidget(self.bubble_opacity_label)
         self.bubble_opacity = QSpinBox()
         self.bubble_opacity.setRange(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY)
         self.bubble_opacity.setValue(
@@ -1514,28 +1727,29 @@ class SettingsDialog(QDialog):
         self.bubble_opacity.setFixedWidth(110)
         self.bubble_opacity.setToolTip(tr("30% 很透（像玻璃），100% 完全不透明"))
         style_row.addWidget(self.bubble_opacity)
-        reset_button = QPushButton(tr("恢复默认"))
-        reset_button.clicked.connect(self._reset_bubble_style)
-        style_row.addWidget(reset_button)
+        self.reset_button = QPushButton(tr("恢复默认"))
+        self.reset_button.clicked.connect(self._reset_bubble_style)
+        style_row.addWidget(self.reset_button)
         style_row.addStretch(1)
         bubble_layout.addLayout(style_row)
 
-        bubble_hint = QLabel(
+        self.bubble_hint = QLabel(
             tr("气泡在宠物正上方，不抢焦点也不挡鼠标（带链接的消息除外，那一行能点）；宠物走动时会跟着走。")
         )
-        bubble_hint.setObjectName("hint")
-        bubble_hint.setWordWrap(True)
-        bubble_layout.addWidget(bubble_hint)
-        layout.addWidget(bubble_box)
+        self.bubble_hint.setObjectName("hint")
+        self.bubble_hint.setWordWrap(True)
+        bubble_layout.addWidget(self.bubble_hint)
+        layout.addWidget(self.bubble_box)
 
         # 动作：选一个让桌面上的宠物立刻做（同时给出对应的 curl）
-        action_box = QGroupBox(tr("动作"))
-        action_layout = QVBoxLayout(action_box)
+        self.action_box = QGroupBox(tr("动作"))
+        action_layout = QVBoxLayout(self.action_box)
         action_layout.setSpacing(6)
 
         action_row = QHBoxLayout()
         action_row.setSpacing(8)
-        action_row.addWidget(QLabel(tr("动作")))
+        self.action_label = QLabel(tr("动作"))
+        action_row.addWidget(self.action_label)
         self.action_combo = QComboBox()
         self.action_combo.setMinimumWidth(190)
         self.action_combo.setToolTip(tr("只列当前宠物图集里有的动作"))
@@ -1583,11 +1797,11 @@ class SettingsDialog(QDialog):
         self.action_result = self._make_result_label()
         action_layout.addWidget(self.action_result)
 
-        action_note = QLabel(tr("点按钮立刻生效，不写配置；curl 跟着动作 / 循环 / 端口 / token 变。"))
-        action_note.setObjectName("hint")
-        action_note.setWordWrap(True)
-        action_layout.addWidget(action_note)
-        layout.addWidget(action_box)
+        self.action_note = QLabel(tr("点按钮立刻生效，不写配置；curl 跟着动作 / 循环 / 端口 / token 变。"))
+        self.action_note.setObjectName("hint")
+        self.action_note.setWordWrap(True)
+        action_layout.addWidget(self.action_note)
+        layout.addWidget(self.action_box)
         layout.addStretch(1)
         # 控件都建好之后再同步一遍启用状态与命令提示
         self._paint_bubble_color(normalize_color(self._settings.bubble_bg or DEFAULT_BUBBLE_BG))
@@ -1645,17 +1859,25 @@ class SettingsDialog(QDialog):
         self.bridge_token.setEnabled(enabled)
         if enabled and not self.bridge_token.text().strip():
             self._generate_token()
-        if not enabled:
-            self.bridge_state.setText(tr("接口未开启"))
-        else:
-            port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
-            status = self._bridge_status
-            if status == tr("接口未开启"):
-                status = ""
-            self.bridge_state.setText(
-                status or tr("运行中：127.0.0.1:{port}", port=port)
-            )
+        self._bridge_notice = ""
         self._refresh_bridge_hint()
+
+    def _bridge_status_text(self) -> str:
+        """把语言无关的接口状态翻译成当前语言的提示语。"""
+        if not self.bridge_check.isChecked():
+            return tr("接口未开启")
+        if self._bridge_notice == "token_copied":
+            return tr("token 已复制到剪贴板")
+        status = self._bridge_status or ""
+        if status.startswith("running:"):
+            return tr("运行中：127.0.0.1:{port}", port=status.split(":", 1)[1])
+        if status.startswith("error:"):
+            return tr("启动失败：{error}", error=status.split(":", 1)[1])
+        port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
+        return tr("运行中：127.0.0.1:{port}", port=port)
+
+    def _update_bridge_state(self) -> None:
+        self.bridge_state.setText(self._bridge_status_text())
 
     def _refresh_bridge_hint(self) -> None:
         """按「命令」下拉里选的那条生成 curl（端口 / token / 时长一变就跟着变）。"""
@@ -1681,6 +1903,7 @@ class SettingsDialog(QDialog):
             )
         self.bridge_hint.setText(text)
         self._hide_result(getattr(self, "command_result", None))
+        self._update_bridge_state()
         self._refresh_action_hint()
 
     # -- 动作 ---------------------------------------------------------
@@ -1736,7 +1959,8 @@ class SettingsDialog(QDialog):
         if not token:
             return
         QGuiApplication.clipboard().setText(token)
-        self.bridge_state.setText(tr("token 已复制到剪贴板"))
+        self._bridge_notice = "token_copied"
+        self._update_bridge_state()
 
     def _make_result_label(self) -> QLabel:
         """curl 执行结果的标签：默认隐藏，点「执行」后才出现。"""
@@ -1792,20 +2016,20 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
-        title = QLabel(tr("桌面宠物 DesktopPet v{version}", version=__version__))
-        title.setObjectName("infoTitle")
-        layout.addWidget(title)
+        self.info_title_label = QLabel(tr("桌面宠物 DesktopPet v{version}", version=__version__))
+        self.info_title_label.setObjectName("infoTitle")
+        layout.addWidget(self.info_title_label)
 
-        intro = QLabel(
+        self.info_intro_label = QLabel(
             tr(
                 "在桌面上养一只 Codex Pet 小宠物：读取 8 列 × 9/11 行的精灵图集播放动画，"
                 "窗口无边框、透明、可拖拽，支持文件夹 / .zip / 站点链接三种导入方式。"
                 "宠物与行为在托盘菜单和设置页里切换，配置自动保存。"
             )
         )
-        intro.setObjectName("infoText")
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
+        self.info_intro_label.setObjectName("infoText")
+        self.info_intro_label.setWordWrap(True)
+        layout.addWidget(self.info_intro_label)
         layout.addSpacing(4)
 
         grid = QGridLayout()
@@ -1813,8 +2037,11 @@ class SettingsDialog(QDialog):
         grid.setVerticalSpacing(8)
         grid.setColumnStretch(1, 1)
 
+        self._info_key_labels = []
+
         def add_row(row: int, key: str, value: str) -> QLabel:
             key_label = QLabel(key)
+            self._info_key_labels.append(key_label)
             key_label.setObjectName("infoKey")
             key_label.setAlignment(
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
@@ -1845,19 +2072,19 @@ class SettingsDialog(QDialog):
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        home_button = QPushButton(tr("项目主页"))
-        home_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(PROJECT_URL)))
-        actions.addWidget(home_button)
+        self.home_button = QPushButton(tr("项目主页"))
+        self.home_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(PROJECT_URL)))
+        actions.addWidget(self.home_button)
         self.check_update_button = QPushButton(tr("检查更新…"))
         self.check_update_button.setObjectName("accent")
         self.check_update_button.setToolTip(tr("向 GitHub Release 查询有没有新版本"))
         self.check_update_button.clicked.connect(self.checkUpdateRequested.emit)
         actions.addWidget(self.check_update_button)
-        issue_button = QPushButton(tr("反馈问题…"))
-        issue_button.setObjectName("primary")
-        issue_button.setToolTip(tr("在浏览器里打开 GitHub Issue 新建页面"))
-        issue_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISSUES_URL)))
-        actions.addWidget(issue_button)
+        self.issue_button = QPushButton(tr("反馈问题…"))
+        self.issue_button.setObjectName("primary")
+        self.issue_button.setToolTip(tr("在浏览器里打开 GitHub Issue 新建页面"))
+        self.issue_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISSUES_URL)))
+        actions.addWidget(self.issue_button)
         actions.addStretch(1)
         layout.addLayout(actions)
         layout.addStretch(1)
@@ -1970,12 +2197,33 @@ class SettingsDialog(QDialog):
         self.desc_edit.blockSignals(False)
         self.name_edit.setEnabled(editable)
         self.desc_edit.setEnabled(editable)
+        self._refresh_meta_hint(entry)
+
+    def _refresh_meta_hint(self, entry=None) -> None:
+        """名称 / 介绍编辑框下面的提示语（按当前宠物是否可编辑）。"""
+        if entry is None:
+            entry = self._library.get(self._selected_id())
+        if entry is None:
+            return
         if entry.meta.builtin:
             self.meta_hint.setText(tr("内置宠物没有 pet.json，无法修改名称与介绍"))
         else:
             self.meta_hint.setText(
                 tr("修改名称 / 介绍会立刻写回宠物目录里的 pet.json。")
             )
+
+    def _refresh_meta_info(self, entry, package) -> None:
+        """预览卡片下方的宠物元信息（版本号 / 动画段数 / 安装位置）。"""
+        if package is None:
+            self.meta_label.setText(f"⚠️ {entry.error}")
+            self.meta_label.setToolTip("")
+            return
+        meta = package.meta
+        version = meta.version_label
+        location = tr("内置（无需安装）") if meta.builtin else str(meta.folder)
+        states = "、".join(package.state_names)
+        self.meta_label.setText(tr("{version} · {count} 段动画\n{location}", version=version, count=len(package.state_names), location=location))
+        self.meta_label.setToolTip(tr("动画状态：{states}", states=states))
 
     def _on_open_pet_folder(self) -> None:
         """在系统文件管理器里打开当前选中的宠物所在目录。"""
@@ -2006,6 +2254,7 @@ class SettingsDialog(QDialog):
             if entry is None:
                 continue
             item.setText(self._entry_label(entry, self._settings.pet_id))
+            item.setToolTip(str(entry.meta.folder or tr("内置宠物")))
 
     def _on_item_double_clicked(self, item: QListWidgetItem) -> None:
         """双击列表里的宠物才切换桌面上的宠物（单击只预览）。"""
@@ -2050,15 +2299,7 @@ class SettingsDialog(QDialog):
         if self._previous_entry is not None and self._previous_entry is not entry:
             self._previous_entry.dispose()
         self._previous_entry = entry
-        if package is None:
-            self.meta_label.setText(f"⚠️ {entry.error}")
-            return
-        meta = package.meta
-        version = meta.version_label
-        location = tr("内置（无需安装）") if meta.builtin else str(meta.folder)
-        states = "、".join(package.state_names)
-        self.meta_label.setText(tr("{version} · {count} 段动画\n{location}", version=version, count=len(package.state_names), location=location))
-        self.meta_label.setToolTip(tr("动画状态：{states}", states=states))
+        self._refresh_meta_info(entry, package)
 
     # -- 交互 ---------------------------------------------------------
     def _fill_state_tags(self, package: PetPackage | None) -> None:
@@ -2323,15 +2564,10 @@ class SettingsDialog(QDialog):
             self.petMetaChanged.emit(edited)
 
     def sync_bridge_status(self, status: str) -> None:
-        """控制器起停接口后把最新状态写到设置页。"""
+        """控制器起停接口后把最新状态写到设置页（状态本身语言无关）。"""
         self._bridge_status = status
-        if not self.bridge_check.isChecked():
-            self.bridge_state.setText(tr("接口未开启"))
-        else:
-            port = self.bridge_port.value() or DEFAULT_BRIDGE_PORT
-            self.bridge_state.setText(
-                status or tr("运行中：127.0.0.1:{port}", port=port)
-            )
+        self._bridge_notice = ""
+        self._update_bridge_state()
 
     # -- 结果 ---------------------------------------------------------
     def result_settings(self) -> AppSettings:
@@ -2359,10 +2595,98 @@ class SettingsDialog(QDialog):
         settings.language = self.language_combo.currentData() or AUTO_CODE
         return settings
 
-    def sync_language(self, code: str) -> None:
-        """外部（托盘菜单）换了语言：把下拉拨过去（不触发回写）。
+    def _apply_texts(self) -> None:
+        """照 ``SETTINGS_TEXTS`` 表把静态文案原地重设成当前语言。"""
+        for key, attr, method in SETTINGS_TEXTS:
+            widget = getattr(self, attr, None)
+            if widget is None:
+                continue
+            getattr(widget, method)(tr(key))
+        # 依平台变化的文案 / 带参数的提示语
+        self.autostart_check.setText(
+            tr("开机自动启动")
+            if os.name == "nt"
+            else tr("开机自动启动（仅 Windows）")
+        )
+        self.size_minus.setToolTip(
+            tr("{tip}（每次 {step} px）", tip=tr("调小一点"), step=SIZE_STEP)
+        )
+        self.size_plus.setToolTip(
+            tr("{tip}（每次 {step} px）", tip=tr("调大一点"), step=SIZE_STEP)
+        )
 
-        页面文字不重建（用户正站在里面），重新打开一次就是新语言。
+    def _refresh_language_combo(self) -> None:
+        """重写语言下拉里「跟随系统（…）」的文字，保持当前选中项。"""
+        current = self.language_combo.currentData() or AUTO_CODE
+        self.language_combo.blockSignals(True)
+        for index in range(self.language_combo.count()):
+            code = self.language_combo.itemData(index)
+            if code == AUTO_CODE:
+                self.language_combo.setItemText(
+                    index, tr("跟随系统（{name}）", name=_system_name())
+                )
+            else:
+                from .i18n import language_name
+
+                self.language_combo.setItemText(index, language_name(code))
+        target = self.language_combo.findData(current)
+        self.language_combo.setCurrentIndex(target if target >= 0 else 0)
+        self.language_combo.blockSignals(False)
+
+    def _refresh_sound_combo(self) -> None:
+        """重写提示音下拉的文案，保持当前选中的音色。"""
+        current = self.bubble_sound_combo.currentData() or self._settings.bubble_sound
+        self.bubble_sound_combo.blockSignals(True)
+        self.bubble_sound_combo.clear()
+        for key, label in _sound_options():
+            self.bubble_sound_combo.addItem(label, key)
+        index = self.bubble_sound_combo.findData(current)
+        self.bubble_sound_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.bubble_sound_combo.blockSignals(False)
+
+    def retranslate(self) -> None:
+        """切换语言后原地重译整个设置页（不重建窗口，保留状态与输入）。"""
+        scrolls = self.findChildren(QScrollArea)
+        scroll_values = [scroll.verticalScrollBar().value() for scroll in scrolls]
+
+        self.setWindowTitle(tr("桌面宠物 · 设置"))
+        for index, key in enumerate(TAB_TITLES):
+            if index < self.tabs.count():
+                self.tabs.setTabText(index, tr(key))
+        self._apply_texts()
+        self.version_label.setText(tr("桌面宠物 v{version}", version=__version__))
+        self.info_title_label.setText(
+            tr("桌面宠物 DesktopPet v{version}", version=__version__)
+        )
+        for label, key in zip(self._info_key_labels, INFO_ROW_KEYS):
+            label.setText(tr(key))
+
+        self._refresh_language_combo()
+        self._refresh_sound_combo()
+        if self._proxy_valid():
+            self.proxy_error.setVisible(False)
+
+        # 动态区域：curl 提示 / 动作下拉 / 状态标签 / 列表 / 元信息 / 排行榜
+        self._refresh_bridge_hint()
+        self._update_bridge_state()
+        self._fill_action_combo()
+        self._fill_state_tags(self._current_package)
+        self._refresh_list_labels()
+        entry = self._library.get(self._selected_id())
+        if entry is not None:
+            self._refresh_meta_hint(entry)
+            self._refresh_meta_info(entry, self._current_package)
+        self._rebuild_leaderboard()
+        for site_card in self.site_cards:
+            site_card.retranslate()
+
+        for scroll, value in zip(scrolls, scroll_values):
+            scroll.verticalScrollBar().setValue(value)
+
+    def sync_language(self, code: str) -> None:
+        """语言变了（托盘菜单或本页下拉）：把下拉拨过去并原地重译页面。
+
+        不重建窗口（用户正站在里面），当前 tab、输入框内容与选中的宠物都保持不变。
         """
         index = self.language_combo.findData(code)
         if index >= 0:
@@ -2370,6 +2694,7 @@ class SettingsDialog(QDialog):
             self.language_combo.setCurrentIndex(index)
             self.language_combo.blockSignals(False)
             self._settings.language = self.language_combo.currentData() or AUTO_CODE
+        self.retranslate()
 
     def _save_meta_edit(self, entry_id: str = "", show_warning: bool = False) -> str:
         """把改过的名称 / 介绍写回 pet.json；返回被修改的 id，出错 / 未改返回空串。"""

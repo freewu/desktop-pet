@@ -37,7 +37,7 @@ if str(ROOT) not in sys.path:  # 直接从仓库根运行（`python scripts/i18n
 _PLACEHOLDER = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 
 #: 「键表」常量名：它们的字符串内容也是翻译键（不靠字面 ``tr("…")`` 写出来）
-TRANSLATED_TABLES = ("STATE_LABELS", "COMMAND_EXAMPLES")
+TRANSLATED_TABLES = ("STATE_LABELS", "COMMAND_EXAMPLES", "SETTINGS_TEXTS", "blurb")
 
 
 def collect_keys(package: Path = PACKAGE) -> dict[str, list[str]]:
@@ -45,8 +45,9 @@ def collect_keys(package: Path = PACKAGE) -> dict[str, list[str]]:
 
     除了字面上的 ``tr("…")``，还会把「变量传进 ``tr()``」的键算进来：
     状态名走的是 ``state_label()`` → ``tr(STATE_LABELS[state])``，设置页的
-    命令下拉走的是 ``tr(label)``（``COMMAND_EXAMPLES``），所以这两张表里的
-    字符串也算必须翻译的键（见 ``TRANSLATED_TABLES``）。
+    命令下拉走的是 ``tr(label)``（``COMMAND_EXAMPLES``），设置页原地重译的
+    静态文案表走 ``SETTINGS_TEXTS`` 的三元组首列，导入器站点卡片走 ``blurb``
+    类属性，所以这些表里的字符串也算必须翻译的键（见 ``TRANSLATED_TABLES``）。
     """
     found: dict[str, list[str]] = {}
     for path in sorted(package.rglob("*.py")):
@@ -89,8 +90,9 @@ def _table_keys(node: ast.AST) -> list[str]:
     """从「键表」里取出要翻译的字符串（只认最外层，够用了）。
 
     - 字典（``STATE_LABELS``）：取**值**，键是图集状态名，不翻译；
-    - 元组 / 列表（``COMMAND_EXAMPLES``）：每项取第一个字符串，
-      第二个是内部标识（如 ``"say"``），不翻译。
+    - 元组 / 列表（``COMMAND_EXAMPLES`` / ``SETTINGS_TEXTS``）：每项取第一个字符串，
+      后面的都是内部标识 / 控件引用，不翻译；
+    - 单个字符串常量（``PetSource.blurb`` 这类类属性）：直接把该字符串当作键。
     """
     if isinstance(node, ast.Dict):
         return [
@@ -107,6 +109,8 @@ def _table_keys(node: ast.AST) -> list[str]:
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 keys.append(first.value)
         return keys
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value] if node.value else []
     return []
 
 
