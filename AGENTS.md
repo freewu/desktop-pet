@@ -342,7 +342,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     下一条没传就回到配置值，`set_style()` 同时改两边。
   - 气泡是独立的 `Qt.Tool` 窗口：无边框、透明、置顶、`WA_ShowWithoutActivating` +
     `WA_TransparentForMouseEvents` + `NoFocus`，所以不抢焦点也不挡点击；圆角 + 尾巴自绘，
-    位置在宠物正上方（放不下就落脚下，再按屏幕边界 clamp）。
+    位置在宠物正上方；上方空间不够时依次改到**右侧 → 左侧**（两侧都不够才落脚下），
+    尾巴（`_bubble_path`）跟着换到靠宠物那一边并指向宠物（`placement` = `top` / `right` /
+    `left` / `bottom`）；窗口尺寸与文字 / 链接行矩形由 `_apply_geometry()` 按方位重算，最后再按屏幕边界 clamp。
   - **链接消息是唯一的鼠标穿透例外**（`SpeechBubble._set_interactive()`）：带链接的气泡在
     `show()` 前去掉 `WA_TransparentForMouseEvents` 与 `WindowTransparentForInput`（切换窗口
     标志会收起原生窗口，所以必须在 `show()` 之前做），`mousePressEvent`/`mouseReleaseEvent`
@@ -860,6 +862,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ### 未发版（README 与官网新增 Desktop Pet Skill 入口）
 
+- **对话气泡方位自适应**（`pet/bubble.py`）：上方空间不够时不再直接落脚下，而是改到宠物
+  右侧；右侧也不够再改到左侧（四个方向都放不下才落脚下），尾巴跟着换到靠宠物那一侧
+  并指向宠物；窗口大小、文字区与链接命中区按方位一起重算。`SpeechBubble.placement`
+  暴露当前方位。新增 3 项气泡测试，全量 520 项。
 - 三份 README 顶部新增 `Desktop Pet Skill` 徽章与说明段、快捷链接与特性条目；官网特性卡片与页脚新增入口，指向
   `https://github.com/freewu/desktop-pet-skill`（支持 Pi Agent / Workbuddy 的 Codex Pet 生成 skill）。
 - 官网五语言补充 `f.skill.title/body/cta` 与 `foot.skill` 译文；`tests/test_docs.py` 新增 1 项校验官网与三份 README

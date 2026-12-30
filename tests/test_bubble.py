@@ -306,3 +306,69 @@ def test_link_color_defaults_by_background_and_can_be_overridden(qapp):
     bubble.show_message("看这里", 5, _anchor(), link=LINK, link_color="not-a-color")
     assert bubble.link_color == LINK_COLOR_DARK
     bubble.hide_now()
+
+
+# -- 气泡方位：上方放不下就转右侧，右侧也不够转左侧（尾巴跟着转） ----------
+def _area():
+    from PySide6.QtGui import QGuiApplication
+
+    return QGuiApplication.primaryScreen().availableGeometry()
+
+
+def test_bubble_moves_to_right_when_no_room_above(qapp):
+    from pet.bubble import TAIL_HEIGHT
+
+    area = _area()
+    anchor = _anchor(area.left() + 80, area.top() + 20, 160, 160)
+    bubble = SpeechBubble()
+    bubble.show_message("你好", 5, anchor)
+    assert bubble.placement == "right"
+    # 气泡整体在宠物右沿之外（允许阴影边距那点重叠）
+    assert bubble.geometry().left() >= anchor.right() - SHADOW - 4
+    assert bubble.geometry().left() > anchor.center().x()
+    # 尾巴长在左边、指向宠物
+    body = bubble.body_rect()
+    path = bubble._bubble_path().boundingRect()
+    assert path.left() <= body.left() - TAIL_HEIGHT + 1
+    assert path.right() <= body.right() + 1
+    bubble.hide_now()
+
+
+def test_bubble_moves_to_left_when_right_side_also_does_not_fit(qapp):
+    from pet.bubble import TAIL_HEIGHT
+
+    area = _area()
+    anchor = _anchor(area.right() - 180, area.top() + 10, 160, 160)
+    bubble = SpeechBubble()
+    bubble.show_message("你好", 5, anchor)
+    assert bubble.placement == "left"
+    assert bubble.geometry().right() <= anchor.left() + SHADOW + 4
+    assert bubble.geometry().right() < anchor.center().x()
+    # 尾巴长在右边、指向宠物
+    body = bubble.body_rect()
+    path = bubble._bubble_path().boundingRect()
+    assert path.right() >= body.right() + TAIL_HEIGHT - 1
+    assert path.left() >= body.left() - 1
+    bubble.hide_now()
+
+
+def test_bubble_placement_and_tail_follow_the_pet(qapp):
+    from pet.bubble import TAIL_HEIGHT
+
+    area = _area()
+    bubble = SpeechBubble()
+    # 先在屏内够高的位置（上方放得下）
+    bubble.show_message("跟着走", 10, _anchor(area.center().x() - 80, area.center().y(), 160, 160))
+    assert bubble.placement == "top"
+    assert bubble._bubble_path().boundingRect().bottom() >= bubble.body_rect().bottom() + TAIL_HEIGHT - 1
+
+    # 宠物走到屏幕左上角：改到右侧，窗口变宽、尾巴转到左边
+    bubble.follow(_anchor(area.left() + 20, area.top() + 20, 120, 120))
+    assert bubble.placement == "right"
+    assert bubble._bubble_path().boundingRect().left() <= bubble.body_rect().left() - TAIL_HEIGHT + 1
+
+    # 再走到右上角：改到左侧，尾巴转到右边
+    bubble.follow(_anchor(area.right() - 140, area.top() + 20, 120, 120))
+    assert bubble.placement == "left"
+    assert bubble._bubble_path().boundingRect().right() >= bubble.body_rect().right() + TAIL_HEIGHT - 1
+    bubble.hide_now()

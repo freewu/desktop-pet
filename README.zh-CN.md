@@ -21,7 +21,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-517%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-520%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -82,7 +82,7 @@
   「市场」（八个宠物站点卡片）、「基本」（大小、始终显示在最前面、漫游 / 穿透、开机自启、更新代理、界面语言）、
   「交互」（本地接口、消息队列、对话气泡、动作执行）、「信息」（版本、项目地址、日志路径）。
 - **本地接口 + 对话气泡**：本机程序 POST 一句话（可选临时底色 / 不透明度），宠物头顶弹出
-  卡通气泡；也能 POST 一个动作（挥手 / 跳跃 / 跑步 / 失败 / 思考…）让它动起来。
+  卡通气泡（头顶放不下时依次改到右侧、左侧，尾巴也跟着指向宠物）；也能 POST 一个动作（挥手 / 跳跃 / 跑步 / 失败 / 思考…）让它动起来。
   只监听 `127.0.0.1`，可选 access token 校验。开启 **设置页 → 交互 → 启用消息队列** 后，
   收到的消息先排队逐条展示，不会互相覆盖。
 - **五语言界面**：简体中文 / 繁體中文 / English / 日本語 / Español，默认跟随系统，

@@ -21,7 +21,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-517%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-520%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -82,7 +82,7 @@
   「市集」（八個寵物網站卡片）、「基本」（大小、永遠顯示在最上層、散步 / 穿透、開機自動啟動、更新代理、介面語言）、
   「互動」（本機介面、訊息佇列、對話氣泡、動作執行）、「資訊」（版本、專案網址、日誌路徑）。
 - **本機介面 + 對話氣泡**：本機程式 POST 一句話（可臨時指定底色 / 不透明度），寵物頭頂
-  彈出卡通氣泡；也能 POST 一個動作（揮手 / 跳躍 / 跑步 / 失敗 / 思考…）讓它動起來。
+  彈出卡通氣泡（頭頂放不下時依序改到右側、左側，尾巴也會跟著指向寵物）；也能 POST 一個動作（揮手 / 跳躍 / 跑步 / 失敗 / 思考…）讓它動起來。
   只監聽 `127.0.0.1`，可選 access token 驗證。開啟 **設定頁 → 互動 → 啟用訊息佇列** 後，
   收到的訊息先排隊逐條顯示，不會互相覆蓋。
 - **五種介面語言**：簡體中文 / 繁體中文 / English / 日本語 / Español，預設跟隨系統，

@@ -144,6 +144,13 @@ class SpeechBubble(QWidget):
         self._text_rect = QRect()
         self._link_rect: QRect | None = None
         self._anchor: QRect | None = None
+        # 气泡相对宠物的方位：top（上方）/ right（右侧）/ left（左侧）/ bottom（下方）
+        self._placement = "top"
+        self._content_width = MIN_TEXT_WIDTH
+        self._content_height = 0
+        self._text_height = 0
+        self._link_height = 0
+        self._gap = 0
         # _style_* 是配置里的默认样式（set_style 设置），_bg/_opacity 是当前这条消息用的
         self._style_bg = QColor(DEFAULT_BG)
         self._style_opacity = DEFAULT_OPACITY
@@ -198,6 +205,11 @@ class SpeechBubble(QWidget):
         return self._link_text
 
     @property
+    def placement(self) -> str:
+        """气泡当前摆在宠物哪一侧：``top`` / ``right`` / ``left`` / ``bottom``。"""
+        return self._placement
+
+    @property
     def link_color(self) -> str:
         """当前这条消息链接行实际用的颜色（``#RRGGBB``）。"""
         return self._link_color().name(QColor.NameFormat.HexRgb).upper()
@@ -244,6 +256,7 @@ class SpeechBubble(QWidget):
         self._custom_link_color = QColor(custom_color) if custom_color else None
         self._link_pressed = False
         self._anchor = anchor
+        self._placement = "top"
         self._set_interactive(bool(target))
         self._layout_text()
         self._fade.stop()
@@ -277,9 +290,15 @@ class SpeechBubble(QWidget):
     # -- 排版 ---------------------------------------------------------
     def body_rect(self) -> QRectF:
         """气泡主体的圆角矩形（窗口里去掉阴影边距、边框与尾巴）。"""
-        return QRectF(self.rect()).adjusted(
-            SHADOW + BORDER, SHADOW + BORDER, -(SHADOW + BORDER), -(TAIL_HEIGHT + SHADOW + BORDER)
-        )
+        inset = SHADOW + BORDER
+        rect = QRectF(self.rect())
+        if self._placement == "bottom":
+            return rect.adjusted(inset, TAIL_HEIGHT + inset, -inset, -inset)
+        if self._placement == "right":
+            return rect.adjusted(TAIL_HEIGHT + inset, inset, -inset, -inset)
+        if self._placement == "left":
+            return rect.adjusted(inset, inset, -(TAIL_HEIGHT + inset), -inset)
+        return rect.adjusted(inset, inset, -inset, -(TAIL_HEIGHT + inset))
 
     def text_area(self) -> QRect:
         """真正画文字的矩形（去掉边框、留白和尾巴）。"""
@@ -321,33 +340,82 @@ class SpeechBubble(QWidget):
             content_width, self._link_flags, self._link_text
         )
         gap = LINK_GAP if (text_height and link_height) else 0
-        content_height = text_height + gap + link_height
+        self._content_width = content_width
+        self._text_height = text_height
+        self._link_height = link_height
+        self._gap = gap
+        self._content_height = text_height + gap + link_height
+        self._apply_geometry()
+
+    def _window_size(self, placement: str) -> tuple[int, int]:
+        """按尾巴朝向算窗口尺寸（尾巴占的那一条边要额外留出 TAIL_HEIGHT）。"""
+        width = self._content_width + PADDING_X * 2 + int(BORDER * 2) + SHADOW * 2
         # +2 给边框和字体抗锯齿留一点余量，避免最后一行被切掉一像素
-        self.resize(
-            content_width + PADDING_X * 2 + int(BORDER * 2) + SHADOW * 2,
-            content_height + PADDING_Y * 2 + TAIL_HEIGHT + int(BORDER * 2) + SHADOW * 2 + 2,
-        )
-        # 文字与链接行各占一块矩形（链接行位置也用来做命中判定）
+        height = self._content_height + PADDING_Y * 2 + int(BORDER * 2) + SHADOW * 2 + 2
+        if placement in ("top", "bottom"):
+            return width, height + TAIL_HEIGHT
+        return width + TAIL_HEIGHT, height
+
+    def _apply_geometry(self) -> None:
+        """按当前方位设置窗口大小，并重新算文字 / 链接行的矩形（链接命中判定也靠它）。"""
+        width, height = self._window_size(self._placement)
+        self.resize(width, height)
         area = self.text_area()
-        self._text_rect = QRect(area.left(), area.top(), area.width(), text_height)
+        self._text_rect = QRect(area.left(), area.top(), area.width(), self._text_height)
         self._link_rect = (
-            QRect(area.left(), self._text_rect.bottom() + 1 + gap, area.width(), link_height)
-            if link_height
+            QRect(area.left(), self._text_rect.bottom() + 1 + self._gap, area.width(), self._link_height)
+            if self._link_height
             else None
         )
         self.update()
 
+    def _choose_placement(self, anchor: QRect, area: QRect) -> str:
+        """按可用空间选气泡方位：先上方，不够放右侧，右侧也不够放左侧，最后才落下方。"""
+        _width, top_h = self._window_size("top")
+        if anchor.top() - top_h + SHADOW + 2 >= area.top():
+            return "top"
+        right_w, right_h = self._window_size("right")
+        right_x = anchor.right() - SHADOW - 2
+        # 侧边摆放时允许纵向夹到屏幕里，只要整块横向放得下
+        if right_x + right_w <= area.right() + 1 and right_h <= area.height():
+            return "right"
+        left_w, _left_h = self._window_size("left")
+        left_x = anchor.left() - left_w + SHADOW + 2
+        if left_x >= area.left() and _left_h <= area.height():
+            return "left"
+        _width, bottom_h = self._window_size("bottom")
+        if anchor.bottom() - SHADOW - 2 + bottom_h - SHADOW <= area.bottom() + 1:
+            return "bottom"
+        # 四个方向都放不下（屏幕太小）：挑左右缝隙大的一边，后面再 clamp 进屏幕
+        right_space = area.right() - anchor.right()
+        left_space = anchor.left() - area.left()
+        return "right" if right_space >= left_space else "left"
+
     def _target_pos(self, anchor: QRect) -> QPoint:
         screen = QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()
         area = screen.availableGeometry() if screen is not None else QRect(0, 0, 1920, 1080)
-        # 窗口比气泡大一圈（阴影边距），贴到宠物头顶时要减掉那圈，尾巴才刚好碰到
-        x = anchor.center().x() - self.width() // 2
-        y = anchor.top() - self.height() + SHADOW + 2
-        # 上方放不下就落到宠物脚下
-        if y < area.top():
+        placement = self._choose_placement(anchor, area)
+        if placement != self._placement:
+            self._placement = placement
+            self._apply_geometry()
+        width, height = self.width(), self.height()
+        if placement == "top":
+            # 窗口比气泡大一圈（阴影边距），贴到宠物头顶时要减掉那圈，尾巴才刚好碰到
+            x = anchor.center().x() - width // 2
+            y = anchor.top() - height + SHADOW + 2
+        elif placement == "bottom":
+            x = anchor.center().x() - width // 2
             y = anchor.bottom() - SHADOW - 2
-        x = max(area.left(), min(x, area.right() - self.width()))
-        y = max(area.top(), min(y, area.bottom() - self.height()))
+        elif placement == "right":
+            # 尾巴在气泡左边，尾尖贴着宠物右沿
+            x = anchor.right() - SHADOW - 2
+            y = anchor.center().y() - height // 2
+        else:
+            # 尾巴在气泡右边，尾尖贴着宠物左沿
+            x = anchor.left() - width + SHADOW + 2
+            y = anchor.center().y() - height // 2
+        x = max(area.left(), min(x, area.right() - width + 1))
+        y = max(area.top(), min(y, area.bottom() - height + 1))
         return QPoint(x, y)
 
     # -- 绘制 ---------------------------------------------------------
@@ -381,15 +449,31 @@ class SpeechBubble(QWidget):
             self.setWindowOpacity(1.0)
 
     def _bubble_path(self) -> QPainterPath:
-        """圆角主体 + 底边中间的三角尾巴，合成一条路径。"""
+        """圆角主体 + 朝向宠物那一侧的三角尾巴，合成一条路径。"""
         body = self.body_rect()
         path = QPainterPath()
         path.addRoundedRect(body, 14, 14)
-        center = body.center().x()
         tail = QPainterPath()
-        tail.moveTo(center - TAIL_WIDTH / 2, body.bottom() - 1)
-        tail.lineTo(center, body.bottom() + TAIL_HEIGHT)
-        tail.lineTo(center + TAIL_WIDTH / 2, body.bottom() - 1)
+        if self._placement == "bottom":
+            center = body.center().x()
+            tail.moveTo(center - TAIL_WIDTH / 2, body.top() + 1)
+            tail.lineTo(center, body.top() - TAIL_HEIGHT)
+            tail.lineTo(center + TAIL_WIDTH / 2, body.top() + 1)
+        elif self._placement == "right":
+            center = body.center().y()
+            tail.moveTo(body.left() + 1, center - TAIL_WIDTH / 2)
+            tail.lineTo(body.left() - TAIL_HEIGHT, center)
+            tail.lineTo(body.left() + 1, center + TAIL_WIDTH / 2)
+        elif self._placement == "left":
+            center = body.center().y()
+            tail.moveTo(body.right() - 1, center - TAIL_WIDTH / 2)
+            tail.lineTo(body.right() + TAIL_HEIGHT, center)
+            tail.lineTo(body.right() - 1, center + TAIL_WIDTH / 2)
+        else:
+            center = body.center().x()
+            tail.moveTo(center - TAIL_WIDTH / 2, body.bottom() - 1)
+            tail.lineTo(center, body.bottom() + TAIL_HEIGHT)
+            tail.lineTo(center + TAIL_WIDTH / 2, body.bottom() - 1)
         tail.closeSubpath()
         return path.united(tail)
 
