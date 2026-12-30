@@ -19,6 +19,10 @@ PET_DIR = DOCS / "pets" / "deepseek"
 #: 首屏 8 个可点动作（不含 idle），顺序与图集行号一致
 HERO_ACTIONS = tuple(spec.name for spec in V1_SPECS if spec.name != "idle")
 
+#: 官网设置页截图对应的六个 tab 与五种语言
+SETTINGS_SHOT_TABS = ("pets", "leaderboard", "market", "basic", "interaction", "info")
+SETTINGS_SHOT_LANGS = ("zh_CN", "zh_TW", "en", "ja", "es")
+
 
 def _html() -> str:
     return HTML.read_text(encoding="utf-8")
@@ -110,3 +114,28 @@ def test_desktop_pet_skill_link_on_site_and_in_all_readmes():
     for name in ("README.md", "README.zh-CN.md", "README.zh-TW.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert repo in text, name
+
+
+def test_settings_screenshots_follow_site_language():
+    html = _html()
+    links = re.findall(
+        r'<a href="(images/settings-[^"]+\.png)" data-shot="([^"]+)" data-zoom>', html
+    )
+    assert [name for _, name in links] == list(SETTINGS_SHOT_TABS)
+    for href, tab in links:
+        assert href == f"images/settings-{tab}.png"
+
+    images = DOCS / "images"
+    for tab in SETTINGS_SHOT_TABS:
+        default = images / f"settings-{tab}.png"
+        assert default.is_file() and default.stat().st_size > 0
+        for code in SETTINGS_SHOT_LANGS[1:]:
+            localized = images / f"settings-{tab}-{code}.png"
+            assert localized.is_file() and localized.stat().st_size > 0, localized.name
+            assert localized.read_bytes() != default.read_bytes(), localized.name
+
+    js = I18N_JS.read_text(encoding="utf-8")
+    assert "data-shot" in js
+    assert "images/settings-" in js
+    for code in SETTINGS_SHOT_LANGS:
+        assert f"'{code}'" in js

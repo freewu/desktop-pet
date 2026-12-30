@@ -21,7 +21,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-538%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-539%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -129,6 +129,7 @@
 </table>
 
 `docs/images/` 里的图全部由 `scripts/screenshots.py` 离屏渲染（`just shots`），**不要手工替换**。
+官网会按当前语言自动换成对应语言的截图（`settings-<tab>-<lang>.png`），README 里用的是简体中文版。
 
 ## 下载
 

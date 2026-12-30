@@ -71,10 +71,11 @@ docs/                  官网（GitHub Pages，纯静态、无外部依赖）
   i18n.js              官网五语言文案 + 语言切换（data-i18n 属性驱动）
   .nojekyll            关掉 Jekyll，直接按静态文件发布
   images/              官网图片，**全部由 scripts/screenshots.py 生成，不要手工替换**
+                        （设置页五种语言各一套 `settings-<tab>[-<lang>].png`）
   pets/deepseek/       首屏可播放演示用的 DeepSeek 宠物（pet.json + spritesheet.webp）
 scripts/tasks.py        just doctor / clean / report / manifest / version / release-notes 的实现
 scripts/build.py       跨平台打包（PyInstaller + zip），本地与 CI 共用
-scripts/screenshots.py 离屏渲染官网截图（设置页六个 tab + 宠物气泡场景 + 分享封面）
+scripts/screenshots.py 离屏渲染官网截图（设置页六个 tab × 五语言 + 宠物气泡场景 + 分享封面）
 scripts/i18n_check.py 翻译覆盖率检查（just i18n）：缺键 / 多余键 / 占位符写错
 .github/workflows/release.yml  改版本号后自动三平台打包发版
 tests/                  pytest（offscreen）
@@ -746,12 +747,19 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   - 无障碍 / 细节：`:focus-visible` 描边、`prefers-reduced-motion` 关掉过渡与平滑滚动、
     `<img>` 全局 `max-width: 100%`；新增文字请同步 `og:description` / `meta description`。
   - `docs/images/` **只能由 `scripts/screenshots.py` 生成**（`just shots`）：设置页六个
-    tab 各一张 `settings-<tab>.png`、桌面场景 `bubble.png`（渐变底 + 宠物 + 气泡）、
+    tab 按五种语言各一张（简体中文是 `settings-<tab>.png`，其余是
+    `settings-<tab>-<lang>.png`）、桌面场景 `bubble.png`（渐变底 + 宠物 + 气泡）、
     分享封面 `cover.png`（1200×630，og:image），`logo.png` 是从仓库根目录复制过去的。
     手册替换的截图会和 UI 走偏，所以改完设置页外观就重跑一次 `just shots`。
     `bubble.png` 现在只给 README 首屏用，官网首屏右侧不再是它。
     - 设置页现在六个 tab，`settings-leaderboard.png` 使用固定样例时长
       （`[189720, 10020, 3900, 2238, 725, 282, 58, 15]`），不读本机统计，保证每次 md5 一致。
+    - 官网按当前语言切换截图：`scripts/screenshots.py` 遍历 `SHOT_LANGUAGES`
+      （`zh_CN` / `zh_TW` / `en` / `ja` / `es`）逐个 `set_language()` 并换用对应字体
+      （`LANGUAGE_FONT_FAMILIES`：YaHei / JhengHei / Yu Gothic / Segoe UI），新建设置页后
+      调 `sync_language(code)` 再拍；`docs/index.html` 的截图链接带 `data-shot="<tab>"`，
+      `docs/i18n.js` 的 `applyScreenshots(code)` 在切语言时同步换 `href` 与 `<img src>`。
+      `README*.md` 仍只嵌简体中文版（`settings-<tab>.png`）。
   - **首屏右侧是可播放的 DeepSeek 宠物**（不是静态截图）：`#pet-canvas` 用原生 canvas
     直接播 `docs/pets/deepseek/spritesheet.webp`（v1 8 列 × 9 行、1536×1872；行号与
     帧时长和 `pet/animations.py` 的 `V1_SPECS` 对齐：`idle` 行 0，8 个动作行 1–8）。
@@ -766,9 +774,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     不会留下后台进程，也不读写配置。
   - **必坑：offscreen 平台一个字体都没有**（`QFontDatabase.families()` 返回 0），
     截图里的中文 / 英文 / ✅ 全会画成方框「□□□」。所以 `scripts/screenshots.py` 先用
-    `QFontDatabase.addApplicationFont()` 把系统字体文件（Windows `msyh.ttc` + `segoeui.ttf` +
-    `seguiemj.ttf`；macOS PingFang；Linux Noto CJK / 文泉驿）显式喂进去，再
-    `app.setFont()` 设成 `Microsoft YaHei UI` 之类。没找到字体时脚本会打警告。
+    `QFontDatabase.addApplicationFont()` 把系统字体文件（Windows `msyh.ttc` + `msjh.ttc` +
+    `YuGothR.ttc` + `segoeui.ttf` + `seguiemj.ttf`；macOS PingFang / Hiragino；
+    Linux Noto CJK / 文泉驿）显式喂进去，再按语言 `_apply_font()` 设成 `Microsoft YaHei UI` /
+    `Microsoft JhengHei UI` / `Yu Gothic UI` / `Segoe UI`。没找到字体时脚本会打警告。
     验证办法：渲染几个汉字各取哈希，字符不同 = 字形不同（全一样就是都在画 tofu）；
     或对照 `QT_QPA_PLATFORM=windows` 的渲染看墨迹像素数是否一致。
     脚本自己也会跑一遍 `_glyphs_render()` 自检，字形全都一样就当场警告（无字体时
@@ -778,7 +787,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     `cover.png` 每次跑出来都不一样，`git status` 永远是脏的。名称 / 介绍改成可编辑
     输入框后，`shoot_settings()` 还要 `app.setCursorFlashTime(0)` 并在每张截图前
     `focusWidget().clearFocus()`，否则文本光标闪烁会让 `settings-pets.png` 每次不一样。
-    改完连跑两次 `just shots`，八张图 md5 应该完全一致。
+    还要在 `shoot_settings()` 里把列表缩略图队列 `_icon_queue` 一次补完（1ms 定时器会让不同
+    机器 / 速度少几张图标）并把预览卡片 `preview._timer` 停在第 0 帧，否则各语言截图会偶发
+    哈希不同。改完连跑两次 `just shots`，全部 33 张图 md5 应该完全一致。
   - 设置页截图按 `SCALE = 2` 超采样（`_grab_scaled()`：`QPainter.scale(2,2)` + `render()`），
     所以文件是 1800×1440 的 2 倍图（设置页最小 900×720），在高分屏上不糊；
     `bubble.png` / `cover.png` 是手工合成的，仍按逻辑尺寸。
@@ -796,7 +807,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     **简体中文不建表**（HTML 原文就是简体，也是缺译文的兜底），另有三条只给 JS 用的键
     （`theme.light` / `theme.dark` / `ui.copy*`）。
   - `i18n.apply(code)` 刷 DOM + `<html lang>` + `<title>` / `meta description` / `og:*`
-    （`meta.title` 等键），发 `langchange` 事件让主题按钮和复制按钮跟着换文案；
+    （`meta.title` 等键），并按 `[data-shot]` 把官网设置页截图换成当前语言的
+    `images/settings-<tab>[-<lang>].png`（`applyScreenshots()`）；发 `langchange` 事件让
+    主题按钮和复制按钮跟着换文案；
     语言偏好存 `localStorage['lang']`，没存过就按 `navigator.language` 猜，猜不出用英文。
   - 加 / 改官网文案：改 HTML 原文 **和** `docs/i18n.js` 里四份译文，键名保持一致，
     漏了某个键不会报错（回落简体），但 `node --check docs/i18n.js` 与
@@ -839,8 +852,8 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
   `settings-*.png` 做两列截图表格、`logo.png` 做头顶图标），不要在 README 里引用外部图片、
   也不要手工截屏替换。设置页截图是 1800×1440 的 2 倍图，README 里统一用
   `width="430"`（表格）+ `width="760"`（首屏）缩放，改尺寸就三份一起改。
-- 截图与官网是**同一批文件**，所以改完设置页外观 → `just shots` → 三份 README 自动跟着变，
-  不用单独维护 README 图片。文案里的锚点链接（`#pets-and-sprite-sheets` /
+- 截图与官网是**同一批文件**，所以改完设置页外观 → `just shots` → 三份 README 与官网各语言截图
+  自动跟着变，不用单独维护 README 图片。文案里的锚点链接（`#pets-and-sprite-sheets` /
   `#宠物与图集` 等）用 GitHub 的锚点规则（去标点、空格转 `-`），改了标题记得同时改目录。
 
 ---
@@ -890,7 +903,16 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发版（设置页原地换语言 + 气泡提示音 + 气泡方位自适应 + README 与官网新增 Desktop Pet Skill 入口）
+### 未发版（官网设置页截图跟随官网语言 + 设置页原地换语言 + 气泡提示音 + 气泡方位自适应 + README 与官网新增 Desktop Pet Skill 入口）
+
+- **官网设置页截图跟随官网语言**：`scripts/screenshots.py` 对五种语言各拍一套设置页截图
+  （`settings-<tab>.png` 为简体，`settings-<tab>-<lang>.png` 为繁 / 英 / 日 / 西），按语言切换
+  界面字体（`LANGUAGE_FONT_FAMILIES`）；`docs/index.html` 的六张截图链接加
+  `data-shot="<tab>"`，`docs/i18n.js` 新增 `applyScreenshots(code)` 在切语言（含首次按浏览器
+  语言初始化）时同步换 `href` 与 `<img src>`；README 说明官网会换本地化截图。
+  `shoot_settings()` 在截图前补齐列表缩略图队列并钉住预览卡片第 0 帧，连跑两次 33 张图
+  sha256 完全一致；`tests/test_docs.py` 新增 1 项（六张截图 × 五语言文件齐全、非中文版与
+  默认版不同、HTML / JS 有切换钩子），全量 539 项。
 
 - **设置页切换语言立刻原地生效（不用重新打开设置页）**：`pet/settingsdialog.py` 新增
   `SETTINGS_TEXTS` 三元组表 `(翻译键, 控件属性名, 赋值方法)`（所有静态文案 / 提示 /

@@ -1,7 +1,7 @@
 """生成官网截图：``docs/images/*.png``。
 
-这是开发工具（不在运行时用到），离屏渲染设置页各 tab、宠物 + 气泡的合成图，
-以及社交分享用的封面图。用法：
+这是开发工具（不在运行时用到），离屏渲染五种语言的设置页各 tab、宠物 + 气泡的
+合成图，以及社交分享用的封面图。用法：
 
     just shots
     # 或
@@ -26,6 +26,9 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "images"
 
 TABS = ("pets", "leaderboard", "market", "basic", "interaction", "info")
+#: 官网支持的五种语言（与 pet.i18n.LANGUAGES 一致）；zh_CN 用默认文件名
+#: ``settings-<tab>.png``，其余语言用 ``settings-<tab>-<lang>.png``
+SHOT_LANGUAGES = ("zh_CN", "zh_TW", "en", "ja", "es")
 # 每切一次 tab 处理多少轮事件：太少会抓到还没布局完的上一页
 _PUMP = 30
 
@@ -38,6 +41,12 @@ FONT_FILES = (
     "C:/Windows/Fonts/msyh.ttc",  # Microsoft YaHei
     "C:/Windows/Fonts/msyhbd.ttc",  # Microsoft YaHei Bold
     "C:/Windows/Fonts/msyhl.ttc",
+    "C:/Windows/Fonts/msjh.ttc",  # Microsoft JhengHei（繁體）
+    "C:/Windows/Fonts/msjhbd.ttc",
+    "C:/Windows/Fonts/msjhl.ttc",
+    "C:/Windows/Fonts/YuGothR.ttc",  # Yu Gothic（日本語）
+    "C:/Windows/Fonts/YuGothM.ttc",
+    "C:/Windows/Fonts/YuGothB.ttc",
     "C:/Windows/Fonts/segoeui.ttf",
     "C:/Windows/Fonts/segoeuib.ttf",
     "C:/Windows/Fonts/seguiemj.ttf",  # Segoe UI Emoji（气泡里的 ✅ 靠它，否则是方框）
@@ -63,6 +72,9 @@ FONT_FAMILIES = (
     "Microsoft YaHei UI",
     "Microsoft YaHei",
     "PingFang SC",
+    "PingFang TC",
+    "Hiragino Sans",
+    "Hiragino Sans GB",
     "Noto Sans CJK SC",
     "Noto Sans CJK JP",
     "Source Han Sans SC",
@@ -71,6 +83,15 @@ FONT_FAMILIES = (
     "Segoe UI",
     "DejaVu Sans",
 )
+
+#: 各语言优先使用的界面字体（加载 FONT_FILES 后从可用字体里挑第一个；缺字时 Qt 会回退）
+LANGUAGE_FONT_FAMILIES = {
+    "zh_CN": FONT_FAMILIES,
+    "zh_TW": ("Microsoft JhengHei UI", "Microsoft JhengHei", *FONT_FAMILIES),
+    "en": ("Segoe UI", *FONT_FAMILIES),
+    "es": ("Segoe UI", *FONT_FAMILIES),
+    "ja": ("Yu Gothic UI", "Yu Gothic", "Meiryo", "MS Gothic", *FONT_FAMILIES),
+}
 
 # 页面上要展示的标语（对应设置页各 tab 的实际用途）
 BUBBLE_TEXT = "构建完成 ✅  用时 3.2s"
@@ -82,13 +103,28 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
+def _apply_font(app, language: str = "zh_CN") -> str:
+    """按语言挑一个已加载的字体并应用到 QApplication，返回实际用的字体名。"""
+    from PySide6.QtGui import QFont, QFontDatabase
+
+    available = set(QFontDatabase.families())
+    candidates = LANGUAGE_FONT_FAMILIES.get(language, FONT_FAMILIES)
+    family = next((name for name in candidates if name in available), "")
+    if not family:
+        return ""
+    font = QFont(family)
+    font.setPointSizeF(9.0)
+    app.setFont(font)
+    return family
+
+
 def _load_fonts(app) -> str:
     """把系统字体文件注册进 Qt 并设为默认字体，返回实际用的字体名。
 
     离屏平台自带的字体库里一个字体都没有（families() == 0），不显式加载的话
     截图里的中文 / 英文全是方框。
     """
-    from PySide6.QtGui import QFont, QFontDatabase
+    from PySide6.QtGui import QFontDatabase
 
     loaded: list[str] = []
     for path in FONT_FILES:
@@ -101,16 +137,12 @@ def _load_fonts(app) -> str:
         if families:
             loaded.append(families[0])
 
-    available = set(QFontDatabase.families())
-    family = next((f for f in FONT_FAMILIES if f in available), None)
-    if family is None:
+    family = _apply_font(app, "zh_CN")
+    if not family:
         print("  ! 没找到可用的系统字体，截图里的文字会变成方框")
         print(f"    （试过：{', '.join(FONT_FILES[:3])} …）")
         return ""
 
-    font = QFont(family)
-    font.setPointSizeF(9.0)
-    app.setFont(font)
     print(f"==> 字体：{family}（已加载 {len(loaded)} 个：{', '.join(loaded)}）")
     return family
 
@@ -188,12 +220,24 @@ def _grab_scaled(widget, scale: int = SCALE):
     return pixmap
 
 
-def shoot_settings(payload) -> list[Path]:
-    """设置页六个 tab 各截一张。"""
+def shoot_settings(payload, language: str = "zh_CN") -> list[Path]:
+    """设置页六个 tab 各截一张；``zh_CN`` 写默认文件名，其余语言带 ``-<lang>`` 后缀。"""
     saved: list[Path] = []
+    suffix = "" if language == "zh_CN" else f"-{language}"
     dialog = payload["dialog"]
     # 名称 / 介绍现在可编辑，文本光标闪烁会让截图每次不一样：关掉闪烁并且不聚焦输入框
     payload["app"].setCursorFlashTime(0)
+    # 列表缩略图是 1ms 定时器逐个解码的，不一次补完会因机器速度少几张图标
+    while getattr(dialog, "_icon_queue", None):
+        dialog._load_next_icon()
+    if hasattr(dialog, "_icon_timer"):
+        dialog._icon_timer.stop()
+    # 预览卡片的动画定时器也会让「宠物」页截图每次停在不同帧：钉在第一帧 idle
+    preview = getattr(dialog, "preview", None)
+    if preview is not None:
+        preview._timer.stop()
+        preview._index = 0
+        preview._render()
     dialog.show()
     for index, name in enumerate(TABS):
         if name == "leaderboard":
@@ -228,7 +272,7 @@ def shoot_settings(payload) -> list[Path]:
             focused.clearFocus()
             for _ in range(_PUMP):
                 payload["app"].processEvents()
-        target = OUT / f"settings-{name}.png"
+        target = OUT / f"settings-{name}{suffix}.png"
         pixmap = _grab_scaled(dialog)
         pixmap.save(str(target), "PNG")
         saved.append(target)
@@ -352,7 +396,7 @@ def main() -> int:
     print("==> 生成官网截图")
     saved = shoot_logo()
 
-    # 截图固定用简体中文：语言跟着系统走的话，在别的机器上重跑会换语言、md5 也跟着变
+    # 其他截图固定用简体中文：语言跟着系统走的话，在别的机器上重跑会换语言、md5 也跟着变
     from pet.i18n import set_language
 
     set_language("zh_CN")
@@ -363,16 +407,30 @@ def main() -> int:
     controller._display_pet_id = None
     controller._display_started = None
     try:
-        controller.open_settings()
-        dialog = controller._dialog
-        assert dialog is not None, "设置页没打开"
+        # 设置页六个 tab 按官网五种语言各拍一套，官网切语言时替换截图
+        for code in SHOT_LANGUAGES:
+            _apply_font(app, code)
+            set_language(code)
+            controller.open_settings()
+            dialog = controller._dialog
+            assert dialog is not None, "设置页没打开"
+            dialog.sync_language(code)
+            payload = {
+                "app": app,
+                "window": controller.window,
+                "bubble": controller.bubble,
+                "dialog": dialog,
+            }
+            saved += shoot_settings(payload, language=code)
+            app.processEvents()
+        # bubble / cover 维持简体中文
+        _apply_font(app, "zh_CN")
+        set_language("zh_CN")
         payload = {
             "app": app,
             "window": controller.window,
             "bubble": controller.bubble,
-            "dialog": dialog,
         }
-        saved += shoot_settings(payload)
         saved += shoot_pet_and_bubble(payload)
         saved += shoot_cover(payload)
     finally:

@@ -7,6 +7,7 @@
  *   - 文本：  <h2 data-i18n="features.title">它能做什么</h2>
  *   - 富文本：<p data-i18n-html="f.action.body">带 <code>标记</code> 的句子</p>
  *   - 属性：  data-i18n-title / data-i18n-alt / data-i18n-aria
+ *   - 截图：  <a data-shot="pets" ...>（按当前语言换 images/settings-<tab>[-<lang>].png）
  *   - 选完语言存 localStorage('lang')，下次自动用；没存过就看 navigator.language。
  *
  * 加一门语言：MESSAGES 里加一份键相同的对象，再补进 LANGS 与 META。
@@ -1250,6 +1251,21 @@ window.SITE_I18N = (function () {
     if (node) node.setAttribute('content', value);
   }
 
+  // 设置页截图跟着官网语言走：zh_CN 用默认文件名，其余语言用带 -<lang> 的版本
+  function shotPath(code, name) {
+    var base = 'images/settings-' + name;
+    return code === DEFAULT ? base + '.png' : base + '-' + code + '.png';
+  }
+
+  function applyScreenshots(code) {
+    document.querySelectorAll('[data-shot]').forEach(function (link) {
+      var src = shotPath(code, link.getAttribute('data-shot'));
+      link.setAttribute('href', src);
+      var img = link.querySelector('img');
+      if (img) img.setAttribute('src', src);
+    });
+  }
+
   function apply(lang, remember) {
     var code = normalize(lang) || DEFAULT;
     var docs = document;
@@ -1267,6 +1283,8 @@ window.SITE_I18N = (function () {
           applyAttr(code, node, node.getAttribute(pair[0]), pair[1]);
         });
       });
+
+    applyScreenshots(code);
 
     docs.documentElement.lang = code.replace('_', '-');
     var info = meta(code);
