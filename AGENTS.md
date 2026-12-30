@@ -368,12 +368,17 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     深色底按亮度自动切浅色文字；设置页调色 / 拖不透明度滑块走 `settingsChanged` →
     `apply_settings()` 立刻写配置并应用（没有取消回滚）；`_apply_bubble_style()` 只在应用
     配置时按 `settings.bubble_bg` / `bubble_opacity` 刷新气泡。
-  - **提示音**（配置 `bubble_sound`，默认开；设置页「交互 → 气泡弹出时播放提示音」）：
+  - **提示音**（配置 `bubble_sound`，默认 `chime`；设置页「交互 → 提示音」下拉
+    `bubble_sound_combo`）：可选 `off`（不播放）/ `chime`（清脆）/ `alert`（警示）/
+    `success`（完成）/ `beep`（系统蜂鸣），选项常量在 `pet/config.py`
+    （`BUBBLE_SOUND_OFF` / `BUBBLE_SOUND_DEFAULT` / `BUBBLE_SOUND_CHOICES`）；旧配置的布尔值
+    自动迁移（`true` → 默认音色，`false` → `off`），非法值回退默认并记日志。
     `SpeechBubble.show_message()` 返回是否真的显示了；`PetApplication._show_bridge_message()` /
-    `_on_bubble_preview()` 只在气泡真的显示时调 `_play_bubble_sound()`（`message_queue` 下
-    每条真正出队展示时才响，隐藏宠物 / 空消息不响）。`pet/sound.py` 不依赖 QtMultimedia：
-    Windows 用 `winsound.MessageBeep`、macOS 用 `afplay` 系统提示音、Linux 有
-    `canberra-gtk-play` 就播通知音，其余退回 `QApplication.beep()`；任何失败只记日志；
+    `_on_bubble_preview()` 只在气泡真的显示时调 `_play_bubble_sound()`（`off` 直接跳过；
+    `message_queue` 下每条真正出队展示时才响，隐藏宠物 / 空消息不响）。`pet/sound.py` 不依赖
+    QtMultimedia：Windows 用 `winsound.MessageBeep` 不同系统音、macOS 用 `afplay` 播
+    `Glass/Ping/Hero.aiff`、Linux 用 `canberra-gtk-play -i message|dialog-warning|complete`，
+    `beep` 和所有后端不可用 / 失败时退回 `QApplication.beep()`；任何失败只记日志；
     `QT_QPA_PLATFORM=offscreen` 或 `DESKTOP_PET_SILENT=1` 时静默（测试不真发声）。
   - 宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
   - **消息队列**（配置 `message_queue`，设置页「交互 → 启用消息队列（逐条显示，不互相覆盖）」，
@@ -873,14 +878,16 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ### 未发版（气泡提示音 + 气泡方位自适应 + README 与官网新增 Desktop Pet Skill 入口）
 
-- **对话气泡提示音**（`pet/sound.py` + 配置 `bubble_sound`）：设置页「交互 → 气泡弹出时
-  播放提示音」默认开启，接口消息（含消息队列里每条真正展示时）与「预览气泡」弹出气泡时
-  播放一声系统提示音——Windows `winsound.MessageBeep` / macOS `afplay` / Linux
-  `canberra-gtk-play`，后端不可用时退回 `QApplication.beep()`（失败只写日志）。
-  `SpeechBubble.show_message()` 改为返回是否真的显示了；离屏与 `DESKTOP_PET_SILENT=1`
-  静默；四语言各补 2 条译文（现 268/268）。新增 `tests/test_sound.py` 5 项与
-  `tests/test_ui.py` 3 项（默认开 + 配置往返 / 气泡显示才响、隐藏与关闭不响、预览也响 /
-  队列逐条响），全量 528 项。
+- **对话气泡提示音**（`pet/sound.py` + 配置 `bubble_sound`）：设置页「交互 → 提示音」
+  下拉可选「不播放 / 清脆提示音 / 警示提示音 / 完成提示音 / 系统蜂鸣」（默认清脆），选完
+  即时生效并写盘；旧配置布尔值自动迁移（`true`→默认音色、`false`→不播放），非法值回退
+  默认。接口消息（含消息队列里每条真正展示时）与「预览气泡」弹出气泡时按选中音色播放
+  ——Windows `winsound.MessageBeep` 系统音 / macOS `afplay` 播 `Glass/Ping/Hero.aiff` /
+  Linux `canberra-gtk-play` 播 `message/dialog-warning/complete`，`beep` 与后端失败时
+  退回 `QApplication.beep()`（失败只写日志）。`SpeechBubble.show_message()` 改为返回是否
+  真的显示了；离屏与 `DESKTOP_PET_SILENT=1` 静默；四语言译文删旧 2 条、加新 7 条
+  （现 273/273）。`tests/test_sound.py` 9 项 + `tests/test_ui.py` 3 项 +
+  `tests/test_config.py` 1 项（迁移 / 清洗），全量 533 项。
 - **对话气泡方位自适应**（`pet/bubble.py`）：上方空间不够时不再直接落脚下，而是改到宠物
   右侧；右侧也不够再改到左侧（四个方向都放不下才落脚下），尾巴跟着换到靠宠物那一侧
   并指向宠物；窗口大小、文字区与链接命中区按方位一起重算。`SpeechBubble.placement`

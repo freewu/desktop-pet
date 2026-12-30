@@ -706,19 +706,34 @@ def test_message_queue_setting_roundtrip(controller):
 
 
 def test_bubble_sound_setting_roundtrip(controller):
+    from pet.config import BUBBLE_SOUND_DEFAULT, BUBBLE_SOUND_OFF
+
     controller.open_settings()
     dialog = controller._dialog
+    combo = dialog.bubble_sound_combo
 
-    assert dialog.bubble_sound_check.isChecked() is True
-    dialog.bubble_sound_check.setChecked(False)
-    assert dialog.result_settings().bubble_sound is False
-    assert controller.settings.bubble_sound is False
-    assert AppSettings.load().bubble_sound is False
+    assert combo.currentData() == BUBBLE_SOUND_DEFAULT
+    assert [combo.itemData(i) for i in range(combo.count())] == [
+        BUBBLE_SOUND_OFF,
+        "chime",
+        "alert",
+        "success",
+        "beep",
+    ]
+    combo.setCurrentIndex(combo.findData(BUBBLE_SOUND_OFF))
+    assert dialog.result_settings().bubble_sound == BUBBLE_SOUND_OFF
+    assert controller.settings.bubble_sound == BUBBLE_SOUND_OFF
+    assert AppSettings.load().bubble_sound == BUBBLE_SOUND_OFF
+
+    combo.setCurrentIndex(combo.findData("alert"))
+    assert dialog.result_settings().bubble_sound == "alert"
+    assert controller.settings.bubble_sound == "alert"
+    assert AppSettings.load().bubble_sound == "alert"
 
     settings = AppSettings.load()
-    settings.bubble_sound = False
+    settings.bubble_sound = BUBBLE_SOUND_OFF
     settings.save()
-    assert AppSettings.load().bubble_sound is False
+    assert AppSettings.load().bubble_sound == BUBBLE_SOUND_OFF
 
 
 def test_bubble_sound_plays_when_bubble_shows(controller, monkeypatch):
@@ -728,29 +743,29 @@ def test_bubble_sound_plays_when_bubble_shows(controller, monkeypatch):
     monkeypatch.setattr(
         app_module,
         "play_notification_sound",
-        lambda: calls.append(1) or True,
+        lambda choice=None: calls.append(choice) or True,
     )
     controller.settings.message_queue = False
-    controller.settings.bubble_sound = True
+    controller.settings.bubble_sound = "chime"
 
     controller._on_bridge_message("叮咚", 2)
-    assert len(calls) == 1
+    assert calls == ["chime"]
 
     # 宠物被隐藏时消息被忽略，也不该响
     controller.window.hide()
     controller._on_bridge_message("隐藏", 2)
-    assert len(calls) == 1
+    assert calls == ["chime"]
     controller.window.show()
 
-    # 关掉提示音后不再响
-    controller.settings.bubble_sound = False
+    # 选「不播放」后不再响
+    controller.settings.bubble_sound = "off"
     controller._on_bridge_message("静音", 2)
-    assert len(calls) == 1
+    assert calls == ["chime"]
 
-    # 预览气泡同样会响（前提是开关打开）
-    controller.settings.bubble_sound = True
+    # 预览气泡也按当前选中的音色响
+    controller.settings.bubble_sound = "alert"
     controller._on_bubble_preview("预览")
-    assert len(calls) == 2
+    assert calls == ["chime", "alert"]
     controller.bubble.hide_now()
 
 
@@ -761,18 +776,18 @@ def test_bubble_sound_plays_per_queued_message(controller, monkeypatch):
     monkeypatch.setattr(
         app_module,
         "play_notification_sound",
-        lambda: calls.append(1) or True,
+        lambda choice=None: calls.append(choice) or True,
     )
     controller.settings.message_queue = True
-    controller.settings.bubble_sound = True
+    controller.settings.bubble_sound = "chime"
 
     controller._on_bridge_message("第一条", 2)
     controller._on_bridge_message("第二条", 2)
     # 第二条还在队列里，等它真正展示时才响
-    assert len(calls) == 1
+    assert calls == ["chime"]
     controller._on_queue_timer()
     assert controller.bubble.text == "第二条"
-    assert len(calls) == 2
+    assert calls == ["chime", "chime"]
     controller.bubble.hide_now()
 
 

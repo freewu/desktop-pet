@@ -21,7 +21,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下载)
-[![测试](https://img.shields.io/badge/tests-528%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![测试](https://img.shields.io/badge/tests-533%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![界面语言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#界面语言)
 [![许可](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -84,7 +84,7 @@
 - **本地接口 + 对话气泡**：本机程序 POST 一句话（可选临时底色 / 不透明度），宠物头顶弹出
   卡通气泡（头顶放不下时依次改到右侧、左侧，尾巴也跟着指向宠物）；也能 POST 一个动作（挥手 / 跳跃 / 跑步 / 失败 / 思考…）让它动起来。
   只监听 `127.0.0.1`，可选 access token 校验。开启 **设置页 → 交互 → 启用消息队列** 后，
-  收到的消息先排队逐条展示，不会互相覆盖；气泡弹出时会播放一声系统提示音（设置页「交互」可关闭）。
+  收到的消息先排队逐条展示，不会互相覆盖；气泡弹出时会播放提示音（设置页「交互」可选音色或「不播放」）。
 - **五语言界面**：简体中文 / 繁體中文 / English / 日本語 / Español，默认跟随系统，
   设置页或托盘菜单都能切，不用重启。
 - **稳健**：单实例保护、配置持久化、在后台线程异步加载（不阻塞启动）、没有资源时用程序化绘制的内置宠物兜底；
@@ -181,7 +181,7 @@ Windows 上也可以直接双击 `run.bat` 或执行 `run.ps1`（走 `pythonw`�
 | 设置页 → 基本 → `−` / `+` | 每次微调 1 px，按住连续调 |
 | 设置页 → 交互 → 预览气泡 | 立刻在宠物头顶显示一条示例气泡（不改配置、不占端口） |
 | 设置页 → 交互 → 消息队列 | 开启后接口消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示 |
-| 设置页 → 交互 → 提示音 | 气泡弹出时播放系统提示音（预览气泡也会响一声），默认开启 |
+| 设置页 → 交互 → 提示音 | 下拉选择气泡弹出时播放的声音（清脆 / 警示 / 完成 / 系统蜂鸣）或「不播放」；预览气泡也会响一声 |
 | 设置页 → 交互 → 动作 | 选一个动作（可勾「循环」）点一下立刻生效，旁边的 curl 示例跟着动作 / 端口 / token 自动生成 |
 | 设置页 → 交互 → 命令 | 下拉选一条现成命令（说话 / 链接 / 查健康状态），下面的 curl 只显示这一条 |
 | 托盘 → 界面语言 | 立刻切换界面语言并写配置，不用打开设置页 |

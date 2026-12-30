@@ -33,6 +33,11 @@ DEFAULT_BUBBLE_BG = "#FFFFFF"
 DEFAULT_BUBBLE_OPACITY = 96
 MIN_BUBBLE_OPACITY = 30
 MAX_BUBBLE_OPACITY = 100
+# 气泡提示音：off = 不播放；其余是可选音色（映射见 pet/sound.py）
+BUBBLE_SOUND_OFF = "off"
+BUBBLE_SOUND_DEFAULT = "chime"
+BUBBLE_SOUND_CHOICES = ("chime", "alert", "success", "beep")
+BUBBLE_SOUND_VALUES = (BUBBLE_SOUND_OFF, *BUBBLE_SOUND_CHOICES)
 
 # 更新代理支持的协议：http / https 走 urllib 自带代理，socks 走 PySocks
 PROXY_SCHEMES = ("http", "https", "socks", "socks4", "socks4a", "socks5", "socks5h")
@@ -129,8 +134,8 @@ class AppSettings:
     bubble_seconds: int = DEFAULT_BUBBLE_SECONDS
     bubble_bg: str = DEFAULT_BUBBLE_BG
     bubble_opacity: int = DEFAULT_BUBBLE_OPACITY
-    # 气泡弹出时播放提示音（和其他选项一样默认开启）
-    bubble_sound: bool = True
+    # 气泡弹出时播放的提示音：BUBBLE_SOUND_OFF / BUBBLE_SOUND_CHOICES 之一
+    bubble_sound: str = BUBBLE_SOUND_DEFAULT
     # 消息队列：开启后接口消息先排队逐条展示，关闭则直接显示（和其他选项一样默认开启）
     message_queue: bool = True
     # 界面语言：见 pet/i18n.py 的 LANGUAGES；"auto" = 跟随系统
@@ -184,7 +189,17 @@ class AppSettings:
             if not hasattr(settings, key):
                 continue
             current = getattr(settings, key)
-            if isinstance(current, bool):
+            if key == "bubble_sound":
+                # 旧配置里是布尔值（true = 默认提示音 / false = 不播放），自动迁移
+                if isinstance(value, bool):
+                    setattr(
+                        settings,
+                        key,
+                        BUBBLE_SOUND_DEFAULT if value else BUBBLE_SOUND_OFF,
+                    )
+                else:
+                    setattr(settings, key, str(value))
+            elif isinstance(current, bool):
                 setattr(settings, key, bool(value))
             elif isinstance(current, int):
                 try:
@@ -247,6 +262,12 @@ class AppSettings:
         settings.bubble_opacity = max(
             MIN_BUBBLE_OPACITY, min(MAX_BUBBLE_OPACITY, settings.bubble_opacity)
         )
+        # 提示音选项必须是已知值，坏值退回默认音色
+        if settings.bubble_sound not in BUBBLE_SOUND_VALUES:
+            logger.warning(
+                "配置里的提示音非法，已改回默认：%r", settings.bubble_sound
+            )
+            settings.bubble_sound = BUBBLE_SOUND_DEFAULT
         # 底色必须是能解析的颜色，坏值退回默认白，免得气泡画不出来
         if not QColor(settings.bubble_bg).isValid():
             logger.warning("配置里的气泡底色非法，已改回默认：%r", settings.bubble_bg)

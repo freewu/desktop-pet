@@ -16,7 +16,7 @@ from . import __version__, updater
 from .bridge import BridgeError, BridgeServer
 from .bubble import SpeechBubble
 from .sound import play_notification_sound
-from .config import AppSettings, config_path, last_load_error
+from .config import AppSettings, BUBBLE_SOUND_OFF, config_path, last_load_error
 from .i18n import AUTO_CODE, set_language, tr
 from .library import PetLibrary
 from .logs import get_logger
@@ -558,10 +558,11 @@ class PetApplication(QObject):
 
     def _play_bubble_sound(self) -> None:
         """气泡显示时按配置播放一声提示音（失败只记日志，不影响气泡）。"""
-        if not self.settings.bubble_sound:
+        choice = self.settings.bubble_sound
+        if not choice or choice == BUBBLE_SOUND_OFF:
             return
         try:
-            play_notification_sound()
+            play_notification_sound(choice)
         except Exception as exc:  # noqa: BLE001 - 提示音是锦上添花
             logger.warning("播放气泡提示音失败：%s", exc, exc_info=exc)
 

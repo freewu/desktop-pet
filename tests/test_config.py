@@ -150,6 +150,25 @@ def test_pinned_pets_roundtrip_and_sanitizes_values():
     assert AppSettings.load().pinned_pets == []
 
 
+def test_bubble_sound_roundtrip_migrates_bool_and_sanitizes_values():
+    from pet.config import BUBBLE_SOUND_DEFAULT, BUBBLE_SOUND_OFF
+
+    settings = AppSettings()
+    settings.bubble_sound = BUBBLE_SOUND_OFF
+    settings.save()
+    assert AppSettings.load().bubble_sound == BUBBLE_SOUND_OFF
+
+    # 旧版本配置里的布尔值自动迁移：true = 默认音色，false = 不播放
+    config_path().write_text('{"bubble_sound": true}', encoding="utf-8")
+    assert AppSettings.load().bubble_sound == BUBBLE_SOUND_DEFAULT
+    config_path().write_text('{"bubble_sound": false}', encoding="utf-8")
+    assert AppSettings.load().bubble_sound == BUBBLE_SOUND_OFF
+
+    # 非法音名回退默认音色
+    config_path().write_text('{"bubble_sound": "nope"}', encoding="utf-8")
+    assert AppSettings.load().bubble_sound == BUBBLE_SOUND_DEFAULT
+
+
 def test_display_seconds_roundtrip_and_sanitizes_values():
     settings = AppSettings()
     settings.pet_display_seconds = {"alpha": 3725, "beta": 42}

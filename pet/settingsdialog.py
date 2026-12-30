@@ -75,6 +75,9 @@ from .animations import DEFAULT_STATE, state_color, state_label
 from .bridge import ACTIONS as BRIDGE_ACTIONS
 from .i18n import AUTO_CODE, LANGUAGES, tr
 from .config import (
+    BUBBLE_SOUND_CHOICES,
+    BUBBLE_SOUND_DEFAULT,
+    BUBBLE_SOUND_OFF,
     DEFAULT_BRIDGE_PORT,
     DEFAULT_BUBBLE_BG,
     DEFAULT_BUBBLE_OPACITY,
@@ -1460,12 +1463,31 @@ class SettingsDialog(QDialog):
         )
         bubble_layout.addWidget(self.message_queue_check)
 
-        self.bubble_sound_check = QCheckBox(tr("气泡弹出时播放提示音"))
-        self.bubble_sound_check.setChecked(self._settings.bubble_sound)
-        self.bubble_sound_check.setToolTip(
-            tr("收到新消息弹出气泡时播放系统提示音（预览气泡也会响一声）")
+        sound_row = QHBoxLayout()
+        sound_row.setSpacing(8)
+        sound_row.addWidget(QLabel(tr("提示音")))
+        self.bubble_sound_combo = QComboBox()
+        sound_labels = (
+            (BUBBLE_SOUND_OFF, tr("不播放")),
+            ("chime", tr("清脆提示音")),
+            ("alert", tr("警示提示音")),
+            ("success", tr("完成提示音")),
+            ("beep", tr("系统蜂鸣")),
         )
-        bubble_layout.addWidget(self.bubble_sound_check)
+        for key, label in sound_labels:
+            self.bubble_sound_combo.addItem(label, key)
+        current_sound = self._settings.bubble_sound
+        if current_sound not in (*BUBBLE_SOUND_CHOICES, BUBBLE_SOUND_OFF):
+            current_sound = BUBBLE_SOUND_DEFAULT
+        self.bubble_sound_combo.setCurrentIndex(
+            max(0, self.bubble_sound_combo.findData(current_sound))
+        )
+        self.bubble_sound_combo.setToolTip(
+            tr("气泡弹出时播放的声音（预览气泡也会响一声），选择「不播放」可关闭")
+        )
+        sound_row.addWidget(self.bubble_sound_combo)
+        sound_row.addStretch(1)
+        bubble_layout.addLayout(sound_row)
 
         style_row = QHBoxLayout()
         style_row.setSpacing(8)
@@ -2260,9 +2282,11 @@ class SettingsDialog(QDialog):
             self.update_check,
             self.bridge_check,
             self.message_queue_check,
-            self.bubble_sound_check,
         ):
             check.toggled.connect(lambda _checked: self._emit_settings())
+        self.bubble_sound_combo.currentIndexChanged.connect(
+            lambda _index: self._emit_settings()
+        )
         self.autostart_check.toggled.connect(self._on_autostart_toggled)
         self.language_combo.currentIndexChanged.connect(
             lambda _index: self._emit_settings()
@@ -2313,7 +2337,9 @@ class SettingsDialog(QDialog):
         settings.bubble_seconds = self.bubble_seconds.value()
         settings.bubble_bg = self._bubble_bg()
         settings.bubble_opacity = self.bubble_opacity.value()
-        settings.bubble_sound = self.bubble_sound_check.isChecked()
+        settings.bubble_sound = (
+            self.bubble_sound_combo.currentData() or BUBBLE_SOUND_DEFAULT
+        )
         settings.message_queue = self.message_queue_check.isChecked()
         settings.pet_height = self.size_slider.value()
         settings.always_on_top = self.top_check.isChecked()
