@@ -903,7 +903,9 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发版（官网设置页截图跟随官网语言 + 设置页原地换语言 + 气泡提示音 + 气泡方位自适应 + README 与官网新增 Desktop Pet Skill 入口）
+### 1.2.0（官网设置页截图跟随语言 + 设置页原地换语言 + 气泡提示音 + 气泡方位自适应 + Pet Hub 图库 + Desktop Pet Skill 入口）
+
+- **版本号 → 1.2.0**（`pet/__init__.py`、官网 hero / footer / `/health` 示例三处同步）。
 
 - **官网设置页截图跟随官网语言**：`scripts/screenshots.py` 对五种语言各拍一套设置页截图
   （`settings-<tab>.png` 为简体，`settings-<tab>-<lang>.png` 为繁 / 英 / 日 / 西），按语言切换
