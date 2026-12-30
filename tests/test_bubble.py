@@ -23,9 +23,10 @@ def test_bubble_shows_text(qapp):
 
 def test_bubble_ignores_empty_text(qapp):
     bubble = SpeechBubble()
-    bubble.show_message("   ", 5, _anchor())
+    assert bubble.show_message("   ", 5, _anchor()) is False
     assert not bubble.isVisible()
     assert bubble.text == ""
+    assert bubble.show_message("hi", 5, _anchor()) is True
 
 
 def test_bubble_sits_above_anchor(qapp):

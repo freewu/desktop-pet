@@ -56,6 +56,7 @@ pet/
   singleinstance.py     QLocalServer 单实例（重复启动时唤出设置页）
   bridge.py             本地 HTTP 接口（127.0.0.1 + access token）→ 气泡消息
   bubble.py             宠物头顶的卡通对话气泡（自绘 + 自动淡出 + 鼠标穿透）
+  sound.py              气泡提示音（平台系统提示音 / Qt beep 兜底，离屏静默）
   favicons.py           站点 favicon 抓取与缓存（市场 tab 用）
   updater.py            GitHub Release 查询、下载与解压暂存、自替换脚本（无 Qt 对象）
   updatedialog.py       更新对话框：发行说明、下载进度、一键下载并安装
@@ -367,6 +368,13 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
     深色底按亮度自动切浅色文字；设置页调色 / 拖不透明度滑块走 `settingsChanged` →
     `apply_settings()` 立刻写配置并应用（没有取消回滚）；`_apply_bubble_style()` 只在应用
     配置时按 `settings.bubble_bg` / `bubble_opacity` 刷新气泡。
+  - **提示音**（配置 `bubble_sound`，默认开；设置页「交互 → 气泡弹出时播放提示音」）：
+    `SpeechBubble.show_message()` 返回是否真的显示了；`PetApplication._show_bridge_message()` /
+    `_on_bubble_preview()` 只在气泡真的显示时调 `_play_bubble_sound()`（`message_queue` 下
+    每条真正出队展示时才响，隐藏宠物 / 空消息不响）。`pet/sound.py` 不依赖 QtMultimedia：
+    Windows 用 `winsound.MessageBeep`、macOS 用 `afplay` 系统提示音、Linux 有
+    `canberra-gtk-play` 就播通知音，其余退回 `QApplication.beep()`；任何失败只记日志；
+    `QT_QPA_PLATFORM=offscreen` 或 `DESKTOP_PET_SILENT=1` 时静默（测试不真发声）。
   - 宠物被用户隐藏时收到的消息直接忽略（只写 debug 日志），`_on_window_hidden()` 也会收起气泡。
   - **消息队列**（配置 `message_queue`，设置页「交互 → 启用消息队列（逐条显示，不互相覆盖）」，
     默认开、和其他 checkbox 一样默认勾选）：开启时 `_on_bridge_message()` 把消息入队
@@ -630,7 +638,10 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
    需要测语言探测的用例自己 `monkeypatch` `_qt_locale_name` / 环境变量，会覆盖夹具的设置。
    验证办法：`LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LANGUAGE=en_US python -m pytest -q`
    也要全绿。
-12. **异步配置 / 开机自启测试坑**：测「配置异步加载不阻塞启动」用 `monkeypatch` 把
+12. **提示音测试不要真发声**：`pet/sound.py` 在 `QT_QPA_PLATFORM=offscreen`（conftest 默认）或
+   `DESKTOP_PET_SILENT=1` 时直接返回 `False`，测试用 monkeypatch 替 `_play_*` / `_beep`
+   或 `pet.app.play_notification_sound` 断言调用，别真的调系统播放器。
+13. **异步配置 / 开机自启测试坑**：测「配置异步加载不阻塞启动」用 `monkeypatch` 把
    `AppSettings.load` 换成 `threading.Event.wait()` 卡住，断言 `start()` 立刻出窗口、
    默认值未写盘，`release.set()` 后 `processEvents()` 等 `_settings_loaded`；损坏配置弹窗
    断言 `controller._config_warning` 是**非模态** `QMessageBox`（`_config_warning` 关了要
@@ -860,12 +871,20 @@ python scripts/tasks.py release-notes    # 生成 Release 正文（本版本提�
 
 ## 8. 变更记录
 
-### 未发版（README 与官网新增 Desktop Pet Skill 入口）
+### 未发版（气泡提示音 + 气泡方位自适应 + README 与官网新增 Desktop Pet Skill 入口）
 
+- **对话气泡提示音**（`pet/sound.py` + 配置 `bubble_sound`）：设置页「交互 → 气泡弹出时
+  播放提示音」默认开启，接口消息（含消息队列里每条真正展示时）与「预览气泡」弹出气泡时
+  播放一声系统提示音——Windows `winsound.MessageBeep` / macOS `afplay` / Linux
+  `canberra-gtk-play`，后端不可用时退回 `QApplication.beep()`（失败只写日志）。
+  `SpeechBubble.show_message()` 改为返回是否真的显示了；离屏与 `DESKTOP_PET_SILENT=1`
+  静默；四语言各补 2 条译文（现 268/268）。新增 `tests/test_sound.py` 5 项与
+  `tests/test_ui.py` 3 项（默认开 + 配置往返 / 气泡显示才响、隐藏与关闭不响、预览也响 /
+  队列逐条响），全量 528 项。
 - **对话气泡方位自适应**（`pet/bubble.py`）：上方空间不够时不再直接落脚下，而是改到宠物
   右侧；右侧也不够再改到左侧（四个方向都放不下才落脚下），尾巴跟着换到靠宠物那一侧
   并指向宠物；窗口大小、文字区与链接命中区按方位一起重算。`SpeechBubble.placement`
-  暴露当前方位。新增 3 项气泡测试，全量 520 项。
+  暴露当前方位。新增 3 项气泡测试（全量 520 项时计入）。
 - 三份 README 顶部新增 `Desktop Pet Skill` 徽章与说明段、快捷链接与特性条目；官网特性卡片与页脚新增入口，指向
   `https://github.com/freewu/desktop-pet-skill`（支持 Pi Agent / Workbuddy 的 Codex Pet 生成 skill）。
 - 官网五语言补充 `f.skill.title/body/cta` 与 `foot.skill` 译文；`tests/test_docs.py` 新增 1 项校验官网与三份 README

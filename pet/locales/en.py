@@ -251,6 +251,8 @@ MESSAGES: dict[str, str] = {
     '代理地址不合法：{value}': 'Invalid proxy address: {value}',
     "启用消息队列（逐条显示，不互相覆盖）": "Enable message queue (show one by one, no overwriting)",
     "开启后接口收到的消息先排队，等上一条气泡消失再显示下一条；关闭则直接显示": "When on, messages from the local API are queued and shown after the previous bubble fades out; when off they are shown immediately",
+    "气泡弹出时播放提示音": "Play a sound when the bubble appears",
+    "收到新消息弹出气泡时播放系统提示音（预览气泡也会响一声）": "Play the system notification sound when a new message pops up (the bubble preview also plays it)",
     "配置文件损坏": "Settings file corrupted",
     "配置文件无法解析，已按默认配置启动。\n{path}\n\n{error}": "The settings file could not be parsed; started with default settings.\n{path}\n\n{error}",
     '缺少 PySocks 依赖，无法使用 SOCKS 代理': 'PySocks is missing; SOCKS proxy is unavailable',

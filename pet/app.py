@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 from . import __version__, updater
 from .bridge import BridgeError, BridgeServer
 from .bubble import SpeechBubble
+from .sound import play_notification_sound
 from .config import AppSettings, config_path, last_load_error
 from .i18n import AUTO_CODE, set_language, tr
 from .library import PetLibrary
@@ -485,7 +486,7 @@ class PetApplication(QObject):
         if geometry is None:
             return 0.0
         effective = float(seconds or self.settings.bubble_seconds)
-        self.bubble.show_message(
+        shown = self.bubble.show_message(
             text,
             effective,
             geometry,
@@ -496,7 +497,10 @@ class PetApplication(QObject):
             link_text=link_text,
             link_color=link_color or None,
         )
+        if not shown:
+            return 0.0
         self._raise_bubble()
+        self._play_bubble_sound()
         return effective
 
     def _show_next_queued_message(self) -> None:
@@ -548,8 +552,18 @@ class PetApplication(QObject):
         geometry = self._pet_geometry()
         if geometry is None and self._dialog is not None:
             geometry = self._dialog.frameGeometry()
-        self.bubble.show_message(text, self.settings.bubble_seconds, geometry)
-        self._raise_bubble()
+        if self.bubble.show_message(text, self.settings.bubble_seconds, geometry):
+            self._raise_bubble()
+            self._play_bubble_sound()
+
+    def _play_bubble_sound(self) -> None:
+        """气泡显示时按配置播放一声提示音（失败只记日志，不影响气泡）。"""
+        if not self.settings.bubble_sound:
+            return
+        try:
+            play_notification_sound()
+        except Exception as exc:  # noqa: BLE001 - 提示音是锦上添花
+            logger.warning("播放气泡提示音失败：%s", exc, exc_info=exc)
 
     def _pet_geometry(self):
         return self.window.frameGeometry() if self.window.isVisible() else None

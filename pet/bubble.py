@@ -229,8 +229,10 @@ class SpeechBubble(QWidget):
         link: str | None = None,
         link_text: str = "",
         link_color: str | None = None,
-    ) -> None:
+    ) -> bool:
         """显示气泡；``anchor`` 是宠物窗口的几何（气泡会摆在它正上方）。
+
+        返回是否真的显示了（没有任何正文与链接时返回 ``False``）。
 
         ``background`` / ``opacity`` 只对**这一条**消息生效（外部接口临时指定的
         颜色与不透明度），不传就回到 ``set_style()`` 设置的默认样式。
@@ -245,7 +247,7 @@ class SpeechBubble(QWidget):
         caption = (link_text or "").strip() if target else ""
         custom_color = normalize_color(link_color, fallback="") if (target and link_color) else ""
         if not message and not target:
-            return
+            return False
         self._bg = QColor(normalize_color(background or self._style_bg.name()))
         self._opacity = (
             self._style_opacity if opacity is None else clamp_opacity(opacity)
@@ -267,6 +269,7 @@ class SpeechBubble(QWidget):
         self.raise_()
         self._hide_timer.start(max(1.0, float(seconds)) * 1000)
         logger.debug("气泡显示：%s（%s 秒）", message[:30], seconds)
+        return True
 
     def follow(self, anchor: QRect) -> None:
         """按宠物窗口的位置重新摆放（拖拽 / 散步时跟着走）。"""

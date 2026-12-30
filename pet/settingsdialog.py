@@ -1460,6 +1460,13 @@ class SettingsDialog(QDialog):
         )
         bubble_layout.addWidget(self.message_queue_check)
 
+        self.bubble_sound_check = QCheckBox(tr("气泡弹出时播放提示音"))
+        self.bubble_sound_check.setChecked(self._settings.bubble_sound)
+        self.bubble_sound_check.setToolTip(
+            tr("收到新消息弹出气泡时播放系统提示音（预览气泡也会响一声）")
+        )
+        bubble_layout.addWidget(self.bubble_sound_check)
+
         style_row = QHBoxLayout()
         style_row.setSpacing(8)
         style_row.addWidget(QLabel(tr("背景色")))
@@ -2253,6 +2260,7 @@ class SettingsDialog(QDialog):
             self.update_check,
             self.bridge_check,
             self.message_queue_check,
+            self.bubble_sound_check,
         ):
             check.toggled.connect(lambda _checked: self._emit_settings())
         self.autostart_check.toggled.connect(self._on_autostart_toggled)
@@ -2305,6 +2313,7 @@ class SettingsDialog(QDialog):
         settings.bubble_seconds = self.bubble_seconds.value()
         settings.bubble_bg = self._bubble_bg()
         settings.bubble_opacity = self.bubble_opacity.value()
+        settings.bubble_sound = self.bubble_sound_check.isChecked()
         settings.message_queue = self.message_queue_check.isChecked()
         settings.pet_height = self.size_slider.value()
         settings.always_on_top = self.top_check.isChecked()

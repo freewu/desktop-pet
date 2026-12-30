@@ -705,6 +705,77 @@ def test_message_queue_setting_roundtrip(controller):
     assert AppSettings.load().message_queue is False
 
 
+def test_bubble_sound_setting_roundtrip(controller):
+    controller.open_settings()
+    dialog = controller._dialog
+
+    assert dialog.bubble_sound_check.isChecked() is True
+    dialog.bubble_sound_check.setChecked(False)
+    assert dialog.result_settings().bubble_sound is False
+    assert controller.settings.bubble_sound is False
+    assert AppSettings.load().bubble_sound is False
+
+    settings = AppSettings.load()
+    settings.bubble_sound = False
+    settings.save()
+    assert AppSettings.load().bubble_sound is False
+
+
+def test_bubble_sound_plays_when_bubble_shows(controller, monkeypatch):
+    import pet.app as app_module
+
+    calls = []
+    monkeypatch.setattr(
+        app_module,
+        "play_notification_sound",
+        lambda: calls.append(1) or True,
+    )
+    controller.settings.message_queue = False
+    controller.settings.bubble_sound = True
+
+    controller._on_bridge_message("叮咚", 2)
+    assert len(calls) == 1
+
+    # 宠物被隐藏时消息被忽略，也不该响
+    controller.window.hide()
+    controller._on_bridge_message("隐藏", 2)
+    assert len(calls) == 1
+    controller.window.show()
+
+    # 关掉提示音后不再响
+    controller.settings.bubble_sound = False
+    controller._on_bridge_message("静音", 2)
+    assert len(calls) == 1
+
+    # 预览气泡同样会响（前提是开关打开）
+    controller.settings.bubble_sound = True
+    controller._on_bubble_preview("预览")
+    assert len(calls) == 2
+    controller.bubble.hide_now()
+
+
+def test_bubble_sound_plays_per_queued_message(controller, monkeypatch):
+    import pet.app as app_module
+
+    calls = []
+    monkeypatch.setattr(
+        app_module,
+        "play_notification_sound",
+        lambda: calls.append(1) or True,
+    )
+    controller.settings.message_queue = True
+    controller.settings.bubble_sound = True
+
+    controller._on_bridge_message("第一条", 2)
+    controller._on_bridge_message("第二条", 2)
+    # 第二条还在队列里，等它真正展示时才响
+    assert len(calls) == 1
+    controller._on_queue_timer()
+    assert controller.bubble.text == "第二条"
+    assert len(calls) == 2
+    controller.bubble.hide_now()
+
+
 def test_message_queue_shows_messages_one_by_one(controller):
     from pet.app import QUEUE_GAP_MS
 
