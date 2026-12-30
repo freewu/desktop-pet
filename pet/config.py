@@ -36,7 +36,17 @@ MAX_BUBBLE_OPACITY = 100
 # 气泡提示音：off = 不播放；其余是可选音色（映射见 pet/sound.py）
 BUBBLE_SOUND_OFF = "off"
 BUBBLE_SOUND_DEFAULT = "chime"
-BUBBLE_SOUND_CHOICES = ("chime", "alert", "success", "beep")
+BUBBLE_SOUND_CHOICES = (
+    "chime",
+    "alert",
+    "success",
+    "beep",
+    "wind_chime",
+    "bell",
+    "phone",
+    "pop",
+    "marimba",
+)
 BUBBLE_SOUND_VALUES = (BUBBLE_SOUND_OFF, *BUBBLE_SOUND_CHOICES)
 
 # 更新代理支持的协议：http / https 走 urllib 自带代理，socks 走 PySocks

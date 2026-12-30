@@ -21,7 +21,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#下載)
-[![測試](https://img.shields.io/badge/tests-533%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![測試](https://img.shields.io/badge/tests-537%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![介面語言](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#介面語言)
 [![授權](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![最新版本](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -181,7 +181,7 @@ Windows 上也能直接雙擊 `run.bat` 或執行 `run.ps1`（走 `pythonw`，�
 | 設定頁 → 基本 → `−` / `+` | 每次微調 1 px，按住可連續調整 |
 | 設定頁 → 互動 → 預覽氣泡 | 立刻在寵物頭頂顯示一則範例氣泡（不改設定、不佔埠） |
 | 設定頁 → 互動 → 訊息佇列 | 開啟後介面訊息先排隊，等上一則氣泡消失再顯示下一則；關閉則直接顯示 |
-| 設定頁 → 互動 → 提示音 | 下拉選擇氣泡彈出時播放的聲音（清脆 / 警示 / 完成 / 系統蜂鳴）或「不播放」；預覽氣泡也會響一聲 |
+| 設定頁 → 互動 → 提示音 | 下拉選擇氣泡彈出時播放的聲音（清脆 / 警示 / 完成 / 系統蜂鳴 / 風鈴聲 / 鈴鐺聲 / 電話鈴聲 / 氣泡音 / 木琴音）或「不播放」；預覽氣泡也會響一聲 |
 | 設定頁 → 互動 → 動作 | 選一個動作（可勾「循環」）點一下立刻生效，旁邊的 curl 範例跟著動作 / 埠 / token 自動產生 |
 | 設定頁 → 互動 → 指令 | 下拉選一則現成指令（說話 / 連結 / 查健康狀態），下面的 curl 只顯示這一則 |
 | 系統匣 → 介面語言 | 立刻切換介面語言並寫入設定，不必開啟設定頁 |

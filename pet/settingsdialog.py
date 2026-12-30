@@ -1473,6 +1473,11 @@ class SettingsDialog(QDialog):
             ("alert", tr("警示提示音")),
             ("success", tr("完成提示音")),
             ("beep", tr("系统蜂鸣")),
+            ("wind_chime", tr("风铃声")),
+            ("bell", tr("铃铛声")),
+            ("phone", tr("电话音")),
+            ("pop", tr("气泡音")),
+            ("marimba", tr("木琴音")),
         )
         for key, label in sound_labels:
             self.bubble_sound_combo.addItem(label, key)

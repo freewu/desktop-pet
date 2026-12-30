@@ -21,7 +21,7 @@ and any local program can make it talk or act through a tiny HTTP API.
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0A66C2)](#download)
-[![Tests](https://img.shields.io/badge/tests-533%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-537%20passed-2E7D32?logo=pytest&logoColor=white)](tests/)
 [![UI languages](https://img.shields.io/badge/UI-5%20languages-7B1FA2)](#interface-languages)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/freewu/desktop-pet?color=orange&label=release)](https://github.com/freewu/desktop-pet/releases/latest)
@@ -164,7 +164,7 @@ On Windows you can also double-click `run.bat` / run `run.ps1` — both start th
 | Settings → General → `−` / `+` | nudge by 1 px, press and hold to keep nudging |
 | Settings → Interaction → Preview bubble | show a sample bubble right now (no config change, no port needed) |
 | Settings → Interaction → Message queue | when on, API messages are queued and shown one by one after each bubble fades out; when off they show immediately |
-| Settings → Interaction → Notification sound | pick the sound played whenever a bubble pops up (Chime / Alert / Success / System beep) or Off; the preview also plays it |
+| Settings → Interaction → Notification sound | pick the sound played whenever a bubble pops up (Chime / Alert / Success / System beep / Wind chime / Bell / Phone ring / Pop / Marimba) or Off; the preview also plays it |
 | Settings → Interaction → Action | pick an action (optionally loop), click once and the desktop pet performs it; the curl example below follows the action, port and token |
 | Settings → Interaction → Command | pick a ready-made command (say / link / health check); only that curl is shown below |
 | Tray → Interface language | switch the UI language instantly and persist it, without opening the settings dialog |

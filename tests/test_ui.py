@@ -719,6 +719,11 @@ def test_bubble_sound_setting_roundtrip(controller):
         "alert",
         "success",
         "beep",
+        "wind_chime",
+        "bell",
+        "phone",
+        "pop",
+        "marimba",
     ]
     combo.setCurrentIndex(combo.findData(BUBBLE_SOUND_OFF))
     assert dialog.result_settings().bubble_sound == BUBBLE_SOUND_OFF
